@@ -94,6 +94,10 @@ class Player(ExternalIdsModel, TimestampedModel):
     position = models.CharField(max_length=3, choices=Position.choices)
     jersey_number = models.PositiveSmallIntegerField(null=True, blank=True)
     country_code = models.CharField(max_length=2, blank=True)
+    # ⚠ Источник отдаёт название страны на смеси языков («Казахстан», но «Senegal»,
+    # «Faroe Islands»). Показывать это поле пользователю нельзя: §2.3 требует гражданство
+    # в карточке игрока, поэтому до недели 3 нужен локализованный справочник стран по
+    # `country_code`, а не это значение.
     country_name = models.CharField(max_length=120, blank=True)
     birthday = models.DateField(null=True, blank=True)
     height_cm = models.PositiveSmallIntegerField(null=True, blank=True)

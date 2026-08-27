@@ -63,8 +63,8 @@ def test_scraper_declares_audit_capabilities() -> None:
     assert KFF_SCRAPER_CAPABILITIES.has_minutes_played is True
     assert KFF_SCRAPER_CAPABILITIES.has_assists is True
     assert KFF_SCRAPER_CAPABILITIES.has_saves is False
-    assert KFF_SCRAPER_CAPABILITIES.has_own_goals is False
-    assert KFF_SCRAPER_CAPABILITIES.has_missed_penalties is False
+    assert KFF_SCRAPER_CAPABILITIES.has_own_goals is True
+    assert KFF_SCRAPER_CAPABILITIES.has_missed_penalties is True
 
 
 def test_scraper_reports_missing_season_stats_instead_of_empty_list() -> None:
@@ -77,11 +77,11 @@ def test_rules_unsupported_by_source_are_inactive() -> None:
     active = active_rule_codes(KFF_SCRAPER_CAPABILITIES)
     inactive = inactive_rule_codes(KFF_SCRAPER_CAPABILITIES)
 
-    # Правило §4.2 «1 очко за 3 сейва» — источник сейвы не отдаёт совсем.
-    assert RuleCode.SAVES in inactive
-    assert RuleCode.PENALTY_SAVED in inactive
-    assert RuleCode.PENALTY_MISSED in inactive
-    assert RuleCode.OWN_GOAL in inactive
+    # Неактивны только вратарские правила: сейвы источник не отдаёт вообще.
+    assert inactive == {RuleCode.SAVES, RuleCode.PENALTY_SAVED}
+    # Автоголы и незабитые пенальти источник отдаёт — выяснено на выборке 19 матчей.
+    assert RuleCode.OWN_GOAL in active
+    assert RuleCode.PENALTY_MISSED in active
     assert {RuleCode.GOAL, RuleCode.ASSIST, RuleCode.YELLOW_CARD, RuleCode.RED_CARD} <= active
     assert active.isdisjoint(inactive)
     assert active | inactive == frozenset(RULE_REQUIREMENTS)

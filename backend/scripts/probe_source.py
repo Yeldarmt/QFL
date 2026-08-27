@@ -19,13 +19,13 @@ from __future__ import annotations
 
 import hashlib
 import json
-import re
 import sys
 import time
 from pathlib import Path
 from urllib.parse import urlparse
 
 import httpx
+from _rsc import cache_keys, flight, json_after
 
 BASE_URL = "https://kffleague.kz"
 USER_AGENT = "QFL-bot/0.1 (fantasy app research for Kazakhstan Premier League)"
@@ -97,65 +97,6 @@ def extract_next_data(html: str) -> dict[str, object] | None:
     return parsed
 
 
-def extract_flight(html: str) -> str:
-    """App Router: склеить RSC-payload из чанков `self.__next_f.push([1,"..."])`.
-
-    Данные лежат внутри разрешённой страницы, отдельных запросов к `/_next/` нет.
-    """
-    chunks = re.findall(r'self\.__next_f\.push\(\[1,\s*("(?:[^"\\]|\\.)*")\s*\]\)', html)
-    return "".join(json.loads(chunk) for chunk in chunks)
-
-
-def cache_keys(flight: str) -> list[str]:
-    """Ключи дехидрированного кеша React Query — по ним видно, какие данные пришли с сервера."""
-    pattern = r'"((?:matches|teams|players|league|news):(?:[^"\\]|\\.)*)"'
-    return sorted(set(re.findall(pattern, flight)))
-
-
-def extract_json_after(flight: str, marker: str) -> object | None:
-    """Вырезать JSON-значение (массив или объект), стоящее сразу после маркера."""
-    i = flight.find(marker)
-    if i == -1:
-        return None
-    opening = min(
-        (pos for pos in (flight.find("[", i), flight.find("{", i + len(marker))) if pos != -1),
-        default=-1,
-    )
-    if opening == -1:
-        return None
-    opener = flight[opening]
-    pair = {"[": "]", "{": "}"}[opener]
-    depth, j, in_string, escaped = 0, opening, False, False
-    while j < len(flight):
-        char = flight[j]
-        if in_string:
-            # Скобки внутри строкового значения не считаются: иначе разбор молча
-            # съезжает и возвращает None — то есть «поля нет» вместо громкой ошибки.
-            if escaped:
-                escaped = False
-            elif char == "\\":
-                escaped = True
-            elif char == '"':
-                in_string = False
-        elif char == '"':
-            in_string = True
-        elif char == opener:
-            depth += 1
-        elif char == pair:
-            depth -= 1
-            if depth == 0:
-                break
-        j += 1
-    else:
-        raise ValueError(f"не найден закрывающий {pair} для {marker!r} — формат страницы изменился")
-    raw = flight[opening : j + 1].replace('"$undefined"', "null")
-    try:
-        parsed: object = json.loads(raw)
-    except json.JSONDecodeError:
-        return None
-    return parsed
-
-
 def main(argv: list[str]) -> int:
     if not argv:
         print(__doc__)
@@ -180,13 +121,13 @@ def main(argv: list[str]) -> int:
             print(json.dumps(legacy, ensure_ascii=False)[:2000])
             continue
 
-        flight = extract_flight(html)
-        if not flight:
+        payload = flight(html)
+        if not payload:
             print("данных не найдено: ни __NEXT_DATA__, ни RSC-чанков")
             continue
-        print(f"формат: App Router (RSC), {len(flight)} симв.")
-        for key in cache_keys(flight):
-            value = extract_json_after(flight, f'"{key}":')
+        print(f"формат: App Router (RSC), {len(payload)} симв.")
+        for key in cache_keys(payload):
+            value = json_after(payload, f'"{key}":')
             size = len(value) if isinstance(value, list | dict) else "—"
             print(f"  {key}  [{type(value).__name__}, {size}]")
     return 0

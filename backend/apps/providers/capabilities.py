@@ -79,8 +79,10 @@ KFF_SCRAPER_CAPABILITIES = ProviderCapabilities(
     has_minutes_played=True,  # выводятся из замен, напрямую источник их не отдаёт
     has_assists=True,
     has_saves=False,
-    has_own_goals=False,
-    has_missed_penalties=False,
+    # Уточнено 2026-08-27 на выборке 19 матчей: типы `own_goal` и `missed_penalty` у
+    # источника существуют. Первая выборка (8 матчей) их не содержала — события редкие.
+    has_own_goals=True,
+    has_missed_penalties=True,
 )
 
 # Фикстуры контролируем сами, поэтому мок отдаёт всё.
