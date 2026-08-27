@@ -1,0 +1,50 @@
+# Секреты (ТЗ 11: только .env.example)
+.env
+*.env.local
+google-services.json
+GoogleService-Info.plist
+*.jks
+*.keystore
+*.p8
+*.p12
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+htmlcov/
+.coverage
+backend/staticfiles/
+backend/media/
+
+# Node / Nuxt
+node_modules/
+.nuxt/
+.output/
+.data/
+dist/
+**/.yarn/cache/
+**/.yarn/install-state.gz
+**/.yarn/unplugged/
+
+# Flutter / Dart
+mobile/build/
+mobile/.dart_tool/
+mobile/.flutter-plugins*
+mobile/ios/Pods/
+mobile/ios/Flutter/Flutter.framework/
+mobile/android/.gradle/
+mobile/android/local.properties
+*.iml
+
+# Пайплайн: скриншоты чекеров тяжёлые
+.claude/tasks/**/checks/screens/
+
+# macOS / IDE
+.DS_Store
+.idea/
+.vscode/
