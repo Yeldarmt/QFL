@@ -1,0 +1,297 @@
+"""Критерии приёмки этапа 3 по границе DTO → модели.
+
+Главное здесь — резолв игрока события через состав матча: источник оставляет
+идентификатор пустым в 43% событий (docs/data-audit.md §5).
+"""
+
+import dataclasses
+from datetime import UTC, datetime
+
+import pytest
+
+from apps.catalog.models import Player, Team, Tournament
+from apps.ingest.mappers import (
+    IngestError,
+    UnknownTournamentError,
+    UnresolvedEventPlayerError,
+    apply_match_details,
+    upsert_match,
+    upsert_player,
+    upsert_standings,
+    upsert_team,
+)
+from apps.matches.models import Lineup, Match, MatchEvent
+from apps.providers.dto import (
+    LineupSlotDTO,
+    MatchDetailsDTO,
+    MatchDTO,
+    MatchEventDTO,
+    PlayerDTO,
+    StadiumDTO,
+    StandingDTO,
+    TeamDTO,
+)
+
+SOURCE = "kff"
+
+
+@pytest.fixture
+def tournament() -> Tournament:
+    return Tournament.objects.create(
+        slug="premier-league",
+        name_kk="Премьер-Лига",
+        name_ru="Премьер-Лига",
+        name_en="Premier League",
+    )
+
+
+@pytest.fixture
+def home_dto() -> TeamDTO:
+    return TeamDTO(
+        external_id="92",
+        name_ru="Женис",
+        name_kk="Женіс",
+        name_en="Zhenis",
+        city="Астана",
+        stadium=StadiumDTO(external_id="3", name_ru="Астана Арена", city="Астана", capacity=30_000),
+    )
+
+
+@pytest.fixture
+def away_dto() -> TeamDTO:
+    return TeamDTO(external_id="51", name_ru="Актобе", name_kk="Ақтөбе", city="Актобе")
+
+
+@pytest.fixture
+def teams(home_dto: TeamDTO, away_dto: TeamDTO) -> tuple[Team, Team]:
+    return upsert_team(home_dto, SOURCE), upsert_team(away_dto, SOURCE)
+
+
+def _player_dto(external_id: str, number: int, team: str, position: str = "MID") -> PlayerDTO:
+    return PlayerDTO(
+        external_id=external_id,
+        first_name="Игрок",
+        last_name=f"Номер{number}",
+        position=position,
+        team_external_id=team,
+        jersey_number=number,
+        country_code="KZ",
+    )
+
+
+def _match_dto() -> MatchDTO:
+    return MatchDTO(
+        external_id="932",
+        tournament_slug="premier-league",
+        season=2026,
+        round=6,
+        home_team_external_id="92",
+        away_team_external_id="51",
+        status="finished",
+        kickoff_at=datetime(2026, 4, 19, 16, 0, tzinfo=UTC),
+        home_score=1,
+        away_score=0,
+        attendance=11_400,
+    )
+
+
+@pytest.mark.django_db
+def test_upsert_team_is_idempotent(home_dto: TeamDTO) -> None:
+    first = upsert_team(home_dto, SOURCE)
+    second = upsert_team(home_dto, SOURCE)
+    assert first.pk == second.pk
+    assert Team.objects.count() == 1
+    assert first.external_ids == {SOURCE: "92"}
+
+
+@pytest.mark.django_db
+def test_upsert_player_leaves_kazakh_name_empty(teams: tuple[Team, Team]) -> None:
+    player = upsert_player(_player_dto("886", 13, "92"), SOURCE)
+    assert player.name_kk == ""
+    assert player.team is not None
+
+
+@pytest.mark.django_db
+def test_event_resolves_by_number_when_source_omits_player_id(
+    tournament: Tournament, teams: tuple[Team, Team]
+) -> None:
+    """Событие без player_id привязывается к игроку через состав по паре (клуб, номер)."""
+    upsert_player(_player_dto("886", 13, "92"), SOURCE)
+    details = MatchDetailsDTO(
+        match=_match_dto(),
+        lineups=(
+            LineupSlotDTO(
+                team_external_id="92",
+                player_external_id="886",
+                jersey_number=13,
+                position="DEF",
+                is_starter=True,
+            ),
+        ),
+        events=(
+            MatchEventDTO(
+                team_external_id="92",
+                event_type="goal",
+                minute=10,
+                player_number=13,
+                player_external_id=None,
+                player_name="Сағадат Тұрсынбай",
+            ),
+        ),
+    )
+    match = apply_match_details(details, SOURCE)
+    event = MatchEvent.objects.get(match=match)
+    assert event.player.external_ids == {SOURCE: "886"}
+    # Сырой номер и имя сохранены для разбора спорных начислений (§4.3).
+    assert event.source_player_number == 13
+    assert event.source_player_name == "Сағадат Тұрсынбай"
+
+
+@pytest.mark.django_db
+def test_event_without_lineup_raises_instead_of_silent_skip(
+    tournament: Tournament, teams: tuple[Team, Team]
+) -> None:
+    """Пропустить событие молча нельзя: пользователь не получит очки, которые видел в матче."""
+    details = MatchDetailsDTO(
+        match=_match_dto(),
+        events=(
+            MatchEventDTO(team_external_id="92", event_type="goal", minute=10, player_number=99),
+        ),
+    )
+    with pytest.raises(UnresolvedEventPlayerError) as exc:
+        apply_match_details(details, SOURCE)
+    assert "№99" in str(exc.value)
+
+
+@pytest.mark.django_db
+def test_apply_match_details_is_idempotent(
+    tournament: Tournament, teams: tuple[Team, Team]
+) -> None:
+    """Тройной прогон на тех же данных не меняет результат — требование §4.3."""
+    upsert_player(_player_dto("886", 13, "92"), SOURCE)
+    upsert_player(_player_dto("2590", 17, "51"), SOURCE)
+    details = MatchDetailsDTO(
+        match=_match_dto(),
+        lineups=(
+            LineupSlotDTO(
+                team_external_id="92",
+                player_external_id="886",
+                jersey_number=13,
+                position="DEF",
+                is_starter=True,
+            ),
+            LineupSlotDTO(
+                team_external_id="51",
+                player_external_id="2590",
+                jersey_number=17,
+                position="MID",
+                is_starter=True,
+            ),
+        ),
+        events=(
+            MatchEventDTO(team_external_id="92", event_type="goal", minute=10, player_number=13),
+            MatchEventDTO(
+                team_external_id="51", event_type="yellow_card", minute=44, player_number=17
+            ),
+        ),
+    )
+    for _ in range(3):
+        apply_match_details(details, SOURCE)
+
+    assert Match.objects.count() == 1
+    assert Lineup.objects.count() == 2
+    assert MatchEvent.objects.count() == 2
+
+
+@pytest.mark.django_db
+def test_unknown_tournament_is_not_created_on_the_fly(teams: tuple[Team, Team]) -> None:
+    with pytest.raises(UnknownTournamentError):
+        apply_match_details(MatchDetailsDTO(match=_match_dto()), SOURCE)
+
+
+@pytest.mark.django_db
+def test_empty_standings_raise_instead_of_wiping_table(
+    tournament: Tournament, teams: tuple[Team, Team]
+) -> None:
+    """Пустая таблица — признак сломанного парсера, а не пустой лиги (§11)."""
+    with pytest.raises(Exception, match="пустой"):
+        upsert_standings([], "premier-league", 2026, SOURCE)
+
+
+@pytest.mark.django_db
+def test_standings_upsert_is_idempotent(tournament: Tournament, teams: tuple[Team, Team]) -> None:
+    rows = [
+        StandingDTO(
+            team_external_id="92",
+            position=9,
+            played=21,
+            wins=6,
+            draws=8,
+            losses=7,
+            goals_for=21,
+            goals_against=24,
+            points=26,
+            goal_difference=-3,
+            form="WDLWW",
+            zone="",
+        )
+    ]
+    upsert_standings(rows, "premier-league", 2026, SOURCE)
+    upsert_standings(rows, "premier-league", 2026, SOURCE)
+    from apps.standings.models import Standing
+
+    assert Standing.objects.count() == 1
+    assert Standing.objects.get().points == 26
+
+
+@pytest.mark.django_db
+def test_unknown_position_is_rejected(teams: tuple[Team, Team]) -> None:
+    with pytest.raises(Exception, match="амплуа"):
+        upsert_player(_player_dto("1", 7, "92", position="СТРАЙКЕР"), SOURCE)
+
+
+@pytest.mark.django_db
+def test_player_position_choices_match_fantasy_positions() -> None:
+    """Четыре амплуа фэнтези (§4.1) должны совпадать с тем, что отдаёт источник."""
+    assert set(Player.Position.values) == {"GK", "DEF", "MID", "FWD"}
+
+
+@pytest.mark.django_db
+def test_team_without_kazakh_name_fails_instead_of_substituting_russian() -> None:
+    """Регрессия: маппер подставлял русское название в name_kk.
+
+    Источник казахские названия клубов отдаёт, поэтому их пропажа — признак изменившейся
+    структуры. Подмена скрыла бы и поломку парсера, и незаполненный перевод.
+    """
+    dto = TeamDTO(external_id="99", name_ru="Кайрат", name_kk="", city="Алматы")
+    with pytest.raises(IngestError, match="казахское название"):
+        upsert_team(dto, SOURCE)
+    assert Team.objects.count() == 0
+
+
+@pytest.mark.django_db
+def test_partial_match_update_does_not_clear_known_stadium(
+    tournament: Tournament, teams: tuple[Team, Team]
+) -> None:
+    """Регрессия: лёгкий live-апдейт без стадиона обнулял уже известное место проведения."""
+    with_stadium = MatchDTO(
+        external_id="932",
+        tournament_slug="premier-league",
+        season=2026,
+        round=6,
+        home_team_external_id="92",
+        away_team_external_id="51",
+        status="scheduled",
+        stadium_external_id="3",
+    )
+    match = upsert_match(with_stadium, SOURCE)
+    assert match.stadium is not None
+
+    live_update = dataclasses.replace(
+        with_stadium, status="live", minute=37, stadium_external_id=None
+    )
+    updated = upsert_match(live_update, SOURCE)
+    updated.refresh_from_db()
+    assert updated.status == "live"
+    assert updated.minute == 37
+    assert updated.stadium is not None, "стадион не должен обнуляться частичным апдейтом"

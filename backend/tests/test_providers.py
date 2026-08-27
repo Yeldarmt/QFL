@@ -1,0 +1,162 @@
+"""Критерии приёмки этапа 3: фабрика, неизменяемость DTO, активация правил, контракт ABC."""
+
+import dataclasses
+
+import pytest
+from django.core.exceptions import ImproperlyConfigured
+from django.core.management import call_command
+from django.core.management.base import SystemCheckError
+from django.test import override_settings
+
+from apps.providers.base import DataProvider, NotSupportedByProviderError
+from apps.providers.capabilities import (
+    KFF_SCRAPER_CAPABILITIES,
+    MOCK_CAPABILITIES,
+    RULE_REQUIREMENTS,
+    ProviderCapabilities,
+    RuleCode,
+    active_rule_codes,
+    inactive_rule_codes,
+)
+from apps.providers.dto import MatchDTO
+from apps.providers.factory import get_provider, get_provider_class
+from apps.providers.mock import MockProvider
+from apps.providers.scraper import ScraperProvider
+
+
+@override_settings(QFL_DATA_PROVIDER="mock")
+def test_factory_returns_mock_provider() -> None:
+    assert get_provider_class() is MockProvider
+    assert isinstance(get_provider(), MockProvider)
+
+
+@override_settings(QFL_DATA_PROVIDER="scraper")
+def test_factory_returns_scraper_provider() -> None:
+    assert get_provider_class() is ScraperProvider
+
+
+@override_settings(QFL_DATA_PROVIDER="scrapper")
+def test_unknown_provider_fails_loudly_instead_of_falling_back() -> None:
+    """Тихий фолбэк на мок означал бы продакшен на фикстурах — этого быть не должно."""
+    with pytest.raises(ImproperlyConfigured) as exc:
+        get_provider()
+    assert "scrapper" in str(exc.value)
+    assert "mock" in str(exc.value)
+
+
+@override_settings(QFL_DATA_PROVIDER="nonexistent")
+def test_system_check_catches_bad_provider_before_runtime() -> None:
+    """Опечатка в env должна ломать `manage.py check` в CI, а не первый запрос пользователя."""
+    with pytest.raises(SystemCheckError) as exc:
+        call_command("check", fail_level="ERROR")
+    assert "providers.E001" in str(exc.value)
+
+
+def test_data_provider_cannot_be_instantiated() -> None:
+    with pytest.raises(TypeError):
+        DataProvider()  # type: ignore[abstract]
+
+
+def test_scraper_declares_audit_capabilities() -> None:
+    """Возможности взяты из вердикта аудита, а не из ожиданий (docs/data-audit.md §7)."""
+    assert KFF_SCRAPER_CAPABILITIES.has_lineups is True
+    assert KFF_SCRAPER_CAPABILITIES.has_minutes_played is True
+    assert KFF_SCRAPER_CAPABILITIES.has_assists is True
+    assert KFF_SCRAPER_CAPABILITIES.has_saves is False
+    assert KFF_SCRAPER_CAPABILITIES.has_own_goals is False
+    assert KFF_SCRAPER_CAPABILITIES.has_missed_penalties is False
+
+
+def test_scraper_reports_missing_season_stats_instead_of_empty_list() -> None:
+    """Пустой список неотличим от «данных нет» и даёт молча неверные цены игроков."""
+    with pytest.raises(NotSupportedByProviderError):
+        ScraperProvider().get_player_stats(2026)
+
+
+def test_rules_unsupported_by_source_are_inactive() -> None:
+    active = active_rule_codes(KFF_SCRAPER_CAPABILITIES)
+    inactive = inactive_rule_codes(KFF_SCRAPER_CAPABILITIES)
+
+    # Правило §4.2 «1 очко за 3 сейва» — источник сейвы не отдаёт совсем.
+    assert RuleCode.SAVES in inactive
+    assert RuleCode.PENALTY_SAVED in inactive
+    assert RuleCode.PENALTY_MISSED in inactive
+    assert RuleCode.OWN_GOAL in inactive
+    assert {RuleCode.GOAL, RuleCode.ASSIST, RuleCode.YELLOW_CARD, RuleCode.RED_CARD} <= active
+    assert active.isdisjoint(inactive)
+    assert active | inactive == frozenset(RULE_REQUIREMENTS)
+
+
+def test_all_rules_active_when_source_provides_everything() -> None:
+    assert active_rule_codes(MOCK_CAPABILITIES) == frozenset(RULE_REQUIREMENTS)
+
+
+def test_capabilities_map_contains_no_scoring_values() -> None:
+    """Коэффициенты живут только в ScoringRules (§11) — здесь лишь требования к данным."""
+    for requirements in RULE_REQUIREMENTS.values():
+        assert all(isinstance(flag, str) for flag in requirements)
+        assert all(hasattr(MOCK_CAPABILITIES, flag) for flag in requirements)
+
+
+def test_dto_is_immutable() -> None:
+    """DTO нельзя править по пути в маппер, иначе расхождение начислений не расследовать."""
+    dto = MatchDTO(
+        external_id="932",
+        tournament_slug="premier-league",
+        season=2026,
+        round=6,
+        home_team_external_id="92",
+        away_team_external_id="51",
+        status="finished",
+    )
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        dto.season = 2027  # type: ignore[misc]
+
+
+def test_mock_filters_matches_by_round() -> None:
+    def match(round_number: int) -> MatchDTO:
+        return MatchDTO(
+            external_id=f"m{round_number}",
+            tournament_slug="premier-league",
+            season=2026,
+            round=round_number,
+            home_team_external_id="92",
+            away_team_external_id="51",
+            status="finished",
+        )
+
+    provider = MockProvider(matches=[match(1), match(2)])
+    assert len(provider.get_matches("premier-league", 2026)) == 2
+    assert len(provider.get_matches("premier-league", 2026, round=2)) == 1
+    assert provider.get_matches("first-league", 2026) == []
+
+
+def test_provider_capabilities_are_frozen() -> None:
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        MOCK_CAPABILITIES.has_saves = False  # type: ignore[misc]
+
+
+def test_source_key_differs_from_code_for_scraper() -> None:
+    """Идентификаторы принадлежат источнику, а не реализации провайдера (§5.3)."""
+    assert ScraperProvider.code == "scraper"
+    assert ScraperProvider.source_key == "kff"
+    assert isinstance(ProviderCapabilities, type)
+
+
+def test_every_scoring_rule_of_the_spec_has_a_code() -> None:
+    """Все одиннадцать правил §4.2 должны быть выражены кодом, иначе о них забудут на W4."""
+    expected = {
+        RuleCode.APPEARANCE,
+        RuleCode.PLAYED_60,
+        RuleCode.GOAL,
+        RuleCode.ASSIST,
+        RuleCode.CLEAN_SHEET,
+        RuleCode.GOALS_CONCEDED,
+        RuleCode.SAVES,
+        RuleCode.PENALTY_SAVED,
+        RuleCode.PENALTY_MISSED,
+        RuleCode.YELLOW_CARD,
+        RuleCode.RED_CARD,
+        RuleCode.OWN_GOAL,
+    }
+    assert set(RULE_REQUIREMENTS) == expected

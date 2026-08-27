@@ -141,3 +141,61 @@ Django-приложений не создавать.
 - [~] deps-audit [skip: манифест не тронут]
 - [x] user-review
 - [ ] commit
+
+
+## Этап 3: абстракция источника — done 2026-08-27
+
+### Этап 3: абстракция источника — DataProvider  [status: in-progress]  `logic-only`
+Что есть (из FEATURE-MAP): абстракции нет; `QFL_DATA_PROVIDER` (`base.py:152`) читается
+настройками, но потребителя не имеет.
+Что сделать (ТЗ §5.1):
+- `apps/providers/base.py`: ABC `DataProvider` с шестью методами
+  (`get_matches`, `get_match_details`, `get_standings`, `get_team`, `get_squad`,
+  `get_player_stats`).
+- DTO — обычные `dataclass` (`MatchDTO`, `MatchDetailsDTO`, `StandingDTO`, `TeamDTO`,
+  `PlayerDTO`, `PlayerStatsDTO`), **не** модели Django.
+- `ProviderCapabilities` с пятью флагами; значения для `ScraperProvider` берутся из
+  вердикта этапа 1.
+- Фабрика выбора провайдера по `QFL_DATA_PROVIDER` (`mock | scraper | sota`), неизвестное
+  значение — громкая ошибка на старте, не тихий фолбэк.
+- `apps/ingest/mappers.py`: граница DTO → модели; за неё специфика источника не проникает.
+Решения kickoff (2026-08-27):
+- **`MockProvider` — заготовка в этом этапе, фикстуры в этапе 4.** Критерий «фабрика возвращает
+  MockProvider» иначе непроверяем, а граница этапов остаётся чистой.
+- **`get_player_stats` у `ScraperProvider` поднимает `NotSupportedByProvider`.** Источник
+  сезонной статистики не отдаёт (аудит §3); `PlayerSeasonStats` считается нашей агрегацией
+  из событий на неделе 2. Провайдер — источник, а не вычислитель: иначе логика подсчёта
+  расплывётся по каждой реализации провайдера.
+- **Активация правил по возможностям — чистая функция `active_rule_codes(capabilities)`**
+  плюс карта `rule_code → требуемая capability`, в `apps/providers/`. Тестируется без
+  фэнтези-моделей; `ScoringRules` на неделе 4 её вызывает, а не дублирует.
+- **`ScraperProvider` в этом этапе не пишется** (неделя 2 по §10) — только его
+  `ProviderCapabilities` по вердикту аудита: `has_lineups=True`, `has_minutes_played=True`,
+  `has_assists=True`, `has_saves=False`, `has_own_goals=False`.
+- Решено без вопроса (обратимо): DTO — `dataclass(frozen=True, slots=True)` в
+  `apps/providers/dto.py`; значение `QFL_DATA_PROVIDER` валидируется Django system check
+  (падает на `manage.py check` и в CI, а не в рантайме у пользователя) и в самой фабрике;
+  в маппер переезжает правило аудита «состав грузится до событий».
+Переиспользовать: `QFL_DATA_PROVIDER` из настроек — своей переменной не вводить.
+Критерии приёмки:
+- WHEN `QFL_DATA_PROVIDER=mock` THEN фабрика возвращает `MockProvider`
+- WHEN `QFL_DATA_PROVIDER` содержит неизвестное значение THEN приложение падает с
+  понятным сообщением, а не работает на фолбэке
+- WHEN провайдер объявляет `has_saves=False` THEN правило начисления за сейвы неактивно
+  и это видно в возвращаемых правилах (§5.1)
+- WHEN в DTO передана модель Django THEN mypy сообщает об ошибке типа (DTO строго dataclass)
+- WHEN вызван любой метод `DataProvider` напрямую THEN поднимается `NotImplementedError`/ABC-ошибка
+Пайплайн: как этап 2, i18n-sweep [skip: нет признака]
+
+### Отчёты чекеров
+- `checks/stage-3-pro-review.md` — Approve with comments: 0 critical, 2 major, 1 minor, 1 nit
+- `checks/stage-3-dead-code.md` — 0 к удалению, 3 символа под вопросом
+
+### Пайплайн
+- [x] kickoff — четыре решения, sign-off 2026-08-27
+- [x] implement — 8 модулей провайдеров + mappers.py, 27 тестов
+- [~] дизайн-чекер / devtools-verify / i18n-sweep / deps-audit [skip: нет признака]
+- [x] pro-review — Approve with comments; оба major починены с регрессионными тестами
+- [x] dead-code — удалены `sync_squad` и `ProviderUnavailableError`
+- [x] user-review
+- [ ] commit

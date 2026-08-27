@@ -1,0 +1,94 @@
+"""Возможности провайдера и зависящий от них набор активных правил начисления (§5.1).
+
+Здесь нет ни одного коэффициента: сколько очков даёт правило — решает `ScoringRules`
+в базе (§11, неделя 4). Здесь только связь «правило требует таких-то данных», иначе
+приложение обещало бы пользователю начисления, которых источник обеспечить не может.
+"""
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True, slots=True)
+class ProviderCapabilities:
+    has_lineups: bool
+    has_minutes_played: bool
+    has_assists: bool
+    has_saves: bool
+    has_own_goals: bool
+    # Шестой флаг сверх примера §5.1: аудит показал, что незабитые пенальти источник
+    # не отдаёт отдельным событием, и без флага это невыразимо (docs/data-audit.md §4).
+    has_missed_penalties: bool
+
+
+class RuleCode:
+    """Коды правил начисления §4.2. Значения коэффициентов — в `ScoringRules`, не здесь."""
+
+    APPEARANCE = "appearance"
+    PLAYED_60 = "played_60"
+    GOAL = "goal"
+    ASSIST = "assist"
+    CLEAN_SHEET = "clean_sheet"
+    GOALS_CONCEDED = "goals_conceded"
+    SAVES = "saves"
+    PENALTY_SAVED = "penalty_saved"
+    PENALTY_MISSED = "penalty_missed"
+    YELLOW_CARD = "yellow_card"
+    RED_CARD = "red_card"
+    OWN_GOAL = "own_goal"
+
+
+# Правило активно, только если провайдер отдаёт нужные ему данные. Пустой набор
+# требований означает «работает на любом источнике».
+RULE_REQUIREMENTS: dict[str, tuple[str, ...]] = {
+    RuleCode.APPEARANCE: ("has_lineups",),
+    RuleCode.PLAYED_60: ("has_minutes_played",),
+    RuleCode.GOAL: (),
+    RuleCode.ASSIST: ("has_assists",),
+    RuleCode.CLEAN_SHEET: ("has_lineups", "has_minutes_played"),
+    RuleCode.GOALS_CONCEDED: ("has_lineups", "has_minutes_played"),
+    RuleCode.SAVES: ("has_saves",),
+    RuleCode.PENALTY_SAVED: ("has_saves",),
+    RuleCode.PENALTY_MISSED: ("has_missed_penalties",),
+    RuleCode.YELLOW_CARD: (),
+    RuleCode.RED_CARD: (),
+    RuleCode.OWN_GOAL: ("has_own_goals",),
+}
+
+
+def active_rule_codes(capabilities: ProviderCapabilities) -> frozenset[str]:
+    """Правила, которые источник реально способен обеспечить.
+
+    Остальные не вводятся, и пользователь видит актуальные правила игры, а не
+    обещание, которое система выполнить не может (§4.2, §5.1).
+    """
+    return frozenset(
+        code
+        for code, requirements in RULE_REQUIREMENTS.items()
+        if all(getattr(capabilities, flag) for flag in requirements)
+    )
+
+
+def inactive_rule_codes(capabilities: ProviderCapabilities) -> frozenset[str]:
+    return frozenset(RULE_REQUIREMENTS) - active_rule_codes(capabilities)
+
+
+# Вердикт аудита источника этапа 0 (docs/data-audit.md §7). Сам `ScraperProvider`
+# реализуется на неделе 2, но его возможности известны уже сейчас.
+KFF_SCRAPER_CAPABILITIES = ProviderCapabilities(
+    has_lineups=True,
+    has_minutes_played=True,  # выводятся из замен, напрямую источник их не отдаёт
+    has_assists=True,
+    has_saves=False,
+    has_own_goals=False,
+    has_missed_penalties=False,
+)
+
+# Фикстуры контролируем сами, поэтому мок отдаёт всё.
+MOCK_CAPABILITIES = ProviderCapabilities(
+    has_lineups=True,
+    has_minutes_played=True,
+    has_assists=True,
+    has_saves=True,
+    has_own_goals=True,
+    has_missed_penalties=True,
+)

@@ -5,7 +5,7 @@
 Контексты: backend
 Обновлено: 2026-08-27
 
-## Статус: этап 2 из 4 закрыт (ждёт коммита), этап 3 не открыт
+## Статус: этап 3 из 4 закрыт (ждёт коммита), этап 4 не открыт
 
 ## Инвентаризация скоупа (вместо Figma-фреймов)
 
@@ -44,30 +44,15 @@ PlayerSeasonStats, Device, User), 5 миграций, 13 тестов, 7 GIN-и�
 `city`/`city_kk` намеренно продублированы у Team и Stadium — это разные города разных сущностей.
 Полная запись: `STAGES-ARCHIVE.md`.
 
-### Этап 3: абстракция источника — DataProvider  [status: todo]  `logic-only`
-Что есть (из FEATURE-MAP): абстракции нет; `QFL_DATA_PROVIDER` (`base.py:152`) читается
-настройками, но потребителя не имеет.
-Что сделать (ТЗ §5.1):
-- `apps/providers/base.py`: ABC `DataProvider` с шестью методами
-  (`get_matches`, `get_match_details`, `get_standings`, `get_team`, `get_squad`,
-  `get_player_stats`).
-- DTO — обычные `dataclass` (`MatchDTO`, `MatchDetailsDTO`, `StandingDTO`, `TeamDTO`,
-  `PlayerDTO`, `PlayerStatsDTO`), **не** модели Django.
-- `ProviderCapabilities` с пятью флагами; значения для `ScraperProvider` берутся из
-  вердикта этапа 1.
-- Фабрика выбора провайдера по `QFL_DATA_PROVIDER` (`mock | scraper | sota`), неизвестное
-  значение — громкая ошибка на старте, не тихий фолбэк.
-- `apps/ingest/mappers.py`: граница DTO → модели; за неё специфика источника не проникает.
-Переиспользовать: `QFL_DATA_PROVIDER` из настроек — своей переменной не вводить.
-Критерии приёмки:
-- WHEN `QFL_DATA_PROVIDER=mock` THEN фабрика возвращает `MockProvider`
-- WHEN `QFL_DATA_PROVIDER` содержит неизвестное значение THEN приложение падает с
-  понятным сообщением, а не работает на фолбэке
-- WHEN провайдер объявляет `has_saves=False` THEN правило начисления за сейвы неактивно
-  и это видно в возвращаемых правилах (§5.1)
-- WHEN в DTO передана модель Django THEN mypy сообщает об ошибке типа (DTO строго dataclass)
-- WHEN вызван любой метод `DataProvider` напрямую THEN поднимается `NotImplementedError`/ABC-ошибка
-Пайплайн: как этап 2, i18n-sweep [skip: нет признака]
+### Этап 3: абстракция источника — DataProvider  [status: done]  `logic-only`
+Итог: `DataProvider` (ABC, 6 методов §5.1), 10 DTO frozen-dataclass, `ProviderCapabilities`,
+`active_rule_codes`, фабрика + Django system check, `ingest/mappers.py`. 42 теста всего.
+Ключевые решения: шестой флаг `has_missed_penalties` сверх §5.1 (иначе вердикт аудита о
+незабитых пенальти невыразим); `source_key` отдельно от `code` — ключ `external_ids`
+принадлежит источнику, а не реализации (§5.3); `get_player_stats` у скрапера поднимает
+`NotSupportedByProviderError`, агрегация остаётся нашей задачей; в карте `RULE_REQUIREMENTS`
+только требования к данным, ни одного коэффициента (§11) — закрыто тестом.
+Полная запись: `STAGES-ARCHIVE.md`.
 
 ### Этап 4: MockProvider, фикстуры сезона-2026 и seed_mock  [status: todo]  `logic-only`
 Что есть (из FEATURE-MAP): цель `make seed-mock` объявлена (`Makefile:26`) и ждёт
@@ -144,6 +129,25 @@ PlayerSeasonStats, Device, User), 5 миграций, 13 тестов, 7 GIN-и�
 - Nuxt-лендинг и Flutter — недели 7 и 3.
 
 ## Журнал
+- 2026-08-27 — этап 3 закрыт. pro-review **Approve with comments** (2 major, 1 minor, 1 nit),
+  dead-code — 0 к удалению, 3 символа под вопросом. Fix-loop 1 итерация:
+  (1) major — `upsert_team` подставлял русское название в `name_kk`, прямо нарушая решение
+  этапа 2 и пряча `IntegrityError`; теперь громкий `IngestError`;
+  (2) major — `upsert_match` безусловно писал стадион, и лёгкий live-апдейт без стадиона
+  обнулял уже известное место проведения; теперь поле пишется только при наличии данных;
+  (3) minor — не было кода правила «1 очко за 3 сейва» (§4.2), добавлен `RuleCode.SAVES`
+  плюс тест, что все правила §4.2 выражены кодами;
+  (4) nit — комментарий подавал гипотезу о `SotaProvider.source_key` как факт, переформулирован.
+  Оба major закрыты регрессионными тестами. По dead-code удалены `sync_squad` (без потребителя
+  и теста — уедет в задачи ingest недели 2) и `ProviderUnavailableError` (нигде не поднимается);
+  `ProviderError` оставлен — он база для `NotSupportedByProviderError`.
+  Отчёты: `checks/stage-3-pro-review.md`, `checks/stage-3-dead-code.md`.
+- 2026-08-27 — переименование по ходу этапа: `NotSupportedByProvider` →
+  `NotSupportedByProviderError` (ruff требует суффикс `Error`); в решениях kickoff записано
+  прежнее имя.
+- 2026-08-27 — этап 2 закоммичен: `75f3ec7`. Открыт этап 3, kickoff собрал четыре решения
+  (см. блок решений этапа 3): Mock-заготовка сейчас, `get_player_stats` не подменяет
+  агрегацию, активация правил — чистой функцией уже здесь, `ScraperProvider` остаётся неделе 2.
 - 2026-08-27 — этап 2 закрыт. pro-review **Approve with comments** (1 major, 1 minor, 1 nit),
   i18n-sweep — без жёстких находок. Fix-loop 1 итерация: добавлены `protocol_url`, `live_phase`,
   `home_kit_color`/`away_kit_color` — major был справедлив, три из четырнадцати обещанных на
