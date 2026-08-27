@@ -1,0 +1,124 @@
+"""Справочник: турниры, стадионы, клубы, игроки.
+
+Логотипы клубов и фото игроков здесь намеренно отсутствуют (§5.2, §11): они не
+скачиваются и не хранятся, включая ссылки. Плейсхолдеры строятся из фирменных
+цветов клуба (монограмма) и силуэта игрока.
+"""
+
+from django.db import models
+
+from apps.models_base import ExternalIdsModel, LocalizedNameModel, TimestampedModel
+
+
+class Tournament(LocalizedNameModel, ExternalIdsModel, TimestampedModel):
+    class Kind(models.TextChoices):
+        LEAGUE = "league", "Лига"
+        CUP = "cup", "Кубок"
+
+    slug = models.SlugField(max_length=64, unique=True)
+    kind = models.CharField(max_length=16, choices=Kind.choices, default=Kind.LEAGUE)
+    is_active = models.BooleanField(default=True)
+
+    class Meta(ExternalIdsModel.Meta):
+        verbose_name = "турнир"
+        verbose_name_plural = "турниры"
+        constraints = [
+            models.CheckConstraint(
+                condition=~models.Q(name_kk=""),
+                name="tournament_name_kk_required",
+            )
+        ]
+
+
+class Stadium(LocalizedNameModel, ExternalIdsModel, TimestampedModel):
+    class FieldType(models.TextChoices):
+        NATURAL = "natural", "Естественный газон"
+        ARTIFICIAL = "artificial", "Искусственный газон"
+        HYBRID = "hybrid", "Гибридный газон"
+
+    city = models.CharField(max_length=120)
+    city_kk = models.CharField(max_length=120, blank=True)
+    capacity = models.PositiveIntegerField(null=True, blank=True)
+    field_type = models.CharField(max_length=16, choices=FieldType.choices, blank=True)
+    address = models.CharField(max_length=255, blank=True)
+
+    class Meta(ExternalIdsModel.Meta):
+        verbose_name = "стадион"
+        verbose_name_plural = "стадионы"
+
+
+class Team(LocalizedNameModel, ExternalIdsModel, TimestampedModel):
+    short_name = models.CharField(max_length=32, blank=True)
+    city = models.CharField(max_length=120)
+    city_kk = models.CharField(max_length=120, blank=True)
+    stadium = models.ForeignKey(
+        Stadium, null=True, blank=True, on_delete=models.SET_NULL, related_name="teams"
+    )
+    # Цвета нужны для монограммы-плейсхолдера вместо логотипа.
+    primary_color = models.CharField(max_length=7, blank=True)
+    secondary_color = models.CharField(max_length=7, blank=True)
+    accent_color = models.CharField(max_length=7, blank=True)
+    founded_year = models.PositiveSmallIntegerField(null=True, blank=True)
+    website = models.URLField(blank=True)
+    is_active = models.BooleanField(default=True)
+
+    class Meta(ExternalIdsModel.Meta):
+        verbose_name = "клуб"
+        verbose_name_plural = "клубы"
+        constraints = [
+            models.CheckConstraint(condition=~models.Q(name_kk=""), name="team_name_kk_required")
+        ]
+
+
+class Player(ExternalIdsModel, TimestampedModel):
+    """Игрок.
+
+    Имя хранится так, как отдаёт источник (`first_name`/`last_name`, чаще русская форма).
+    `name_kk` пустой, пока не заполнен вручную: казахских написаний источник не даёт
+    (аудит §6), а угадывать транслитерацией имя человека нельзя.
+    """
+
+    class Position(models.TextChoices):
+        GOALKEEPER = "GK", "Вратарь"
+        DEFENDER = "DEF", "Защитник"
+        MIDFIELDER = "MID", "Полузащитник"
+        FORWARD = "FWD", "Нападающий"
+
+    first_name = models.CharField(max_length=120)
+    last_name = models.CharField(max_length=120)
+    name_kk = models.CharField(max_length=240, blank=True)
+    name_en = models.CharField(max_length=240, blank=True)
+    team = models.ForeignKey(
+        Team, null=True, blank=True, on_delete=models.SET_NULL, related_name="players"
+    )
+    position = models.CharField(max_length=3, choices=Position.choices)
+    jersey_number = models.PositiveSmallIntegerField(null=True, blank=True)
+    country_code = models.CharField(max_length=2, blank=True)
+    country_name = models.CharField(max_length=120, blank=True)
+    birthday = models.DateField(null=True, blank=True)
+    height_cm = models.PositiveSmallIntegerField(null=True, blank=True)
+    weight_kg = models.PositiveSmallIntegerField(null=True, blank=True)
+    is_active = models.BooleanField(default=True)
+
+    class Meta(ExternalIdsModel.Meta):
+        verbose_name = "игрок"
+        verbose_name_plural = "игроки"
+        indexes = [
+            *ExternalIdsModel.Meta.indexes,
+            models.Index(fields=["team", "jersey_number"]),
+        ]
+
+    def __str__(self) -> str:
+        return self.full_name
+
+    @property
+    def full_name(self) -> str:
+        return f"{self.first_name} {self.last_name}".strip()
+
+    @property
+    def is_legionnaire(self) -> bool:
+        """Лимит на легионеров реально влияет на ротацию в КПЛ (§3.3).
+
+        Отдельного флага источник не отдаёт — признак выводится из гражданства.
+        """
+        return bool(self.country_code) and self.country_code != "KZ"

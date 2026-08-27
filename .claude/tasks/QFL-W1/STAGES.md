@@ -5,7 +5,7 @@
 Контексты: backend
 Обновлено: 2026-08-27
 
-## Статус: этап 1 из 4 закрыт (ждёт коммита), этап 2 не открыт
+## Статус: этап 2 из 4 закрыт (ждёт коммита), этап 3 не открыт
 
 ## Инвентаризация скоупа (вместо Figma-фреймов)
 
@@ -34,44 +34,15 @@ DoD недели 1 не проверяем.
 состав до событий**. Чекеры: pro-review Approve, deps-audit без блокеров.
 Полная запись: `STAGES-ARCHIVE.md`.
 
-### Этап 2: модели справочной части  [status: todo]  `logic-only`
-Что есть (из FEATURE-MAP): восемь Django-приложений созданы, все `models.py` пустые;
-миграций приложений нет; `makemigrations --check` в CI (`backend.yml:51`) уронит сборку
-при модели без миграции.
-Что сделать (ТЗ §6.2): `Tournament`, `Team`, `Player`, `Match`, `MatchEvent`, `Lineup`,
-`MatchStat`, `Standing`, `PlayerSeasonStats`, `Device` — по своим приложениям
-(`catalog`, `matches`, `standings`, `devices`).
-- `external_ids: JSONField` с GIN-индексом у всех справочных моделей — переживание
-  смены провайдера (§5.3).
-- Локализация явными полями `name_kk / name_ru / name_en`, **не** `modeltranslation` (§6.1).
-- `UniqueConstraint(MatchEvent: match, type, minute, player)` — дедупликация событий (§6.2).
-- Статусы матча: `scheduled | live | halftime | finished | postponed | technical_defeat` (§2.1).
-- Признак легионера у игрока (§3.3), посещаемость у матча (§3.5), цветовые зоны таблицы
-  настройкой, а не хардкодом (§2.2).
-- Модели фэнтези в этот этап НЕ входят — это неделя 4.
-Переиспользовать: раскладку приложений и `label` из `apps/<app>/apps.py`; новых
-Django-приложений не создавать.
-Критерии приёмки:
-- WHEN выполнен `makemigrations --check --dry-run` THEN изменений не обнаружено
-- WHEN применены миграции на чистой БД THEN `migrate` проходит без ошибок
-- WHEN дважды сохранено одинаковое событие матча (match, type, minute, player) THEN БД
-  отклоняет второе по `UniqueConstraint`
-- WHEN у справочной модели запрошен `external_ids` THEN поиск по ключу использует
-  GIN-индекс (виден в `EXPLAIN`)
-- WHEN запрошено название клуба THEN доступны три поля `name_kk/name_ru/name_en`,
-  и `name_kk` заполнено обязательно
-- WHEN прогнан `mypy .` THEN 0 ошибок (baseline не растёт)
-Пайплайн:
-- [ ] kickoff
-- [ ] implement
-- [ ] дизайн-чекер     [skip: design_source none]
-- [ ] devtools-verify  [skip: UI нет]
-- [ ] pro-review
-- [ ] dead-code        [skip: нет признака]
-- [ ] i18n-sweep       (признак есть: поля `name_kk/ru/en` — проверка полноты трёх локалей)
-- [ ] deps-audit       [skip: манифест не тронут]
-- [ ] user-review
-- [ ] commit
+### Этап 2: модели справочной части  [status: done]  `logic-only`
+Итог: 11 моделей (Tournament, Stadium, Team, Player, Match, Lineup, MatchEvent, Standing,
+PlayerSeasonStats, Device, User), 5 миграций, 13 тестов, 7 GIN-индексов по `external_ids`.
+Ключевые решения: `MatchEvent.player` NOT NULL (NULL != NULL обнулил бы дедуп на 43% событий);
+`name_kk` у игроков пустой, а не подменённый русской формой; `MatchStat` не создан — источник
+пер-матчевой статистики не даёт; `Stadium` добавлен сверх §6.2; `accounts.User` заведён заранее,
+потому что подменить `AUTH_USER_MODEL` позже нельзя; `is_technical` свёрнут в `Match.Status`;
+`city`/`city_kk` намеренно продублированы у Team и Stadium — это разные города разных сущностей.
+Полная запись: `STAGES-ARCHIVE.md`.
 
 ### Этап 3: абстракция источника — DataProvider  [status: todo]  `logic-only`
 Что есть (из FEATURE-MAP): абстракции нет; `QFL_DATA_PROVIDER` (`base.py:152`) читается
@@ -173,6 +144,20 @@ Django-приложений не создавать.
 - Nuxt-лендинг и Flutter — недели 7 и 3.
 
 ## Журнал
+- 2026-08-27 — этап 2 закрыт. pro-review **Approve with comments** (1 major, 1 minor, 1 nit),
+  i18n-sweep — без жёстких находок. Fix-loop 1 итерация: добавлены `protocol_url`, `live_phase`,
+  `home_kit_color`/`away_kit_color` — major был справедлив, три из четырнадцати обещанных на
+  kickoff полей потерялись при реализации; справочник языков сведён к единственному
+  `settings.LANGUAGES` (в модели была вторая копия с разошедшимися подписями).
+  База пересоздавалась дважды (смена `AUTH_USER_MODEL` и регенерация initial-миграций) —
+  прикладных данных в ней не было, проверял до удаления.
+  Отчёты: `checks/stage-2-pro-review.md`, `checks/stage-2-i18n-sweep.md`.
+- 2026-08-27 — для этапа 3 и недели 2: у `Player` нет вычисляемого `.name`, обещанный фолбэк
+  `name_kk → ru` обязан появиться в сериализаторе игрока — иначе решение kickoff потеряется.
+- 2026-08-27 — этап 1 закоммичен: `08d61eb`. Открыт этап 2, kickoff собрал четыре решения
+  (см. блок решений этапа 2). Все четыре — прямые следствия аудита, а не предпочтения:
+  NOT NULL на игроке события, nullable `name_kk` у игроков, `MatchStat` отложен,
+  `Stadium` добавлен сверх §6.2.
 - 2026-08-27 — этап 1 закрыт. Аудит: 11 полей, 17 запросов к источнику с интервалом ≥2 сек,
   выборка 114 событий из 8 матчей. Два расхождения с ТЗ: robots.txt запрещает `/api/` и `/_next/`;
   `__NEXT_DATA__` не существует — App Router, данные в RSC-payload. Следствия: HTML-парсер не нужен,

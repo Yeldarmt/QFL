@@ -62,3 +62,82 @@
 ### Отчёты чекеров
 - `checks/stage-1-pro-review.md` — Approve, 0 critical, 0 major, 1 minor, 2 nit
 - `checks/stage-1-deps-audit.md` — 0 добавленных зависимостей, 4 замечания по ранее добавленным
+
+
+## Этап 2: модели справочной части — done 2026-08-27
+
+### Этап 2: модели справочной части  [status: in-progress]  `logic-only`
+Что есть (из FEATURE-MAP): восемь Django-приложений созданы, все `models.py` пустые;
+миграций приложений нет; `makemigrations --check` в CI (`backend.yml:51`) уронит сборку
+при модели без миграции.
+Что сделать (ТЗ §6.2): `Tournament`, `Team`, `Player`, `Match`, `MatchEvent`, `Lineup`,
+`MatchStat`, `Standing`, `PlayerSeasonStats`, `Device` — по своим приложениям
+(`catalog`, `matches`, `standings`, `devices`).
+- `external_ids: JSONField` с GIN-индексом у всех справочных моделей — переживание
+  смены провайдера (§5.3).
+- Локализация явными полями `name_kk / name_ru / name_en`, **не** `modeltranslation` (§6.1).
+- `UniqueConstraint(MatchEvent: match, type, minute, player)` — дедупликация событий (§6.2).
+- Статусы матча: `scheduled | live | halftime | finished | postponed | technical_defeat` (§2.1).
+- Признак легионера у игрока (§3.3), посещаемость у матча (§3.5), цветовые зоны таблицы
+  настройкой, а не хардкодом (§2.2).
+- Модели фэнтези в этот этап НЕ входят — это неделя 4.
+Решения kickoff (2026-08-27, по итогам аудита этапа 1):
+- **`MatchEvent.player` — NOT NULL, резолв в `ingest/mappers.py` до сохранения.** Причина:
+  `player_id` пуст у источника в 43% событий, а в Postgres `NULL != NULL` — констрейнт §6.2
+  на таких записях дубликаты не задержит, и идемпотентность ingest (DoD недели 2) сломается
+  молча. Неразрешённое событие = алерт, а не тихая запись. Сырые `source_player_number`
+  и `team` всё равно храним — для разбора спорных начислений (§4.3, доверие к цифрам).
+- **`name_kk` у игроков — nullable, фолбэк на русскую форму в сериализаторе.** Источник
+  казахских имён не отдаёт (аудит §6). Пустое поле видно в админке — дозаполняется вручную.
+  Критерий приёмки «`name_kk` заполнено обязательно» относится к клубам, где три языка есть.
+- **`PlayerSeasonStats` создаём, `MatchStat` откладываем.** Сезонная статистика нужна для цен
+  игроков (§4.1) и считается агрегацией из событий на W2. Пер-матчевой статистики источник
+  не даёт вообще — таблица без данных и без потребителя появится вместе с `SotaProvider`.
+- **`Stadium` — отдельная модель** (сверх §6.2). Источник отдаёт готовую сущность с `id`,
+  `name`, `name_en`, `city`, `capacity`, `field_type`; §2.3 требует стадион у клуба, §3.5 —
+  посещаемость, которую осмысленно сравнивать с вместимостью.
+- Мапим сразу и то, что источник даёт сверх ТЗ: `referee`, `protocol_url`, `is_technical`,
+  `half`, `live_phase`, `is_schedule_tentative`, `visitors`, `zone`, `form`, `position_change`,
+  `formation`, `kit_color`, `field_position`, `is_captain`. Добавлять поля потом дороже.
+Переиспользовать: раскладку приложений и `label` из `apps/<app>/apps.py`; новых
+Django-приложений не создавать.
+Критерии приёмки:
+- WHEN выполнен `makemigrations --check --dry-run` THEN изменений не обнаружено
+- WHEN применены миграции на чистой БД THEN `migrate` проходит без ошибок
+- WHEN дважды сохранено одинаковое событие матча (match, type, minute, player) THEN БД
+  отклоняет второе по `UniqueConstraint`
+- WHEN у справочной модели запрошен `external_ids` THEN поиск по ключу использует
+  GIN-индекс (виден в `EXPLAIN`)
+- WHEN запрошено название клуба THEN доступны три поля `name_kk/name_ru/name_en`,
+  и `name_kk` заполнено обязательно
+- WHEN у игрока нет казахского имени THEN `name_kk` пуст, а не заполнен русской формой
+  (расхождение видно в админке и поддаётся ручному дозаполнению)
+- WHEN событие матча не резолвится в игрока по (клуб, номер) THEN оно не сохраняется молча,
+  а поднимает ошибку
+- WHEN прогнан `mypy .` THEN 0 ошибок (baseline не растёт)
+Пайплайн:
+- [ ] kickoff
+- [ ] implement
+- [ ] дизайн-чекер     [skip: design_source none]
+- [ ] devtools-verify  [skip: UI нет]
+- [ ] pro-review
+- [ ] dead-code        [skip: нет признака]
+- [ ] i18n-sweep       (признак есть: поля `name_kk/ru/en` — проверка полноты трёх локалей)
+- [ ] deps-audit       [skip: манифест не тронут]
+- [ ] user-review
+- [ ] commit
+
+### Отчёты чекеров
+- `checks/stage-2-pro-review.md` — Approve with comments: 0 critical, 1 major, 1 minor, 1 nit
+- `checks/stage-2-i18n-sweep.md` — жёстких находок нет, две заметки
+
+### Пайплайн
+- [x] kickoff — четыре решения по итогам аудита, sign-off 2026-08-27
+- [x] implement — 11 моделей, 5 миграций, 13 тестов
+- [~] дизайн-чекер [skip: design_source none] · [~] devtools-verify [skip: UI нет]
+- [x] pro-review — Approve with comments; major (три потерянных поля) починен
+- [~] dead-code [skip: нет признака — ничего не удалялось]
+- [x] i18n-sweep — полнота локалей повторяет аудит §6, хардкода нет
+- [~] deps-audit [skip: манифест не тронут]
+- [x] user-review
+- [ ] commit
