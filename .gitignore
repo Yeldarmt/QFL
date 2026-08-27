@@ -48,3 +48,6 @@ mobile/android/local.properties
 .DS_Store
 .idea/
 .vscode/
+
+# Локальные разрешения Claude Code
+.claude/settings.local.json
