@@ -23,7 +23,7 @@ warn_return_any = true
 exclude = ["migrations/"]
 
 [[tool.mypy.overrides]]
-module = ["selectolax.*", "celery.*"]
+module = ["celery.*"]
 ignore_missing_imports = true
 
 [tool.django-stubs]

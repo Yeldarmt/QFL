@@ -51,3 +51,6 @@ mobile/android/local.properties
 
 # Локальные разрешения Claude Code
 .claude/settings.local.json
+
+# Сырые ответы источника (аудит) — в git не идут
+.probe-cache/
