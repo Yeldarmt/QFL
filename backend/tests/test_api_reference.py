@@ -266,17 +266,47 @@ def test_logo_url_is_hidden_when_flag_is_off(seeded_api: Client, settings: Setti
 
 @pytest.mark.django_db
 def test_teams_sorted_by_requested_language(seeded_api: Client) -> None:
-    """Список на казахском, отсортированный по русскому алфавиту, выглядит случайным."""
+    """Список на казахском, отсортированный по чужому алфавиту, выглядит случайным.
+
+    Порядок пришпилен явной ICU-коллацией (`catalog/0003`), а не локалью базы: без неё
+    сортировка отличалась в CI и локально, а казахские Қ, Ө, Ұ уезжали в конец алфавита.
+    Сравнивать с `sorted()` Python нельзя — он упорядочивает по код-поинтам и казахского
+    алфавита тоже не знает, из-за чего `Ақтөбе` оказывался бы после `Атырау`.
+    """
     kk_names = [
         team["name_kk"]
         for team in seeded_api.get("/api/v1/teams/", headers={"accept-language": "kk"}).json()
     ]
+
+    assert kk_names == [
+        "Ақтөбе",
+        "Алтай Өскемен",
+        "Астана",
+        "Атырау",
+        "Елімай",
+        "Ертіс",
+        "Жеңіс",
+        "Жетісу",
+        "Каспий",
+        "Қайрат",
+        "Қайсар",
+        "Қызылжар",
+        "Оқжетпес",
+        "Ордабасы",
+        "Тобыл",
+        "Ұлытау",
+    ]
+    # Ровно те два места, где казахский алфавит расходится с порядком код-поинтов:
+    # «қ» стоит сразу после «к», а не в конце, поэтому Ақтөбе — первый, а Каспий идёт
+    # перед Қайратом.
+    assert kk_names.index("Ақтөбе") < kk_names.index("Алтай Өскемен")
+    assert kk_names.index("Каспий") < kk_names.index("Қайрат")
+    assert kk_names != sorted(kk_names), "порядок код-поинтов — не казахский алфавит"
+
     ru_names = [
         team["name_ru"]
         for team in seeded_api.get("/api/v1/teams/", headers={"accept-language": "ru"}).json()
     ]
-
-    assert kk_names == sorted(kk_names)
     assert ru_names == sorted(ru_names)
 
 

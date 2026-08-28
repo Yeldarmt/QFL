@@ -2,6 +2,8 @@
 
 from django.contrib.postgres.indexes import GinIndex
 from django.db import models
+from django.db.models import F
+from django.db.models.functions import Collate
 from django.utils.translation import get_language
 
 # Языки контракта и поля, в которых лежат названия. Карта одна: рядом жила вторая копия
@@ -11,10 +13,21 @@ from django.utils.translation import get_language
 LOCALIZED_NAME_FIELDS = {"kk": "name_kk", "ru": "name_ru", "en": "name_en"}
 FALLBACK_NAME_FIELD = "name_ru"
 
+# Коллации из миграции `catalog/0003`. Без явной коллации порядок сортировки зависит от
+# локали базы: казахские Қ, Ө, Ұ вставали в конец алфавита, и на разных окружениях
+# список клубов сортировался по-разному.
+NAME_COLLATIONS = {"name_kk": "qfl_kk", "name_ru": "qfl_ru", "name_en": "qfl_en"}
+
 
 def localized_name_field() -> str:
     """Поле названия для сортировки в БД — по языку запроса, с фолбэком на русский."""
     return LOCALIZED_NAME_FIELDS.get(get_language() or "kk", FALLBACK_NAME_FIELD)
+
+
+def localized_name_order() -> Collate:
+    """Выражение сортировки по названию на языке запроса, с коллацией этого языка."""
+    field = localized_name_field()
+    return Collate(F(field), NAME_COLLATIONS[field])
 
 
 def localized_name(name_kk: str, name_ru: str, name_en: str) -> str:

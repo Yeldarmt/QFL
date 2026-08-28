@@ -11,7 +11,7 @@ from rest_framework.response import Response
 
 from apps.catalog.models import Player, Team
 from apps.catalog.serializers import PlayerSerializer, TeamSerializer
-from apps.models_base import localized_name_field
+from apps.models_base import localized_name_order
 from apps.standings.serializers import PlayerSeasonStatsSerializer
 
 
@@ -23,7 +23,7 @@ class TeamViewSet(viewsets.ReadOnlyModelViewSet[Team]):
     def get_queryset(self) -> QuerySet[Team]:
         # Сортировка по языку запроса: список на казахском, отсортированный по русскому
         # алфавиту, выглядит случайным.
-        queryset = Team.objects.select_related("stadium").order_by(localized_name_field(), "pk")
+        queryset = Team.objects.select_related("stadium").order_by(localized_name_order(), "pk")
         if self.action == "list":
             queryset = queryset.filter(is_active=True)
         return queryset
