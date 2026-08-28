@@ -79,8 +79,9 @@ KFF_SCRAPER_CAPABILITIES = ProviderCapabilities(
     has_minutes_played=True,  # выводятся из замен, напрямую источник их не отдаёт
     has_assists=True,
     has_saves=False,
-    # Уточнено 2026-08-27 на выборке 19 матчей: типы `own_goal` и `missed_penalty` у
-    # источника существуют. Первая выборка (8 матчей) их не содержала — события редкие.
+    # Проверено 2026-08-28 на всех 172 сыгранных матчах сезона-2026 (2764 события):
+    # `own_goal` — 13 событий, `missed_penalty` — 8. Сейвов и отражённых пенальти нет ни
+    # одного, поэтому оба вратарских правила остаются неактивными.
     has_own_goals=True,
     has_missed_penalties=True,
 )

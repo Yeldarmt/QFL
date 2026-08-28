@@ -67,7 +67,7 @@ def test_duplicate_event_is_rejected_by_database(
 def test_event_without_player_is_rejected(
     match: Match, player: Player, teams: tuple[Team, Team]
 ) -> None:
-    """Источник оставляет player_id пустым в 43% событий — молча сохранять такое нельзя.
+    """Источник оставляет player_id пустым в 22% событий — молча сохранять такое нельзя.
 
     NULL в Postgres не равен NULL, поэтому дедуп-констрейнт на незаполненном игроке
     дубликаты бы не задержал: резолв по (клуб, номер) обязателен до сохранения.
