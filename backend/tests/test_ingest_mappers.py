@@ -285,3 +285,53 @@ def test_partial_match_update_does_not_clear_known_stadium(
     assert updated.status == "live"
     assert updated.minute == 37
     assert updated.stadium is not None, "стадион не должен обнуляться частичным апдейтом"
+
+
+@pytest.mark.django_db
+def test_team_update_without_kazakh_name_keeps_stored_one() -> None:
+    """Критерий приёмки этапа 2 недели 2.
+
+    Казахские названия клубов источник отдаёт только в списке матчей; на странице клуба
+    их нет вовсе. Значит обновление данными со страницы клуба обязано сохранить уже
+    известное название, а не затереть его пустотой.
+    """
+    created = upsert_team(
+        TeamDTO(external_id="92", name_ru="Женис", name_kk="Жеңіс", name_en="Jenis"), SOURCE
+    )
+    assert created.name_kk == "Жеңіс"
+
+    # Ровно то, что отдаёт `/ru/team/92`: город и сайт есть, казахского названия нет.
+    updated = upsert_team(
+        TeamDTO(
+            external_id="92",
+            name_ru="Женис",
+            name_kk="",
+            city="Астана",
+            website="https://jenisfk.kz",
+        ),
+        SOURCE,
+    )
+    updated.refresh_from_db()
+    assert updated.pk == created.pk
+    assert updated.name_kk == "Жеңіс", "казахское название затёрто пустотой"
+    assert updated.name_en == "Jenis", "английское название затёрто пустотой"
+    assert (updated.city, updated.website) == ("Астана", "https://jenisfk.kz")
+
+
+@pytest.mark.django_db
+def test_player_update_does_not_wipe_known_fields() -> None:
+    """Тот же инвариант для игрока: частичный срез источника не стирает известное."""
+    dto = PlayerDTO(
+        external_id="886",
+        first_name="Сагадат",
+        last_name="Турсынбай",
+        position="DEF",
+        jersey_number=13,
+        country_code="KZ",
+        country_name="Казахстан",
+    )
+    upsert_player(dto, SOURCE)
+    upsert_player(dataclasses.replace(dto, country_code="", country_name=""), SOURCE)
+
+    player = Player.objects.get(external_ids__kff="886")
+    assert (player.country_code, player.country_name) == ("KZ", "Казахстан")

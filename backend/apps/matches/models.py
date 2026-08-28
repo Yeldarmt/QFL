@@ -137,8 +137,14 @@ class MatchEvent(TimestampedModel):
         PENALTY_MISSED = "penalty_missed", "Незабитый пенальти"
         OWN_GOAL = "own_goal", "Автогол"
         YELLOW_CARD = "yellow_card", "Жёлтая карточка"
+        SECOND_YELLOW = "second_yellow", "Вторая жёлтая"
         RED_CARD = "red_card", "Красная карточка"
         SUBSTITUTION = "substitution", "Замена"
+
+        # `SECOND_YELLOW` отдаётся источником отдельным событием, а не парой
+        # «жёлтая + красная» — найдено расширенным аудитом (14 случаев за сезон-2026).
+        # Как её начислять, решает заказчик (DESIGN-QUESTIONS.md, гейт недели 4);
+        # хранить надо независимо от этого решения.
 
     match = models.ForeignKey(Match, on_delete=models.CASCADE, related_name="events")
     team = models.ForeignKey(Team, on_delete=models.PROTECT, related_name="events")

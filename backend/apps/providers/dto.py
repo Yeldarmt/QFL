@@ -17,6 +17,7 @@ class StadiumDTO:
     city: str = ""
     capacity: int | None = None
     field_type: str = ""
+    address: str = ""
 
 
 @dataclass(frozen=True, slots=True)

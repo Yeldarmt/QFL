@@ -69,3 +69,30 @@ class DataProvider(ABC):
 
     @abstractmethod
     def get_player_stats(self, season: int) -> list[PlayerStatsDTO]: ...
+
+    # --- Необязательная часть контракта -------------------------------------------------
+    # Методы сверх §5.1: нужны ingest'у, но не каждый источник их поддерживает. Живут в
+    # контракте, а не в конкретном провайдере, чтобы задачи ingest типизировались на
+    # абстракцию: иначе им пришлось бы знать про `ScraperProvider` через `isinstance`,
+    # ради чего абстракция и заводилась (§5.1).
+
+    def get_teams(self, season: int) -> list[TeamDTO]:
+        """Клубы сезона целиком.
+
+        У kffleague.kz это единственный способ получить казахские и английские названия
+        клубов: на странице клуба их нет (docs/data-audit.md, раздел 6).
+        """
+        raise NotSupportedByProviderError(f"{type(self).__name__} не отдаёт список клубов")
+
+    def get_match_ids(self) -> list[int]:
+        """Идентификаторы всех матчей источника — вход для бэкфилла календаря.
+
+        Нужен там, где списки матчей отдают лишь часть сезона.
+        """
+        raise NotSupportedByProviderError(
+            f"{type(self).__name__} не отдаёт перечень идентификаторов матчей"
+        )
+
+    def get_live_match_details(self, external_id: str) -> MatchDetailsDTO:
+        """Детали матча мимо кеша — для синка идущих матчей (§6.4, каждые 15 сек)."""
+        return self.get_match_details(external_id)

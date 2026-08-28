@@ -16,6 +16,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from apps.providers.kff.parsers import EVENT_TYPES
 from apps.providers.kff.rsc import flight, json_after
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
@@ -27,15 +28,10 @@ TOURNAMENT_SLUG = "premier-league"
 FINISHED_TOURS = (1, 2)
 
 POSITION_MAP = {"GK": "GK", "DEF": "DEF", "MID": "MID", "FWD": "FWD"}
-EVENT_TYPE_MAP = {
-    "goal": "goal",
-    "penalty": "penalty_goal",
-    "missed_penalty": "penalty_missed",
-    "own_goal": "own_goal",
-    "yellow_card": "yellow_card",
-    "red_card": "red_card",
-    "substitution": "substitution",
-}
+# Карта типов событий одна на проект — в парсерах рантайма. Вторая копия здесь уже
+# однажды стоила неверного вердикта аудита: скрипт молча выбрасывал `missed_penalty`,
+# которого в его копии не было.
+EVENT_TYPE_MAP = EVENT_TYPES
 
 
 def flight_of(path: Path) -> str:

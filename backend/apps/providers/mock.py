@@ -77,3 +77,9 @@ class MockProvider(DataProvider):
 
     def get_player_stats(self, season: int) -> list[PlayerStatsDTO]:
         return [stats for stats in self._player_stats if stats.season == season]
+
+    def get_teams(self, season: int) -> list[TeamDTO]:
+        return list(self._teams.values())
+
+    def get_match_ids(self) -> list[int]:
+        return sorted(int(match.external_id) for match in self._matches)

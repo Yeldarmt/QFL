@@ -23,11 +23,6 @@ from apps.providers.kff.client import (
 )
 
 
-@pytest.fixture(autouse=True)
-def clear_cache() -> None:
-    cache.clear()
-
-
 @pytest.fixture
 def waits() -> list[float]:
     return []

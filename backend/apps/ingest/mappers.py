@@ -41,6 +41,22 @@ class UnknownTournamentError(IngestError):
     """Турнира нет в справочнике — его создаёт сидинг, а не ingest на ходу."""
 
 
+def _apply_updates(instance: models.Model, fields: dict[str, object]) -> list[str]:
+    """Записать поля, не затирая известное пустотой.
+
+    Источник отдаёт разные срезы на разных страницах: у клуба на `/ru/team/{id}` нет
+    казахского названия, у лёгкого live-апдейта матча нет стадиона. Безусловная запись
+    в таких случаях молча стирает то, что уже знаем (реальный баг недели 1 со стадионом).
+    """
+    written: list[str] = []
+    for field, value in fields.items():
+        if value in (None, "") and getattr(instance, field, None) not in (None, ""):
+            continue
+        setattr(instance, field, value)
+        written.append(field)
+    return written
+
+
 def _lookup[ModelT: models.Model](
     model: type[ModelT], source: str, external_id: str
 ) -> ModelT | None:
@@ -57,26 +73,28 @@ def upsert_stadium(dto: StadiumDTO, source: str) -> Stadium:
         "city": dto.city,
         "capacity": dto.capacity,
         "field_type": dto.field_type,
+        "address": dto.address,
     }
     if stadium is None:
         return Stadium.objects.create(external_ids={source: dto.external_id}, **fields)
-    for field, value in fields.items():
-        setattr(stadium, field, value)
-    stadium.save(update_fields=[*fields, "updated_at"])
+    written = _apply_updates(stadium, fields)
+    stadium.save(update_fields=[*written, "updated_at"])
     return stadium
 
 
 def upsert_team(dto: TeamDTO, source: str) -> Team:
-    if not dto.name_kk:
-        # Источник отдаёт казахские названия клубов (аудит §6). Их отсутствие — признак
-        # изменившейся структуры, а не повод подставить русскую форму: подмена скрыла бы
-        # и поломку парсера, и то, что название требует перевода (решение этапа 2).
-        raise IngestError(
-            f"Клуб {dto.external_id}: источник не дал казахское название — "
-            "подмена русской формой запрещена, проверьте структуру ответа"
-        )
     stadium = upsert_stadium(dto.stadium, source) if dto.stadium else None
     team = _lookup(Team, source, dto.external_id)
+    if team is None and not dto.name_kk:
+        # Казахские названия клубов источник отдаёт только в списке матчей
+        # (`matches:center`); на странице клуба и в деталях матча их нет вовсе.
+        # Поэтому требуем их при СОЗДАНИИ клуба — там данные приходят из списка, — а при
+        # обновлении пустое значение не затирает сохранённое. Подмена русской формой
+        # по-прежнему запрещена: она скрыла бы и поломку парсера, и отсутствие перевода.
+        raise IngestError(
+            f"Клуб {dto.external_id}: источник не дал казахское название при создании — "
+            "подмена русской формой запрещена, проверьте структуру ответа"
+        )
     # name_en и city_kk источник не отдаёт (аудит §6) — остаются пустыми, а не заполняются
     # догадкой; дозаполняются вручную через админку.
     fields: dict[str, object] = {
@@ -94,9 +112,8 @@ def upsert_team(dto: TeamDTO, source: str) -> Team:
         fields["stadium"] = stadium
     if team is None:
         return Team.objects.create(external_ids={source: dto.external_id}, **fields)
-    for field, value in fields.items():
-        setattr(team, field, value)
-    team.save(update_fields=[*fields, "updated_at"])
+    written = _apply_updates(team, fields)
+    team.save(update_fields=[*written, "updated_at"])
     return team
 
 
@@ -123,9 +140,8 @@ def upsert_player(dto: PlayerDTO, source: str, team: Team | None = None) -> Play
     # формой сделала бы невидимым то, что ещё требует перевода (решение этапа 2).
     if player is None:
         return Player.objects.create(external_ids={source: dto.external_id}, **fields)
-    for field, value in fields.items():
-        setattr(player, field, value)
-    player.save(update_fields=[*fields, "updated_at"])
+    written = _apply_updates(player, fields)
+    player.save(update_fields=[*written, "updated_at"])
     return player
 
 
@@ -174,9 +190,8 @@ def upsert_match(dto: MatchDTO, source: str) -> Match:
         fields["stadium"] = stadium
     if match is None:
         return Match.objects.create(external_ids={source: dto.external_id}, **fields)
-    for field, value in fields.items():
-        setattr(match, field, value)
-    match.save(update_fields=[*fields, "updated_at"])
+    written = _apply_updates(match, fields)
+    match.save(update_fields=[*written, "updated_at"])
     return match
 
 

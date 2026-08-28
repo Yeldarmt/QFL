@@ -4,8 +4,27 @@
 """
 
 import pytest
+from django.core.cache import cache
+from pytest_django.fixtures import SettingsWrapper
 
 from apps.catalog.models import Team, Tournament
+
+
+@pytest.fixture(autouse=True)
+def isolated_cache(settings: SettingsWrapper) -> None:
+    """Тесты не должны писать в Redis рабочего окружения.
+
+    Клиент источника кеширует страницы в общем кеше, и тестовые строки уже один раз
+    подменили реальный ответ при ручной проверке: `/ru/matches` вернул `«ок»` из теста.
+    Локальный кеш на процесс убирает и это, и зависимость тестов друг от друга.
+    """
+    settings.CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+            "LOCATION": "qfl-tests",
+        }
+    }
+    cache.clear()
 
 
 @pytest.fixture
