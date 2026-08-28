@@ -57,6 +57,8 @@ class FixtureData:
                 events=tuple(MatchEventDTO(**event) for event in detail["events"]),
                 home_formation=detail["home_formation"],
                 away_formation=detail["away_formation"],
+                home_kit_color=detail.get("home_kit_color", ""),
+                away_kit_color=detail.get("away_kit_color", ""),
                 # Тренеры и судьи в фикстурах отсутствуют намеренно: согласованное
                 # исключение из §11 покрывает только игроков. В рантайме на неделе 2
                 # эти поля заполняет `ScraperProvider` — в репозиторий они не попадают.
@@ -74,7 +76,13 @@ class FixtureData:
         return team
 
     def standings(self) -> list[StandingDTO]:
-        """Таблица считается из результатов матчей — один источник правды на фикстуры."""
+        """Таблица считается из результатов матчей — один источник правды на фикстуры.
+
+        Реальную таблицу источника не берём: она отражает 22 тура, а фикстуры — два,
+        и числа бы разъехались. `form` считается по тем же матчам; `zone` остаётся
+        пустым, потому что цветовые зоны настраиваются на бэкенде (§2.2), а конфига зон
+        ещё нет — угадывать пороги в фикстурах нельзя.
+        """
         rows: dict[str, dict[str, int]] = {
             team_id: {
                 "played": 0,
@@ -87,13 +95,20 @@ class FixtureData:
             }
             for team_id in self.teams
         }
-        for match in self.matches:
-            if match.home_score is None or match.away_score is None:
+        form: dict[str, list[str]] = {team_id: [] for team_id in self.teams}
+        played_matches = [
+            match
+            for match in self.matches
+            if match.home_score is not None and match.away_score is not None
+        ]
+        for match in sorted(played_matches, key=lambda item: (item.round, item.external_id)):
+            home_score, away_score = match.home_score, match.away_score
+            if home_score is None or away_score is None:  # сужение типов для mypy
                 continue
             home, away = match.home_team_external_id, match.away_team_external_id
             for team_id, scored, conceded in (
-                (home, match.home_score, match.away_score),
-                (away, match.away_score, match.home_score),
+                (home, home_score, away_score),
+                (away, away_score, home_score),
             ):
                 row = rows[team_id]
                 row["played"] += 1
@@ -102,11 +117,14 @@ class FixtureData:
                 if scored > conceded:
                     row["wins"] += 1
                     row["points"] += 3
+                    form[team_id].append("W")
                 elif scored == conceded:
                     row["draws"] += 1
                     row["points"] += 1
+                    form[team_id].append("D")
                 else:
                     row["losses"] += 1
+                    form[team_id].append("L")
 
         ordered = sorted(
             rows.items(),
@@ -128,6 +146,7 @@ class FixtureData:
                 goals_against=row["goals_against"],
                 goal_difference=row["goals_for"] - row["goals_against"],
                 points=row["points"],
+                form="".join(form[team_id][-5:]),
             )
             for position, (team_id, row) in enumerate(ordered, start=1)
         ]

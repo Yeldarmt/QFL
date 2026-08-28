@@ -85,8 +85,20 @@ KFF_SCRAPER_CAPABILITIES = ProviderCapabilities(
     has_missed_penalties=True,
 )
 
-# Фикстуры контролируем сами, поэтому мок отдаёт всё.
+# Мок объявляет только то, что реально умеет отдать: под сейвы в модели нет ни типа
+# события, ни поля статистики, поэтому `has_saves=True` обещал бы данные, которых негде
+# взять — и правило про сейвы «активировалось» бы в пустоту.
 MOCK_CAPABILITIES = ProviderCapabilities(
+    has_lineups=True,
+    has_minutes_played=True,
+    has_assists=True,
+    has_saves=False,
+    has_own_goals=True,
+    has_missed_penalties=True,
+)
+
+# Синтетический набор «источник умеет всё» — только для проверки самой функции активации.
+ALL_CAPABILITIES = ProviderCapabilities(
     has_lineups=True,
     has_minutes_played=True,
     has_assists=True,

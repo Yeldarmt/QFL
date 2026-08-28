@@ -4054,7 +4054,8 @@
    "home_score": 1,
    "away_score": 1,
    "attendance": 1500,
-   "stadium_external_id": "6"
+   "stadium_external_id": "6",
+   "protocol_url": "https://kffleague.kz/storage/qfl-files/protocol_pdfs/d6766c65-6abb-42dc-9f10-081e2ce2d45b.pdf"
   },
   {
    "external_id": "885",
@@ -4069,7 +4070,8 @@
    "home_score": 0,
    "away_score": 1,
    "attendance": 2700,
-   "stadium_external_id": "20"
+   "stadium_external_id": "20",
+   "protocol_url": "https://kffleague.kz/storage/qfl-files/protocol_pdfs/55a45d59-8aa8-45d5-ad09-b05627069e35.pdf"
   },
   {
    "external_id": "884",
@@ -4084,7 +4086,8 @@
    "home_score": 4,
    "away_score": 1,
    "attendance": 5000,
-   "stadium_external_id": "7"
+   "stadium_external_id": "7",
+   "protocol_url": "https://kffleague.kz/storage/qfl-files/protocol_pdfs/509bcb18-9e92-42c4-84bc-81fdb7409219.pdf"
   },
   {
    "external_id": "891",
@@ -4099,7 +4102,8 @@
    "home_score": 2,
    "away_score": 2,
    "attendance": 16800,
-   "stadium_external_id": "5"
+   "stadium_external_id": "5",
+   "protocol_url": "https://kffleague.kz/storage/qfl-files/protocol_pdfs/1760fa21-6d9e-4d73-9493-25e1ea8e8676.pdf"
   },
   {
    "external_id": "889",
@@ -4114,7 +4118,8 @@
    "home_score": 2,
    "away_score": 1,
    "attendance": 1500,
-   "stadium_external_id": "3"
+   "stadium_external_id": "3",
+   "protocol_url": "https://kffleague.kz/storage/qfl-files/protocol_pdfs/6af07bd9-0f1f-4568-8640-b57166a1c65a.pdf"
   },
   {
    "external_id": "887",
@@ -4129,7 +4134,8 @@
    "home_score": 0,
    "away_score": 0,
    "attendance": 1800,
-   "stadium_external_id": "7"
+   "stadium_external_id": "7",
+   "protocol_url": "https://kffleague.kz/storage/qfl-files/protocol_pdfs/939ee414-f430-433b-b72a-5af9e2841172.pdf"
   },
   {
    "external_id": "888",
@@ -4144,7 +4150,8 @@
    "home_score": 1,
    "away_score": 1,
    "attendance": 9000,
-   "stadium_external_id": "111"
+   "stadium_external_id": "111",
+   "protocol_url": "https://kffleague.kz/storage/qfl-files/protocol_pdfs/5724e6fe-664b-4543-a20c-5cfb32c840e1.pdf"
   },
   {
    "external_id": "886",
@@ -4159,7 +4166,8 @@
    "home_score": 4,
    "away_score": 1,
    "attendance": 10001,
-   "stadium_external_id": "10"
+   "stadium_external_id": "10",
+   "protocol_url": "https://kffleague.kz/storage/qfl-files/protocol_pdfs/25fdf79e-0e49-4ddd-ad41-73dd701a9d7c.pdf"
   },
   {
    "external_id": "898",
@@ -4174,7 +4182,8 @@
    "home_score": 1,
    "away_score": 0,
    "attendance": 600,
-   "stadium_external_id": "11"
+   "stadium_external_id": "11",
+   "protocol_url": "https://kffleague.kz/storage/qfl-files/protocol_pdfs/a78f6fd5-bf91-470d-9695-171b5d481a28.pdf"
   },
   {
    "external_id": "893",
@@ -4189,7 +4198,8 @@
    "home_score": 1,
    "away_score": 1,
    "attendance": 3000,
-   "stadium_external_id": "10"
+   "stadium_external_id": "10",
+   "protocol_url": "https://kffleague.kz/storage/qfl-files/protocol_pdfs/f9323051-a8ac-4b2e-b4d4-fc3e08bd8287.pdf"
   },
   {
    "external_id": "897",
@@ -4204,7 +4214,8 @@
    "home_score": 2,
    "away_score": 2,
    "attendance": 3000,
-   "stadium_external_id": "65"
+   "stadium_external_id": "65",
+   "protocol_url": "https://kffleague.kz/storage/qfl-files/protocol_pdfs/2eece6b7-1351-4941-a4f8-36d9d779ec1f.pdf"
   },
   {
    "external_id": "894",
@@ -4219,7 +4230,8 @@
    "home_score": 1,
    "away_score": 1,
    "attendance": 4000,
-   "stadium_external_id": "67"
+   "stadium_external_id": "67",
+   "protocol_url": "https://kffleague.kz/storage/qfl-files/protocol_pdfs/c7ce7104-defc-47ec-875c-5d87f1ad5d9c.pdf"
   },
   {
    "external_id": "895",
@@ -4234,7 +4246,8 @@
    "home_score": 1,
    "away_score": 0,
    "attendance": 22800,
-   "stadium_external_id": "34"
+   "stadium_external_id": "34",
+   "protocol_url": "https://kffleague.kz/storage/qfl-files/protocol_pdfs/c8994540-d110-4918-ae49-3284e315aee7.pdf"
   },
   {
    "external_id": "896",
@@ -4249,7 +4262,8 @@
    "home_score": 0,
    "away_score": 0,
    "attendance": 11000,
-   "stadium_external_id": "111"
+   "stadium_external_id": "111",
+   "protocol_url": "https://kffleague.kz/storage/qfl-files/protocol_pdfs/a5c18185-cc44-4ef2-8888-687637b1bad2.pdf"
   },
   {
    "external_id": "899",
@@ -4264,7 +4278,8 @@
    "home_score": 0,
    "away_score": 2,
    "attendance": 4500,
-   "stadium_external_id": "10"
+   "stadium_external_id": "10",
+   "protocol_url": "https://kffleague.kz/storage/qfl-files/protocol_pdfs/4ea1c192-e473-42bc-a97b-90be0a1467ef.pdf"
   },
   {
    "external_id": "892",
@@ -4279,7 +4294,8 @@
    "home_score": 1,
    "away_score": 3,
    "attendance": 200,
-   "stadium_external_id": "111"
+   "stadium_external_id": "111",
+   "protocol_url": "https://kffleague.kz/storage/qfl-files/protocol_pdfs/b6ac7e51-fdc5-423c-83f5-7cdf0b10c8c9.pdf"
   },
   {
    "external_id": "1074",
@@ -5050,6 +5066,8 @@
    ],
    "home_formation": "3-4-3",
    "away_formation": "4-2-3-1",
+   "home_kit_color": "#0463BB",
+   "away_kit_color": "#3CB985",
    "teams": {
     "home_team": "318",
     "away_team": "93"
@@ -5699,6 +5717,8 @@
    ],
    "home_formation": "3-4-3",
    "away_formation": "4-2-3-1",
+   "home_kit_color": "#082C56",
+   "away_kit_color": "#FED638",
    "teams": {
     "home_team": "295",
     "away_team": "13"
@@ -6373,6 +6393,8 @@
    ],
    "home_formation": "3-4-3",
    "away_formation": "3-4-3",
+   "home_kit_color": "#E21A1A",
+   "away_kit_color": "#191819",
    "teams": {
     "home_team": "51",
     "away_team": "90"
@@ -7052,6 +7074,8 @@
    ],
    "home_formation": "3-4-3",
    "away_formation": "4-3-3 down",
+   "home_kit_color": "#0053A1",
+   "away_kit_color": "#003398",
    "teams": {
     "home_team": "81",
     "away_team": "595"
@@ -7685,6 +7709,8 @@
    ],
    "home_formation": "3-5-2",
    "away_formation": "3-4-3",
+   "home_kit_color": "#CF1E26",
+   "away_kit_color": "#1C2738",
    "teams": {
     "home_team": "87",
     "away_team": "47"
@@ -8254,6 +8280,8 @@
    ],
    "home_formation": "3-4-3",
    "away_formation": "4-3-3 down",
+   "home_kit_color": "#1D7629",
+   "away_kit_color": "#17285C",
    "teams": {
     "home_team": "49",
     "away_team": "293"
@@ -8870,6 +8898,8 @@
    ],
    "home_formation": "3-4-3",
    "away_formation": "3-4-3",
+   "home_kit_color": "#CF1E26",
+   "away_kit_color": "#191819",
    "teams": {
     "home_team": "94",
     "away_team": "92"
@@ -9442,6 +9472,8 @@
    ],
    "home_formation": "4-2-3-1",
    "away_formation": "3-4-3",
+   "home_kit_color": "#02B1BA",
+   "away_kit_color": "#2494D2",
    "teams": {
     "home_team": "91",
     "away_team": "45"
@@ -10036,6 +10068,8 @@
    ],
    "home_formation": "4-3-2-1",
    "away_formation": "3-5-2",
+   "home_kit_color": "#17285C",
+   "away_kit_color": "#CF1E26",
    "teams": {
     "home_team": "293",
     "away_team": "87"
@@ -10665,6 +10699,8 @@
    ],
    "home_formation": "4-1-4-1",
    "away_formation": "5-3-2",
+   "home_kit_color": "#DDDCE1",
+   "away_kit_color": "#0463BB",
    "teams": {
     "home_team": "93",
     "away_team": "295"
@@ -11302,6 +11338,8 @@
    ],
    "home_formation": "3-4-3",
    "away_formation": "3-4-3",
+   "home_kit_color": "#DDDCE1",
+   "away_kit_color": "#0463BB",
    "teams": {
     "home_team": "90",
     "away_team": "45"
@@ -11875,6 +11913,8 @@
    ],
    "home_formation": "4-3-3",
    "away_formation": "5-4-1",
+   "home_kit_color": "#003398",
+   "away_kit_color": "#1D7629",
    "teams": {
     "home_team": "595",
     "away_team": "49"
@@ -12491,6 +12531,8 @@
    ],
    "home_formation": "4-2-3-1",
    "away_formation": "3-5-2",
+   "home_kit_color": "#E8D012",
+   "away_kit_color": "#CF1E26",
    "teams": {
     "home_team": "13",
     "away_team": "51"
@@ -13064,6 +13106,8 @@
    ],
    "home_formation": "3-4-3",
    "away_formation": "4-2-3-1",
+   "home_kit_color": "#E50000",
+   "away_kit_color": "#02B1BA",
    "teams": {
     "home_team": "94",
     "away_team": "91"
@@ -13614,6 +13658,8 @@
    ],
    "home_formation": "5-4-1",
    "away_formation": "3-4-3",
+   "home_kit_color": "#191819",
+   "away_kit_color": "#0463BB",
    "teams": {
     "home_team": "92",
     "away_team": "81"
@@ -14168,6 +14214,8 @@
    ],
    "home_formation": "3-4-2-1",
    "away_formation": "3-5-2",
+   "home_kit_color": "#DDDCE1",
+   "away_kit_color": "#0463BB",
    "teams": {
     "home_team": "47",
     "away_team": "318"

@@ -7,5 +7,4 @@ celery==5.5.*
 redis==5.2.*
 django-celery-beat==2.8.*
 gunicorn==23.0.*
-httpx==0.28.*
 sentry-sdk==2.*

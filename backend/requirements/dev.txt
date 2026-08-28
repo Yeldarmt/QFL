@@ -8,3 +8,5 @@ pytest-django==4.11.*
 pytest-cov==6.*
 model-bakery==1.20.*
 respx==0.22.*
+# Нужен пробнику источника (scripts/); станет рантайм-зависимостью с ScraperProvider на W2.
+httpx==0.28.*

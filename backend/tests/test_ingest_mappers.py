@@ -36,16 +36,6 @@ SOURCE = "kff"
 
 
 @pytest.fixture
-def tournament() -> Tournament:
-    return Tournament.objects.create(
-        slug="premier-league",
-        name_kk="Премьер-Лига",
-        name_ru="Премьер-Лига",
-        name_en="Premier League",
-    )
-
-
-@pytest.fixture
 def home_dto() -> TeamDTO:
     return TeamDTO(
         external_id="92",

@@ -10,6 +10,7 @@ from django.test import override_settings
 
 from apps.providers.base import DataProvider, NotSupportedByProviderError
 from apps.providers.capabilities import (
+    ALL_CAPABILITIES,
     KFF_SCRAPER_CAPABILITIES,
     MOCK_CAPABILITIES,
     RULE_REQUIREMENTS,
@@ -88,7 +89,15 @@ def test_rules_unsupported_by_source_are_inactive() -> None:
 
 
 def test_all_rules_active_when_source_provides_everything() -> None:
-    assert active_rule_codes(MOCK_CAPABILITIES) == frozenset(RULE_REQUIREMENTS)
+    """Свойство самой функции активации — на синтетическом «умеет всё» источнике."""
+    assert active_rule_codes(ALL_CAPABILITIES) == frozenset(RULE_REQUIREMENTS)
+
+
+def test_mock_does_not_promise_saves_it_cannot_store() -> None:
+    """Под сейвы в модели нет ни типа события, ни поля статистики — мок их не обещает."""
+    assert MOCK_CAPABILITIES.has_saves is False
+    assert RuleCode.SAVES in inactive_rule_codes(MOCK_CAPABILITIES)
+    assert RuleCode.PENALTY_SAVED in inactive_rule_codes(MOCK_CAPABILITIES)
 
 
 def test_capabilities_map_contains_no_scoring_values() -> None:

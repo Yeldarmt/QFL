@@ -10,20 +10,8 @@ from apps.matches.models import Match, MatchEvent
 
 
 @pytest.fixture
-def tournament() -> Tournament:
-    return Tournament.objects.create(
-        slug="premier-league",
-        name_kk="Премьер-Лига",
-        name_ru="Премьер-Лига",
-        name_en="Premier League",
-    )
-
-
-@pytest.fixture
-def teams() -> tuple[Team, Team]:
-    home = Team.objects.create(name_kk="Женіс", name_ru="Женис", name_en="Zhenis", city="Астана")
-    away = Team.objects.create(name_kk="Ақтөбе", name_ru="Актобе", name_en="Aktobe", city="Актобе")
-    return home, away
+def teams(home_team: Team, away_team: Team) -> tuple[Team, Team]:
+    return home_team, away_team
 
 
 @pytest.fixture

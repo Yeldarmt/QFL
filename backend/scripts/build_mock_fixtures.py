@@ -113,23 +113,22 @@ def build() -> dict[str, Any]:
             stadiums[stadium["external_id"]] = stadium
 
         match_id = str(game["id"])
-        matches.append(
-            {
-                "external_id": match_id,
-                "tournament_slug": TOURNAMENT_SLUG,
-                "season": SEASON,
-                "round": game["tour"],
-                "stage_name": game.get("stage_name") or "",
-                "home_team_external_id": str(game["home_team"]["id"]),
-                "away_team_external_id": str(game["away_team"]["id"]),
-                "status": "finished",
-                "kickoff_at": f"{game['date']}T{game.get('time') or '00:00'}:00+05:00",
-                "home_score": game.get("home_score"),
-                "away_score": game.get("away_score"),
-                "attendance": game.get("visitors"),
-                "stadium_external_id": str(game["stadium"]["id"]) if game.get("stadium") else None,
-            }
-        )
+        match_record: dict[str, Any] = {
+            "external_id": match_id,
+            "tournament_slug": TOURNAMENT_SLUG,
+            "season": SEASON,
+            "round": game["tour"],
+            "stage_name": game.get("stage_name") or "",
+            "home_team_external_id": str(game["home_team"]["id"]),
+            "away_team_external_id": str(game["away_team"]["id"]),
+            "status": "finished",
+            "kickoff_at": f"{game['date']}T{game.get('time') or '00:00'}:00+05:00",
+            "home_score": game.get("home_score"),
+            "away_score": game.get("away_score"),
+            "attendance": game.get("visitors"),
+            "stadium_external_id": str(game["stadium"]["id"]) if game.get("stadium") else None,
+        }
+        matches.append(match_record)
 
         page = next(CACHE_DIR.glob(f"ru_matches_{match_id}.*"), None)
         if page is None:
@@ -137,6 +136,7 @@ def build() -> dict[str, Any]:
         text = flight_of(page)
         lineup_payload = dict_after(text, f'"matches:{match_id}:ru:lineup":')
         events_payload = dict_after(text, f'"matches:{match_id}:ru:events":')
+        detail_payload = dict_after(text, f'"matches:{match_id}:ru:detail":')
 
         lineups: list[dict[str, Any]] = []
         for side in ("home_team", "away_team"):
@@ -200,6 +200,9 @@ def build() -> dict[str, Any]:
                 }
             )
 
+        # Ссылка на официальный протокол — инструмент ручной сверки начислений (§4.3).
+        match_record["protocol_url"] = detail_payload.get("protocol_url") or ""
+
         lineups_by_team = {
             side: str(lineup_payload["lineups"][side]["team_id"])
             for side in ("home_team", "away_team")
@@ -211,6 +214,9 @@ def build() -> dict[str, Any]:
             "away_formation": lineup_payload["lineups"]["away_team"].get("formation") or "",
             # ФИО тренеров и судей в фикстуры НЕ переносятся: согласованное исключение
             # из §11 покрывает только игроков (имя, номер, амплуа, гражданство).
+            # Цвета формы — не персональные данные, переносятся.
+            "home_kit_color": lineup_payload["lineups"]["home_team"].get("kit_color") or "",
+            "away_kit_color": lineup_payload["lineups"]["away_team"].get("kit_color") or "",
             "teams": lineups_by_team,
         }
 

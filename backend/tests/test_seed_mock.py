@@ -158,3 +158,14 @@ def test_fixture_file_declares_provenance() -> None:
 
     assert meta["source"] == "kffleague.kz"
     assert "§5.2" in meta["note"]
+
+
+@pytest.mark.django_db
+def test_fixtures_fill_fields_the_source_actually_provides() -> None:
+    """Финальный dead-code нашёл поля, которые источник отдаёт, а генератор терял."""
+    call_command("seed_mock")
+
+    played = Match.objects.filter(status=Match.Status.FINISHED)
+    assert played.exclude(protocol_url="").count() == played.count(), "протокол матча потерян"
+    assert played.exclude(home_kit_color="").count() == played.count(), "цвет формы потерян"
+    assert Standing.objects.exclude(form="").count() == Standing.objects.count()
