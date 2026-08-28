@@ -9,11 +9,29 @@
    иначе поедут в казахский интерфейс; подпись собирает клиент из ARB (§6.1).
 """
 
+from typing import Any
+
 from django.conf import settings
 from rest_framework import serializers
 
 from apps.catalog.models import Player, Stadium, Team, Tournament
 from apps.models_base import localized_name
+
+
+class BlankAsNullChoiceField(serializers.ChoiceField):
+    """Выбор, у которого «не знаем» отдаётся как `null`, а не пустой строкой.
+
+    Источник не всегда сообщает значение (у стадиона это тип поля), а в модели пустота
+    хранится пустой строкой. В схеме такое поле превращалось в `oneOf` с искусственным
+    `BlankEnum`: клиент получал перечисление из двух значений плюс пустую строку —
+    состояние, которого в предметной области нет. `null` называет то же самое одним
+    способом, общим для всей схемы.
+    """
+
+    def to_representation(self, value: Any) -> Any:
+        if value in (None, ""):
+            return None
+        return super().to_representation(value)
 
 
 class TournamentSerializer(serializers.ModelSerializer[Tournament]):
@@ -29,6 +47,9 @@ class TournamentSerializer(serializers.ModelSerializer[Tournament]):
 
 class StadiumSerializer(serializers.ModelSerializer[Stadium]):
     name = serializers.CharField(read_only=True)
+    field_type = BlankAsNullChoiceField(
+        choices=Stadium.FieldType.choices, allow_null=True, required=False
+    )
 
     class Meta:
         model = Stadium
@@ -104,22 +125,59 @@ class TeamSerializer(LogoUrlMixin, serializers.ModelSerializer[Team]):
         )
 
 
-class PlayerSerializer(serializers.ModelSerializer[Player]):
-    """Игрок.
+class PlayerNameMixin(serializers.Serializer[Player]):
+    """Имя игрока на языке запроса.
 
     `name` — фолбэк `name_kk → полное имя`: казахских имён источник не отдаёт вовсе
     (docs/data-audit.md §6), и пустое поле в интерфейсе выглядело бы как потерянные данные.
     Решение продуктовой стороны (ручной ввод, транслитерация или русская форма) остаётся
     открытым — DESIGN-QUESTIONS.md, вопрос 3.
+
+    Вычисление одно на оба сериализатора игрока: разойдись копии, полное имя в карточке
+    и подпись того же игрока в таймлайне матча оказались бы на разных языках.
     """
 
     name = serializers.SerializerMethodField()
+
+    def get_name(self, obj: Player) -> str:
+        """У игрока нет поля `name_ru` — русская форма и есть `full_name` из источника."""
+        return localized_name(obj.name_kk, obj.full_name, obj.name_en)
+
+
+class PlayerShortSerializer(PlayerNameMixin, serializers.ModelSerializer[Player]):
+    """Игрок в составе и таймлайне матча.
+
+    Экран матча (§2.1) подписывает события и заявки именами, а события ссылаются на игрока
+    идентификатором. Без этого сериализатора клиенту пришлось бы дозапрашивать каждого
+    игрока поимённо — на матч это порядка сорока запросов, и ни один из них не работает
+    в офлайне (§3.4). Три языка здесь по той же причине, что и у клуба: смена языка без
+    сети обязана перерисовать уже показанный матч.
+    """
+
+    class Meta:
+        model = Player
+        fields = (
+            "id",
+            "name",
+            "name_kk",
+            "name_en",
+            "first_name",
+            "last_name",
+            "position",
+        )
+
+
+class PlayerSerializer(PlayerNameMixin, serializers.ModelSerializer[Player]):
+    """Игрок: профиль целиком (карточка §2.3 и состав клуба)."""
+
     is_legionnaire = serializers.BooleanField(read_only=True)
     team = TeamShortSerializer(read_only=True)
 
     class Meta:
         model = Player
-        fields = (
+        # Тип объявлен явно: карточка игрока наследует этот набор и добавляет к нему
+        # статистику сезона, а выведенный кортеж фиксированной длины запрещал бы это.
+        fields: tuple[str, ...] = (
             "id",
             "name",
             "name_kk",
@@ -136,12 +194,3 @@ class PlayerSerializer(serializers.ModelSerializer[Player]):
             "weight_kg",
             "is_legionnaire",
         )
-
-    def get_name(self, obj: Player) -> str:
-        """Имя на языке запроса.
-
-        У игрока нет поля `name_ru` — русская форма и есть `full_name` из источника.
-        Раньше метод возвращал `name_kk or full_name`, то есть игнорировал и язык запроса,
-        и `name_en`: тот же класс бага, что был у подписи зоны таблицы.
-        """
-        return localized_name(obj.name_kk, obj.full_name, obj.name_en)

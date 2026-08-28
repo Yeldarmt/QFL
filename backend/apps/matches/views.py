@@ -3,7 +3,7 @@
 from django.db.models import Q, QuerySet
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import cache_page
-from drf_spectacular.utils import OpenApiParameter, extend_schema
+from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.request import Request
@@ -23,13 +23,23 @@ from config.query_params import choice_param, int_param
 LIVE_CACHE_SEC = 10
 
 
-@extend_schema(
-    parameters=[
-        OpenApiParameter("season", int, description="Сезон, по умолчанию текущий"),
-        OpenApiParameter("round", int, description="Номер тура"),
-        OpenApiParameter("team", int, description="Клуб (домашний или гостевой)"),
-        OpenApiParameter("status", str, description="Статус матча"),
-    ]
+# Параметры объявлены у `list`, а не у всего вьюсета: на классе они попадали и в
+# `/matches/{id}/`, и в `/matches/live/`, и в `/matches/rounds/`, которые их не читают.
+# Сгенерированный из схемы клиент получал аргументы, молча не делающие ничего.
+@extend_schema_view(
+    list=extend_schema(
+        parameters=[
+            OpenApiParameter("season", int, description="Сезон, по умолчанию текущий"),
+            OpenApiParameter("round", int, description="Номер тура"),
+            OpenApiParameter("team", int, description="Клуб (домашний или гостевой)"),
+            OpenApiParameter(
+                "status",
+                str,
+                description="Статус матча",
+                enum=Match.Status.values,
+            ),
+        ]
+    )
 )
 class MatchViewSet(viewsets.ReadOnlyModelViewSet[Match]):
     # Модель объявлена атрибутом, а не только в `get_queryset()`: генерация схемы не
@@ -73,7 +83,10 @@ class MatchViewSet(viewsets.ReadOnlyModelViewSet[Match]):
         matches = services.live_matches().select_related("home_team", "away_team", "stadium")
         return Response(MatchListSerializer(matches, many=True).data)
 
-    @extend_schema(responses=RoundSerializer(many=True))
+    @extend_schema(
+        parameters=[OpenApiParameter("season", int, description="Сезон, по умолчанию текущий")],
+        responses=RoundSerializer(many=True),
+    )
     @action(detail=False, methods=["get"], pagination_class=None)
     def rounds(self, request: Request) -> Response:
         """Список туров (§2.1: по умолчанию текущий). Логика — в `services.py` (§11)."""

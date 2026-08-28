@@ -43,6 +43,13 @@ paths:
         name: status
         schema:
           type: string
+          enum:
+          - finished
+          - halftime
+          - live
+          - postponed
+          - scheduled
+          - technical_defeat
         description: Статус матча
       - in: query
         name: team
@@ -71,26 +78,6 @@ paths:
           type: integer
         description: матч нысанын анықтайтын бірегей бүтін сан мәні.
         required: true
-      - in: query
-        name: round
-        schema:
-          type: integer
-        description: Номер тура
-      - in: query
-        name: season
-        schema:
-          type: integer
-        description: Сезон, по умолчанию текущий
-      - in: query
-        name: status
-        schema:
-          type: string
-        description: Статус матча
-      - in: query
-        name: team
-        schema:
-          type: integer
-        description: Клуб (домашний или гостевой)
       tags:
       - v1
       security:
@@ -107,27 +94,6 @@ paths:
     get:
       operationId: v1_matches_live_list
       description: 'Идущие матчи (§2.1: закреплены сверху). Кеш 10 секунд по §6.3.'
-      parameters:
-      - in: query
-        name: round
-        schema:
-          type: integer
-        description: Номер тура
-      - in: query
-        name: season
-        schema:
-          type: integer
-        description: Сезон, по умолчанию текущий
-      - in: query
-        name: status
-        schema:
-          type: string
-        description: Статус матча
-      - in: query
-        name: team
-        schema:
-          type: integer
-        description: Клуб (домашний или гостевой)
       tags:
       - v1
       security:
@@ -149,25 +115,10 @@ paths:
         (§11).'
       parameters:
       - in: query
-        name: round
-        schema:
-          type: integer
-        description: Номер тура
-      - in: query
         name: season
         schema:
           type: integer
         description: Сезон, по умолчанию текущий
-      - in: query
-        name: status
-        schema:
-          type: string
-        description: Статус матча
-      - in: query
-        name: team
-        schema:
-          type: integer
-        description: Клуб (домашний или гостевой)
       tags:
       - v1
       security:
@@ -207,7 +158,6 @@ paths:
   /api/v1/players/{id}/:
     get:
       operationId: v1_players_retrieve
-      description: 'Карточка игрока: профиль плюс статистика сезона (§2.3).'
       parameters:
       - in: path
         name: id
@@ -225,11 +175,17 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Player'
+                $ref: '#/components/schemas/PlayerWithSeasonStats'
           description: ''
   /api/v1/standings/:
     get:
       operationId: v1_standings_list
+      parameters:
+      - in: query
+        name: season
+        schema:
+          type: integer
+        description: Сезон, по умолчанию текущий
       tags:
       - v1
       security:
@@ -332,9 +288,6 @@ paths:
           description: ''
 components:
   schemas:
-    BlankEnum:
-      enum:
-      - ''
     Config:
       type: object
       properties:
@@ -451,7 +404,14 @@ components:
       - team
     MatchDetail:
       type: object
-      description: 'Экран матча §2.1: таймлайн событий, составы, стадион, посещаемость.'
+      description: |-
+        Экран матча §2.1: таймлайн событий, составы, стадион, посещаемость.
+
+        `players` — справочник участников матча: события и заявки ссылаются на игрока
+        идентификатором, а имя отдаётся один раз на игрока. Вложить имя в само событие значило
+        бы прислать автора трёх голов трижды (на матч приходится порядка 17 событий при 14
+        уникальных игроках и 44 заявках), а дозапрашивать имена поимённо — сорок запросов,
+        ни один из которых не работает в офлайне (§3.4).
       properties:
         id:
           type: integer
@@ -579,6 +539,11 @@ components:
           items:
             $ref: '#/components/schemas/LineupSlot'
           readOnly: true
+        players:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlayerShort'
+          readOnly: true
       required:
       - away_team
       - events
@@ -586,6 +551,7 @@ components:
       - id
       - is_live
       - lineups
+      - players
       - round
       - season
       - stadium
@@ -726,19 +692,23 @@ components:
       - round
       - season
       - tournament
+    NullEnum:
+      type: 'null'
     PaginatedMatchListList:
       type: object
       required:
       - results
       properties:
         next:
-          type: string
-          nullable: true
+          type:
+          - string
+          - 'null'
           format: uri
           example: http://api.example.org/accounts/?cursor=cD00ODY%3D"
         previous:
-          type: string
-          nullable: true
+          type:
+          - string
+          - 'null'
           format: uri
           example: http://api.example.org/accounts/?cursor=cj0xJnA9NDg3
         results:
@@ -751,13 +721,15 @@ components:
       - results
       properties:
         next:
-          type: string
-          nullable: true
+          type:
+          - string
+          - 'null'
           format: uri
           example: http://api.example.org/accounts/?cursor=cD00ODY%3D"
         previous:
-          type: string
-          nullable: true
+          type:
+          - string
+          - 'null'
           format: uri
           example: http://api.example.org/accounts/?cursor=cj0xJnA9NDg3
         results:
@@ -766,25 +738,15 @@ components:
             $ref: '#/components/schemas/Player'
     Player:
       type: object
-      description: |-
-        Игрок.
-
-        `name` — фолбэк `name_kk → полное имя`: казахских имён источник не отдаёт вовсе
-        (docs/data-audit.md §6), и пустое поле в интерфейсе выглядело бы как потерянные данные.
-        Решение продуктовой стороны (ручной ввод, транслитерация или русская форма) остаётся
-        открытым — DESIGN-QUESTIONS.md, вопрос 3.
+      description: 'Игрок: профиль целиком (карточка §2.3 и состав клуба).'
       properties:
         id:
           type: integer
           readOnly: true
         name:
           type: string
-          description: |-
-            Имя на языке запроса.
-
-            У игрока нет поля `name_ru` — русская форма и есть `full_name` из источника.
-            Раньше метод возвращал `name_kk or full_name`, то есть игнорировал и язык запроса,
-            и `name_en`: тот же класс бага, что был у подписи зоны таблицы.
+          description: У игрока нет поля `name_ru` — русская форма и есть `full_name`
+            из источника.
           readOnly: true
         name_kk:
           type: string
@@ -843,6 +805,185 @@ components:
       - last_name
       - name
       - position
+      - team
+    PlayerSeasonStats:
+      type: object
+      description: |-
+        Статистика сезона для карточки игрока (§2.3).
+
+        Минуты выведены из замен — источник их не отдаёт (docs/data-audit.md, поле 3).
+      properties:
+        season:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        appearances:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        starts:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        minutes_played:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        goals:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        assists:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        penalties_scored:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        yellow_cards:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        red_cards:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        clean_sheets:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        goals_conceded:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        computed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+      required:
+      - season
+    PlayerShort:
+      type: object
+      description: |-
+        Игрок в составе и таймлайне матча.
+
+        Экран матча (§2.1) подписывает события и заявки именами, а события ссылаются на игрока
+        идентификатором. Без этого сериализатора клиенту пришлось бы дозапрашивать каждого
+        игрока поимённо — на матч это порядка сорока запросов, и ни один из них не работает
+        в офлайне (§3.4). Три языка здесь по той же причине, что и у клуба: смена языка без
+        сети обязана перерисовать уже показанный матч.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          description: У игрока нет поля `name_ru` — русская форма и есть `full_name`
+            из источника.
+          readOnly: true
+        name_kk:
+          type: string
+          maxLength: 240
+        name_en:
+          type: string
+          maxLength: 240
+        first_name:
+          type: string
+          maxLength: 120
+        last_name:
+          type: string
+          maxLength: 120
+        position:
+          $ref: '#/components/schemas/PositionEnum'
+      required:
+      - first_name
+      - id
+      - last_name
+      - name
+      - position
+    PlayerWithSeasonStats:
+      type: object
+      description: |-
+        Карточка игрока §2.3: профиль плюс статистика сезона.
+
+        Живёт здесь, а не рядом с `PlayerSerializer`: справочник о таблице ничего не знает,
+        и обратный импорт замкнул бы приложения кольцом. Раньше статистику подмешивала вьюха
+        руками, поэтому её не было ни в схеме, ни, значит, в сгенерированном клиенте —
+        карточка игрока молча теряла бы то, ради чего её открывают.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          description: У игрока нет поля `name_ru` — русская форма и есть `full_name`
+            из источника.
+          readOnly: true
+        name_kk:
+          type: string
+          maxLength: 240
+        name_en:
+          type: string
+          maxLength: 240
+        first_name:
+          type: string
+          maxLength: 120
+        last_name:
+          type: string
+          maxLength: 120
+        team:
+          allOf:
+          - $ref: '#/components/schemas/TeamShort'
+          readOnly: true
+        position:
+          $ref: '#/components/schemas/PositionEnum'
+        jersey_number:
+          type:
+          - integer
+          - 'null'
+          maximum: 32767
+          minimum: 0
+        country_code:
+          type: string
+          maxLength: 2
+        country_name:
+          type: string
+          maxLength: 120
+        birthday:
+          type:
+          - string
+          - 'null'
+          format: date
+        height_cm:
+          type:
+          - integer
+          - 'null'
+          maximum: 32767
+          minimum: 0
+        weight_kg:
+          type:
+          - integer
+          - 'null'
+          maximum: 32767
+          minimum: 0
+        is_legionnaire:
+          type: boolean
+          readOnly: true
+        season_stats:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlayerSeasonStats'
+          readOnly: true
+      required:
+      - first_name
+      - id
+      - is_legionnaire
+      - last_name
+      - name
+      - position
+      - season_stats
       - team
     PositionEnum:
       enum:
@@ -918,7 +1059,7 @@ components:
         field_type:
           oneOf:
           - $ref: '#/components/schemas/FieldTypeEnum'
-          - $ref: '#/components/schemas/BlankEnum'
+          - $ref: '#/components/schemas/NullEnum'
         address:
           type: string
           maxLength: 255

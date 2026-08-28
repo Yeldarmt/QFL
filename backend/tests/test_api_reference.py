@@ -57,6 +57,86 @@ def test_match_detail_has_timeline_and_lineups(seeded_api: Client) -> None:
 
 
 @pytest.mark.django_db
+def test_match_detail_names_every_participant(seeded_api: Client) -> None:
+    """Экран матча (§2.1) подписывает таймлайн и составы именами.
+
+    События и заявки ссылаются на игрока идентификатором, поэтому матч отдаёт справочник
+    участников. Без него клиенту пришлось бы дозапрашивать каждого игрока поимённо —
+    порядка сорока запросов, ни один из которых не работает в офлайне (§3.4).
+    """
+    match = Match.objects.filter(status=Match.Status.FINISHED).first()
+    assert match is not None
+
+    payload = seeded_api.get(f"/api/v1/matches/{match.pk}/").json()
+
+    named = {player["id"]: player for player in payload["players"]}
+    mentioned = {slot["player"] for slot in payload["lineups"]}
+    for event in payload["events"]:
+        mentioned.update(
+            event[field]
+            for field in ("player", "assist_player", "related_player")
+            if event[field] is not None
+        )
+
+    assert mentioned, "матч без единого упоминания игрока — проверять нечего"
+    assert mentioned <= set(named), "матч упоминает игроков, которых сам же не называет"
+    assert all(player["name"] for player in named.values())
+
+
+@pytest.mark.django_db
+def test_match_detail_names_event_player_absent_from_lineup(seeded_api: Client) -> None:
+    """Справочник участников не сводится к заявке матча.
+
+    `resolve_event_player` (`apps/ingest/mappers.py`) ищет игрока сначала по
+    идентификатору источника во всём справочнике и только потом в заявке. «Игрок события
+    всегда в заявке» — наблюдаемое совпадение (сверка тура 22 нарушений не нашла), а не
+    гарантия, и матч, где оно не сработает, показал бы событие без имени.
+    """
+    from apps.matches.models import MatchEvent
+
+    match = Match.objects.filter(status=Match.Status.FINISHED).first()
+    assert match is not None
+    outsider = Player.objects.create(
+        first_name="Ушедший",
+        last_name="Игрок",
+        position=Player.Position.FORWARD,
+        team=match.home_team,
+    )
+    assert not match.lineups.filter(player=outsider).exists()
+    MatchEvent.objects.create(
+        match=match,
+        team=match.home_team,
+        player=outsider,
+        event_type=MatchEvent.EventType.GOAL,
+        minute=90,
+    )
+
+    payload = seeded_api.get(f"/api/v1/matches/{match.pk}/").json()
+
+    assert outsider.pk in {player["id"] for player in payload["players"]}
+
+
+@pytest.mark.django_db
+def test_unknown_field_type_is_null_not_empty_string(seeded_api: Client) -> None:
+    """«Тип поля неизвестен» — это `null`, а не пустая строка.
+
+    Источник сообщает тип не всегда (стадионы вне окна выдачи), а пустая строка в
+    перечислении превращала контракт в объединение с искусственным `BlankEnum`.
+    """
+    from apps.catalog.models import Stadium
+
+    stadium = Stadium.objects.exclude(field_type="").first()
+    assert stadium is not None
+    Stadium.objects.filter(pk=stadium.pk).update(field_type="")
+    team = Team.objects.filter(stadium=stadium).first()
+    assert team is not None
+
+    payload = seeded_api.get(f"/api/v1/teams/{team.pk}/").json()
+
+    assert payload["stadium"]["field_type"] is None
+
+
+@pytest.mark.django_db
 def test_status_is_returned_as_code_not_label(seeded_api: Client) -> None:
     """Клиент собирает подпись из ARB: русская подпись в казахском интерфейсе недопустима."""
     payload = seeded_api.get("/api/v1/matches/").json()
@@ -169,6 +249,30 @@ def test_player_detail_includes_season_stats(seeded_api: Client) -> None:
     assert "season_stats" in payload
     assert "is_legionnaire" in payload
     assert payload["name"], "имя игрока пустым быть не должно"
+
+
+@pytest.mark.django_db
+def test_player_season_stats_come_newest_first(seeded_api: Client) -> None:
+    """Свежий сезон первым: порядок задаёт выборка, а не порядок вставки строк.
+
+    Раньше сортировку делала вьюха при ручной сборке ответа; после переноса статистики
+    в сериализатор порядок обязан сохраниться — иначе карточка игрока откроется прошлым
+    сезоном, и это не заметит ни один тест схемы.
+    """
+    from apps.catalog.models import Tournament
+    from apps.standings.models import PlayerSeasonStats
+
+    player = Player.objects.first()
+    tournament = Tournament.objects.first()
+    assert player is not None and tournament is not None
+    for season in (2024, 2026, 2025):
+        PlayerSeasonStats.objects.create(
+            player=player, tournament=tournament, season=season, goals=season % 10
+        )
+
+    payload = seeded_api.get(f"/api/v1/players/{player.pk}/").json()
+
+    assert [row["season"] for row in payload["season_stats"]] == [2026, 2025, 2024]
 
 
 @pytest.mark.django_db
