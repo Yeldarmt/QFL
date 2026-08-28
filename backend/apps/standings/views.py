@@ -10,6 +10,11 @@ from config.query_params import int_param
 
 
 class StandingViewSet(viewsets.ReadOnlyModelViewSet[Standing]):
+    # Модель объявлена атрибутом, а не только в `get_queryset()`: генерация схемы не
+    # должна зависеть от доступной БД. `get_queryset()` подставляет текущий сезон и
+    # потому ходит в базу — без этого атрибута `drf-spectacular` не выводил тип
+    # параметра пути и выдавал разную схему в CI и на машине разработчика.
+    queryset = Standing.objects.select_related("team")
     serializer_class = StandingSerializer
     pagination_class = None  # 16 строк: пагинация только мешает клиенту
 

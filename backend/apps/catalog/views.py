@@ -16,6 +16,7 @@ from apps.standings.serializers import PlayerSeasonStatsSerializer
 
 
 class TeamViewSet(viewsets.ReadOnlyModelViewSet[Team]):
+    queryset = Team.objects.select_related("stadium")
     serializer_class = TeamSerializer
     pagination_class = None  # 16 клубов — пагинация только мешает
 
@@ -41,6 +42,7 @@ class TeamViewSet(viewsets.ReadOnlyModelViewSet[Team]):
 
 
 class PlayerViewSet(viewsets.ReadOnlyModelViewSet[Player]):
+    queryset = Player.objects.select_related("team")
     serializer_class = PlayerSerializer
 
     def get_queryset(self) -> QuerySet[Player]:

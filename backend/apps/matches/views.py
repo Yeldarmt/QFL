@@ -32,6 +32,11 @@ LIVE_CACHE_SEC = 10
     ]
 )
 class MatchViewSet(viewsets.ReadOnlyModelViewSet[Match]):
+    # Модель объявлена атрибутом, а не только в `get_queryset()`: генерация схемы не
+    # должна зависеть от доступной БД. `get_queryset()` подставляет текущий сезон и
+    # потому ходит в базу — без этого атрибута `drf-spectacular` не выводил тип
+    # параметра пути и выдавал разную схему в CI и на машине разработчика.
+    queryset = Match.objects.select_related("home_team", "away_team", "stadium")
     pagination_class = KickoffCursorPagination
 
     def get_serializer_class(self) -> type[MatchListSerializer] | type[MatchDetailSerializer]:

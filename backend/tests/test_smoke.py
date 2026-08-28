@@ -39,3 +39,22 @@ def test_throttling_is_actually_enabled() -> None:
     rates: dict[str, str] = rest["DEFAULT_THROTTLE_RATES"]
     for scope in ("anon", "user", "sms_code"):
         assert scope in rates
+
+
+def test_viewsets_declare_queryset_so_schema_does_not_need_a_database() -> None:
+    """Схема — источник правды контракта, и она не должна зависеть от окружения.
+
+    `get_queryset()` во вьюхах ходит в БД (подставляет текущий сезон). Пока модель не
+    объявлена атрибутом класса, `drf-spectacular` пытается получить queryset вызовом и
+    без доступной базы не выводит тип параметра пути: в CI схема получалась с
+    `type: string`, а на машине разработчика — с `type: integer`. Поймано новым шагом CI.
+    """
+    from config.api_urls import router
+
+    missing = [
+        prefix
+        for prefix, viewset, _ in router.registry
+        if getattr(viewset, "queryset", None) is None
+    ]
+
+    assert not missing, f"вьюхи без атрибута queryset: {missing}"
