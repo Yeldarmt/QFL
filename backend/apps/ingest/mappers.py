@@ -162,7 +162,16 @@ def upsert_match(dto: MatchDTO, source: str) -> Match:
             "сначала синхронизируйте клубы"
         )
 
-    stadium = _lookup(Stadium, source, dto.stadium_external_id) if dto.stadium_external_id else None
+    # Стадион создаём из самих данных матча, если источник отдал его целиком: искать только
+    # в справочнике недостаточно — туры вне окна источника грузятся через детали матча, и
+    # стадиона там ещё нет в базе. Сверка тура 22 нашла ровно это: 8 матчей из 8 без стадиона.
+    stadium: Stadium | None
+    if dto.stadium is not None:
+        stadium = upsert_stadium(dto.stadium, source)
+    elif dto.stadium_external_id:
+        stadium = _lookup(Stadium, source, dto.stadium_external_id)
+    else:
+        stadium = None
     match = _lookup(Match, source, dto.external_id)
     fields: dict[str, object] = {
         "tournament": tournament,
@@ -210,11 +219,35 @@ def upsert_match(dto: MatchDTO, source: str) -> Match:
 
 def _upsert_lineup_slot(match: Match, dto: LineupSlotDTO, source: str) -> Lineup:
     team = _lookup(Team, source, dto.team_external_id)
-    player = _lookup(Player, source, dto.player_external_id)
-    if team is None or player is None:
+    if team is None:
         raise IngestError(
-            f"Состав матча {match.pk}: клуб {dto.team_external_id} или игрок "
-            f"{dto.player_external_id} не найдены в справочнике"
+            f"Состав матча {match.pk}: клуб {dto.team_external_id} не найден в справочнике"
+        )
+
+    player = _lookup(Player, source, dto.player_external_id)
+    if player is None:
+        # Справочник игроков берётся из ТЕКУЩИХ составов клубов, а в заявках прошедших
+        # туров встречаются те, кто уже ушёл. Данных заявки хватает, чтобы завести игрока:
+        # иначе исторический матч не загрузить вовсе (реальный случай — тур 22, матчи
+        # 1059 и 1060). То же произойдёт при любом трансфере в середине сезона.
+        if not dto.last_name:
+            raise IngestError(
+                f"Состав матча {match.pk}: игрок {dto.player_external_id} не найден "
+                "в справочнике, а заявка не содержит его имени"
+            )
+        player = upsert_player(
+            PlayerDTO(
+                external_id=dto.player_external_id,
+                first_name=dto.first_name,
+                last_name=dto.last_name,
+                position=dto.position,
+                team_external_id=dto.team_external_id,
+                jersey_number=dto.jersey_number,
+                country_code=dto.country_code,
+                country_name=dto.country_name,
+            ),
+            source,
+            team=team,
         )
     lineup, _ = Lineup.objects.update_or_create(
         match=match,

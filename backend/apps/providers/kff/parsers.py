@@ -174,6 +174,7 @@ def match_from_center(game: dict[str, Any], season: int) -> MatchDTO:
         home_penalty_score=_int(game, "home_penalty_score"),
         away_penalty_score=_int(game, "away_penalty_score"),
         stadium_external_id=str(stadium["id"]) if stadium.get("id") else None,
+        stadium=stadium_from(stadium),
         attendance=_int(game, "visitors"),
     )
 
@@ -217,6 +218,7 @@ def match_from_detail(payload: dict[str, Any], season: int) -> MatchDTO:
         half=_int(payload, "half"),
         live_phase=_text(payload, "live_phase"),
         stadium_external_id=str(stadium["id"]) if stadium.get("id") else None,
+        stadium=stadium_from(stadium),
         attendance=_int(payload, "visitors"),
         referee=_text(payload, "referee"),
         protocol_url=_text(payload, "protocol_url"),
@@ -236,6 +238,7 @@ def lineup_slots(payload: dict[str, Any]) -> tuple[LineupSlotDTO, ...]:
         for group, is_starter in (("starters", True), ("substitutes", False)):
             for slot in side_data.get(group) or []:
                 position = _text(slot, "position")
+                country = slot.get("country") or {}
                 slots.append(
                     LineupSlotDTO(
                         team_external_id=str(team_id),
@@ -245,6 +248,10 @@ def lineup_slots(payload: dict[str, Any]) -> tuple[LineupSlotDTO, ...]:
                         is_starter=is_starter,
                         field_position=_text(slot, "field_position"),
                         is_captain=bool(slot.get("is_captain")),
+                        first_name=_text(slot, "first_name"),
+                        last_name=_text(slot, "last_name"),
+                        country_code=_text(country, "code"),
+                        country_name=_text(country, "name"),
                     )
                 )
     return tuple(slots)

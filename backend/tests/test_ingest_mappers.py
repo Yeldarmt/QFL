@@ -382,3 +382,126 @@ def test_standings_survive_position_swap(tournament: Tournament, teams: tuple[Te
 
     positions = dict(Standing.objects.values_list("team__external_ids__kff", "position"))
     assert positions == {"92": 2, "51": 1}
+
+
+@pytest.mark.django_db
+def test_player_missing_from_catalog_is_created_from_lineup(
+    tournament: Tournament, teams: tuple[Team, Team]
+) -> None:
+    """Заявка прошедшего тура может содержать игрока, которого уже нет в клубе.
+
+    Справочник берётся из ТЕКУЩИХ составов, поэтому ушедший игрок в нём отсутствует.
+    Раньше это роняло загрузку целиком: сверка тура 22 показала, что два матча из восьми
+    не грузятся вовсе. То же случится при любом трансфере в середине сезона.
+    """
+    details = MatchDetailsDTO(
+        match=_match_dto(),
+        lineups=(
+            LineupSlotDTO(
+                team_external_id="92",
+                player_external_id="9999",
+                jersey_number=77,
+                position="FWD",
+                is_starter=True,
+                first_name="Ушедший",
+                last_name="Игрок",
+                country_code="BR",
+                country_name="Бразилия",
+            ),
+        ),
+    )
+
+    apply_match_details(details, SOURCE)
+
+    created = Player.objects.get(external_ids__kff="9999")
+    assert (created.last_name, created.position, created.country_code) == ("Игрок", "FWD", "BR")
+    assert created.team is not None
+
+
+@pytest.mark.django_db
+def test_lineup_without_player_name_still_fails_loudly(
+    tournament: Tournament, teams: tuple[Team, Team]
+) -> None:
+    """Если заявка не содержит имени, завести игрока нечем — падаем, а не пишем пустого."""
+    details = MatchDetailsDTO(
+        match=_match_dto(),
+        lineups=(
+            LineupSlotDTO(
+                team_external_id="92",
+                player_external_id="8888",
+                jersey_number=88,
+                position="MID",
+                is_starter=False,
+            ),
+        ),
+    )
+
+    with pytest.raises(IngestError, match="не содержит его имени"):
+        apply_match_details(details, SOURCE)
+
+
+@pytest.mark.django_db
+def test_stadium_is_created_from_match_details(
+    tournament: Tournament, teams: tuple[Team, Team]
+) -> None:
+    """Туры вне окна источника грузятся через детали матча, и стадиона в базе ещё нет.
+
+    Сверка тура 22 нашла ровно это: восемь матчей из восьми остались без стадиона,
+    потому что маппер только искал его в справочнике.
+    """
+    match_dto = dataclasses.replace(
+        _match_dto(),
+        stadium_external_id="7",
+        stadium=StadiumDTO(
+            external_id="7",
+            name_ru="Туркестан Арена",
+            name_en="Turkistan Arena",
+            city="Туркестан",
+            field_type="natural",
+        ),
+    )
+
+    match = upsert_match(match_dto, SOURCE)
+
+    assert match.stadium is not None
+    assert match.stadium.name_ru == "Туркестан Арена"
+    assert match.stadium.external_ids == {SOURCE: "7"}
+
+
+@pytest.mark.django_db
+def test_leaner_stadium_payload_does_not_wipe_known_attributes(
+    tournament: Tournament, teams: tuple[Team, Team]
+) -> None:
+    """Связка список↔детали: скудный payload не обедняет уже сохранённый стадион.
+
+    Матч приходит из двух мест — список тура и страница матча, — и порядок не
+    гарантирован. Класс бага уже случался на полях самого матча
+    (`test_partial_match_update_does_not_clear_known_stadium`), а стадион стал
+    полноценной сущностью только сейчас, поэтому проверяем и его.
+    """
+    detailed = dataclasses.replace(
+        _match_dto(),
+        stadium_external_id="7",
+        stadium=StadiumDTO(
+            external_id="7",
+            name_ru="Туркестан Арена",
+            name_en="Turkistan Arena",
+            city="Туркестан",
+            capacity=15000,
+            field_type="natural",
+            address="проспект Тәуке хана, 1",
+        ),
+    )
+    upsert_match(detailed, SOURCE)
+
+    from_list = dataclasses.replace(
+        detailed, stadium=StadiumDTO(external_id="7", name_ru="Туркестан Арена")
+    )
+    match = upsert_match(from_list, SOURCE)
+
+    assert match.stadium is not None
+    match.stadium.refresh_from_db()
+    assert match.stadium.city == "Туркестан"
+    assert match.stadium.capacity == 15000
+    assert match.stadium.address == "проспект Тәуке хана, 1"
+    assert match.stadium.name_en == "Turkistan Arena"

@@ -73,6 +73,10 @@ class MatchDTO:
     half: int | None = None
     live_phase: str = ""
     stadium_external_id: str | None = None
+    # Сам стадион, когда источник отдал его целиком. Нужен, потому что сущность стадиона
+    # раньше создавалась только из списка матчей, и туры вне окна источника (бэкфилл через
+    # детали матча) грузились без стадионов вовсе.
+    stadium: StadiumDTO | None = None
     attendance: int | None = None
     referee: str = ""
     protocol_url: str = ""
@@ -86,6 +90,10 @@ class LineupSlotDTO:
 
     `player_external_id` у источника заполнен всегда именно в составе — в отличие от
     событий (аудит §5). Поэтому состав и служит справочником для резолва событий.
+
+    Данные игрока (имя, гражданство) идут здесь же: при загрузке прошедших туров в
+    заявках встречаются игроки, которых уже нет в текущем составе клуба, — а справочник
+    берётся именно из текущих составов. Без этих полей исторический матч не загрузить.
     """
 
     team_external_id: str
@@ -95,6 +103,10 @@ class LineupSlotDTO:
     is_starter: bool
     field_position: str = ""
     is_captain: bool = False
+    first_name: str = ""
+    last_name: str = ""
+    country_code: str = ""
+    country_name: str = ""
 
 
 @dataclass(frozen=True, slots=True)
