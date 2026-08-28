@@ -10,13 +10,13 @@ import json
 import re
 from typing import Any
 
-from apps.providers.base import ProviderError
+from apps.providers.base import ProviderFormatError
 
 _CHUNK_RE = re.compile(r'self\.__next_f\.push\(\[1,\s*("(?:[^"\\]|\\.)*")\s*\]\)')
 _CACHE_KEY_RE = re.compile(r'"((?:matches|teams|players|league|news):(?:[^"\\]|\\.)*)"')
 
 
-class RscFormatError(ProviderError):
+class RscFormatError(ProviderFormatError):
     """Структура страницы не та, которую мы умеем разбирать.
 
     Поднимается вместо возврата пустоты: пустой результат неотличим от «данных нет» и

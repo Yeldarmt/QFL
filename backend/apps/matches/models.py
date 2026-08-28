@@ -20,6 +20,12 @@ class Match(ExternalIdsModel, TimestampedModel):
         POSTPONED = "postponed", "Перенесён"
         TECHNICAL_DEFEAT = "technical_defeat", "Техническое поражение"
 
+    # Что считается «матч идёт» — одно определение на проект. Раньше их было три
+    # (свойство модели, вьюха `/matches/live/`, выборка `sync_live_matches`), и новая
+    # live-фаза у источника дала бы `is_live: true` в API при матче, который синхронизация
+    # не забирает: счёт замёрз бы молча (whole-branch dedup-pass W2).
+    LIVE_STATUSES = (Status.LIVE, Status.HALFTIME)
+
     tournament = models.ForeignKey(Tournament, on_delete=models.PROTECT, related_name="matches")
     season = models.PositiveSmallIntegerField()
     round = models.PositiveSmallIntegerField()
@@ -87,7 +93,7 @@ class Match(ExternalIdsModel, TimestampedModel):
 
     @property
     def is_live(self) -> bool:
-        return self.status in {self.Status.LIVE, self.Status.HALFTIME}
+        return self.status in self.LIVE_STATUSES
 
 
 class Lineup(TimestampedModel):

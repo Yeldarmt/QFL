@@ -297,7 +297,7 @@ def test_standings_season_follows_match_calendar(seeded_api: Client) -> None:
 def test_current_round_survives_rescheduled_match(seeded_api: Client) -> None:
     """Доигровка старого тура не должна тянуть календарь назад.
 
-    В сезоне-2026 есть перенесённые матчи туров 1, 6, 14, 18 и 21. Прежнее правило
+    В сезоне-2026 четыре матча туров 6, 14, 18 и 21 доигрываются осенью. Прежнее правило
     «первый тур с несыгранными матчами» застревало на них: живая проверка показала
     текущим тур 1 вместо двадцать пятого, потому что один матч тура 1 играется сегодня.
     """
@@ -313,3 +313,74 @@ def test_current_round_survives_rescheduled_match(seeded_api: Client) -> None:
 
     assert payload["current_round"] == services.current_round(2026)
     assert payload["current_round"] != 1, "перенесённый матч не должен делать тур 1 текущим"
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("path", "query"),
+    [
+        ("/api/v1/matches/", "season=abc"),
+        ("/api/v1/matches/", "team=abc"),
+        ("/api/v1/matches/", "round=abc"),
+        ("/api/v1/matches/", "status=%00"),
+        ("/api/v1/matches/rounds/", "season=abc"),
+        ("/api/v1/standings/", "season=abc"),
+    ],
+)
+def test_bad_query_parameter_is_client_error_not_server_error(
+    seeded_api: Client, path: str, query: str
+) -> None:
+    """Находка security-review W2: нечисловой параметр давал пять разных 500.
+
+    Разбор `?season=` был скопирован в три вьюхи, и `int("abc")` в каждой ронял запрос.
+    Ошибка ввода — это 400 с внятным сообщением, а не наша авария.
+    """
+    response = seeded_api.get(f"{path}?{query}")
+
+    assert response.status_code == 400, response.content
+    assert response.json()  # сообщение, а не пустое тело
+
+
+@pytest.mark.django_db
+def test_matches_list_defaults_to_current_season(seeded_api: Client) -> None:
+    """Схема обещает «сезон по умолчанию — текущий», код обязан это делать.
+
+    OpenAPI — источник правды контракта (CLAUDE.md), а список отдавал все сезоны:
+    сгенерированный из схемы клиент получил бы не то, что описано (dedup-pass W2).
+    """
+    old = Match.objects.order_by("kickoff_at").first()
+    assert old is not None
+    Match.objects.filter(pk=old.pk).update(season=2019)
+
+    ids = [row["id"] for row in seeded_api.get("/api/v1/matches/").json()["results"]]
+
+    assert old.pk not in ids
+    assert old.pk in [
+        row["id"] for row in seeded_api.get("/api/v1/matches/?season=2019").json()["results"]
+    ]
+
+
+@pytest.mark.django_db
+def test_live_endpoint_and_ingest_share_one_definition_of_live(seeded_api: Client) -> None:
+    """«Матч идёт» определён один раз (`Match.LIVE_STATUSES`).
+
+    Определений было три — свойство модели, вьюха и выборка `sync_live_matches`. Новая
+    live-фаза у источника дала бы `is_live: true` в API при матче, который синхронизация
+    не забирает: счёт замёрз бы молча (dedup-pass W2).
+    """
+    from apps.ingest import tasks
+    from apps.matches import services
+
+    for status in Match.LIVE_STATUSES:
+        Match.objects.update(status=Match.Status.SCHEDULED)
+        target = Match.objects.order_by("kickoff_at").first()
+        assert target is not None
+        Match.objects.filter(pk=target.pk).update(status=status)
+
+        from_api = {row["id"] for row in seeded_api.get("/api/v1/matches/live/").json()}
+        from_service = {match.pk for match in services.live_matches()}
+        from_ingest = {match.pk for match in tasks._live_matches()}
+
+        assert from_api == from_service == from_ingest == {target.pk}
+        target.refresh_from_db()
+        assert target.is_live, "свойство модели должно согласовываться с выборкой"

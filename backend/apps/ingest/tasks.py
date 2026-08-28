@@ -19,7 +19,7 @@ from datetime import timedelta
 
 from celery import shared_task
 from django.core.cache import cache
-from django.db.models import Q
+from django.db import DatabaseError
 from django.utils import timezone
 
 from apps.catalog.models import Tournament
@@ -33,15 +33,21 @@ from apps.ingest.mappers import (
     upsert_standings,
     upsert_team,
 )
+from apps.matches import services
 from apps.matches.models import Match
-from apps.providers.base import DataProvider, ProviderError, ProviderUnavailableError
+from apps.providers.base import (
+    PREMIER_LEAGUE_SLUG,
+    DataProvider,
+    ProviderError,
+    ProviderFormatError,
+    ProviderUnavailableError,
+)
 from apps.providers.factory import get_provider
-from apps.providers.kff.rsc import RscFormatError
 
 logger = logging.getLogger(__name__)
 
 SEASON = 2026
-TOURNAMENT_SLUG = "premier-league"
+TOURNAMENT_SLUG = PREMIER_LEAGUE_SLUG
 
 # Окно вокруг начала матча, в котором его стоит обновлять поштучно: окно списка у источника
 # не гарантирует наличие текущего тура.
@@ -82,8 +88,12 @@ def _mark_idle_run(key: str, interval_sec: int) -> None:
 
 def _alert_for(exc: Exception, context: dict[str, object]) -> None:
     """Разные причины — разные алерты: сбой сети чинится ожиданием, а изменение
-    структуры требует правки парсера."""
-    if isinstance(exc, RscFormatError):
+    структуры требует правки парсера.
+
+    `DatabaseError` попадает сюда же: слишком длинная строка от источника раньше
+    поднимала `DataError` мимо всех `except` — задача падала, а алерта §11 не было.
+    """
+    if isinstance(exc, ProviderFormatError):
         send_alert(AlertKind.STRUCTURE_CHANGED, str(exc), context=context)
     elif isinstance(exc, ProviderUnavailableError):
         send_alert(AlertKind.SOURCE_UNAVAILABLE, str(exc), context=context)
@@ -137,7 +147,7 @@ def sync_catalog() -> dict[str, int]:
             for player_dto in provider.get_squad(team_dto.external_id):
                 upsert_player(player_dto, source)
                 players += 1
-    except (ProviderError, IngestError) as exc:
+    except (ProviderError, IngestError, DatabaseError) as exc:
         _alert_for(exc, {"task": "sync_catalog"})
         raise
 
@@ -169,7 +179,7 @@ def sync_matches() -> dict[str, int]:
             if external_id:
                 _ingest_match_details(provider, external_id, source)
                 updated += 1
-    except (ProviderError, IngestError) as exc:
+    except (ProviderError, IngestError, DatabaseError) as exc:
         _alert_for(exc, {"task": "sync_matches"})
         raise
 
@@ -208,7 +218,7 @@ def sync_live_matches() -> dict[str, int]:
             details = provider.get_live_match_details(external_id)
             apply_match_details(details, source)
             synced += 1
-        except (ProviderError, IngestError) as exc:
+        except (ProviderError, IngestError, DatabaseError) as exc:
             # Один матч не должен уносить весь проход: остальные ещё идут.
             _alert_for(exc, {"task": "sync_live_matches", "match": external_id})
             logger.exception("sync_live_matches: матч %s не обновлён", external_id)
@@ -227,7 +237,7 @@ def sync_standings() -> dict[str, int]:
     try:
         rows = provider.get_standings(TOURNAMENT_SLUG, SEASON)
         saved = upsert_standings(rows, TOURNAMENT_SLUG, SEASON, provider.source_key)
-    except (ProviderError, IngestError) as exc:
+    except (ProviderError, IngestError, DatabaseError) as exc:
         _alert_for(exc, {"task": "sync_standings"})
         raise
 
@@ -263,8 +273,5 @@ def _matches_near_kickoff() -> list[Match]:
 
 
 def _live_matches() -> list[Match]:
-    return list(
-        Match.objects.filter(
-            Q(status=Match.Status.LIVE) | Q(status=Match.Status.HALFTIME)
-        ).order_by("kickoff_at")
-    )
+    """Та же выборка, что отдаёт `/matches/live/` — определение «матч идёт» одно (§11)."""
+    return list(services.live_matches())

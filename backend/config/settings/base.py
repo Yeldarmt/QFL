@@ -90,11 +90,14 @@ DATABASES = {
 }
 
 REDIS_URL = env("REDIS_URL", "redis://redis:6379/0")
+# Кеш — в отдельной базе Redis. В одной с брокером `cache.clear()` (это `FLUSHDB`)
+# сносил бы вместе с кешем очередь задач Celery, включая ещё не выполненные.
+CACHE_URL = env("CACHE_URL", "redis://redis:6379/1")
 
 CACHES = {
     "default": {
         "BACKEND": "django.core.cache.backends.redis.RedisCache",
-        "LOCATION": REDIS_URL,
+        "LOCATION": CACHE_URL,
     }
 }
 
@@ -139,7 +142,16 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": ("rest_framework.permissions.AllowAny",),
     "DEFAULT_PAGINATION_CLASS": "config.pagination.CreatedAtCursorPagination",
     "PAGE_SIZE": 20,
+    # Ставки без классов не работают вовсе, а API публичный (`AllowAny`).
+    "DEFAULT_THROTTLE_CLASSES": (
+        "rest_framework.throttling.AnonRateThrottle",
+        "rest_framework.throttling.UserRateThrottle",
+    ),
     "DEFAULT_THROTTLE_RATES": {
+        # Запас с расчётом на живой матч: клиент опрашивает `/matches/live/` раз в 30 сек,
+        # а ответ ещё и кешируется на 10 сек — 120 запросов в минуту он не выберет.
+        "anon": "120/min",
+        "user": "300/min",
         # Запрос SMS-кода — прямые деньги (ТЗ 6.3).
         "sms_code": "5/hour",
     },

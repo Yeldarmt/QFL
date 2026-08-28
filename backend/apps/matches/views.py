@@ -17,6 +17,7 @@ from apps.matches.serializers import (
     RoundSerializer,
 )
 from config.pagination import KickoffCursorPagination
+from config.query_params import choice_param, int_param
 
 # §6.3: кеш на 10 секунд именно для live — счёт меняется часто, а запросов много.
 LIVE_CACHE_SEC = 10
@@ -44,13 +45,18 @@ class MatchViewSet(viewsets.ReadOnlyModelViewSet[Match]):
             queryset = queryset.prefetch_related("events", "lineups")
 
         params = self.request.query_params
-        if season := params.get("season"):
+        # Схема обещает «по умолчанию текущий сезон» — код обязан это делать, иначе
+        # сгенерированный из неё клиент получит не то, что описано в контракте.
+        season = int_param(params, "season")
+        if season is None and self.action == "list":
+            season = services.current_season()
+        if season is not None:
             queryset = queryset.filter(season=season)
-        if round_number := params.get("round"):
+        if (round_number := int_param(params, "round")) is not None:
             queryset = queryset.filter(round=round_number)
-        if team := params.get("team"):
+        if (team := int_param(params, "team")) is not None:
             queryset = queryset.filter(Q(home_team_id=team) | Q(away_team_id=team))
-        if status := params.get("status"):
+        if status := choice_param(params, "status", Match.Status.values):
             queryset = queryset.filter(status=status)
         return queryset
 
@@ -59,19 +65,14 @@ class MatchViewSet(viewsets.ReadOnlyModelViewSet[Match]):
     @action(detail=False, methods=["get"], pagination_class=None)
     def live(self, request: Request) -> Response:
         """Идущие матчи (§2.1: закреплены сверху). Кеш 10 секунд по §6.3."""
-        matches = (
-            Match.objects.filter(status__in=(Match.Status.LIVE, Match.Status.HALFTIME))
-            .select_related("home_team", "away_team", "stadium")
-            .order_by("kickoff_at")
-        )
+        matches = services.live_matches().select_related("home_team", "away_team", "stadium")
         return Response(MatchListSerializer(matches, many=True).data)
 
     @extend_schema(responses=RoundSerializer(many=True))
     @action(detail=False, methods=["get"], pagination_class=None)
     def rounds(self, request: Request) -> Response:
         """Список туров (§2.1: по умолчанию текущий). Логика — в `services.py` (§11)."""
-        requested = request.query_params.get("season")
-        season = int(requested) if requested else services.current_season()
+        season = int_param(request.query_params, "season") or services.current_season()
         rows = services.rounds_summary(season)
         # Стабы DRF не описывают, что `many=True` подменяет сериализатор на ListSerializer.
         return Response(RoundSerializer(instance=rows, many=True).data)  # type: ignore[arg-type]

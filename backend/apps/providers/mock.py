@@ -5,7 +5,11 @@
 Пустой конструктор берёт фикстуры; явные аргументы позволяют тестам подставить свои данные.
 """
 
-from apps.providers.base import DataProvider
+from apps.providers.base import (
+    PREMIER_LEAGUE_SLUG,
+    DataProvider,
+    NotSupportedByProviderError,
+)
 from apps.providers.capabilities import MOCK_CAPABILITIES, ProviderCapabilities
 from apps.providers.dto import (
     MatchDetailsDTO,
@@ -67,6 +71,10 @@ class MockProvider(DataProvider):
         return self._details[external_id]
 
     def get_standings(self, tournament: str, season: int) -> list[StandingDTO]:
+        if tournament != PREMIER_LEAGUE_SLUG:
+            raise NotSupportedByProviderError(
+                f"фикстуры есть только для «{PREMIER_LEAGUE_SLUG}», запрошен «{tournament}»"
+            )
         return list(self._standings)
 
     def get_team(self, external_id: str) -> TeamDTO:

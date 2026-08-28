@@ -13,9 +13,8 @@ from typing import Any
 from django.core.management.base import BaseCommand, CommandError
 
 from apps.ingest.mappers import IngestError, apply_match_details
-from apps.providers.base import ProviderError
+from apps.providers.base import ProviderError, ProviderPageMissingError
 from apps.providers.factory import get_provider
-from apps.providers.kff.client import PageNotFoundError
 
 
 class Command(BaseCommand):
@@ -46,7 +45,7 @@ class Command(BaseCommand):
         for match_id in match_ids:
             try:
                 details = provider.get_match_details(str(match_id))
-            except PageNotFoundError:
+            except ProviderPageMissingError:
                 skipped += 1  # «дыра» в нумерации — штатная ситуация
                 continue
             except ProviderError as exc:

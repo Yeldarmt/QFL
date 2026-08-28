@@ -69,6 +69,16 @@ def _player_dto(external_id: str, number: int, team: str, position: str = "MID")
     )
 
 
+def _team_dto_with_urls() -> TeamDTO:
+    """Клуб с заполненными ссылками — для проверок белого списка схем."""
+    return TeamDTO(
+        external_id="92",
+        name_kk="Қайрат",
+        name_ru="Кайрат",
+        name_en="Kairat",
+    )
+
+
 def _match_dto() -> MatchDTO:
     return MatchDTO(
         external_id="932",
@@ -505,3 +515,37 @@ def test_leaner_stadium_payload_does_not_wipe_known_attributes(
     assert match.stadium.capacity == 15000
     assert match.stadium.address == "проспект Тәуке хана, 1"
     assert match.stadium.name_en == "Turkistan Arena"
+
+
+@pytest.mark.django_db
+def test_dangerous_url_from_source_is_not_stored() -> None:
+    """`URLField` проверяет значение только в `full_clean()`, которого в ingest нет.
+
+    Находка security-review W2: `javascript:`-ссылка из подменённого ответа источника
+    доехала бы до клиента как есть.
+    """
+    dto = dataclasses.replace(
+        _team_dto_with_urls(),
+        website="javascript:alert(1)",
+        logo_url="data:text/html;base64,PHNjcmlwdD4=",
+    )
+
+    team = upsert_team(dto, SOURCE)
+
+    assert team.website == ""
+    assert team.logo_url == ""
+
+
+@pytest.mark.django_db
+def test_normal_url_from_source_is_kept() -> None:
+    """Обратная сторона проверки: обычные ссылки не должны пропадать."""
+    dto = dataclasses.replace(
+        _team_dto_with_urls(),
+        website="https://fckairat.com",
+        logo_url="https://kffleague.kz/storage/logo.png",
+    )
+
+    team = upsert_team(dto, SOURCE)
+
+    assert team.website == "https://fckairat.com"
+    assert team.logo_url == "https://kffleague.kz/storage/logo.png"

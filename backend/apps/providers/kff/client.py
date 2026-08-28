@@ -26,7 +26,7 @@ import httpx
 from django.core.cache import cache as default_cache
 from django.core.cache.backends.base import BaseCache
 
-from apps.providers.base import ProviderError, ProviderUnavailableError
+from apps.providers.base import ProviderError, ProviderPageMissingError, ProviderUnavailableError
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +38,9 @@ REQUEST_TIMEOUT_SEC = 20.0
 MAX_ATTEMPTS = 3
 BACKOFF_BASE_SEC = 2.0
 MAX_REDIRECTS = 3
+# Страницы источника — 0.5–2 МБ. Ответ на порядок больше в память воркера и в кеш не
+# кладём: своего ограничения у `response.text` нет, а Redis потом хранит это целиком.
+MAX_RESPONSE_BYTES = 16 * 1024 * 1024
 
 # Закрыто `robots.txt` источника — не запрашивается даже для разведки.
 DISALLOWED_PREFIXES = ("/api/", "/_next/")
@@ -83,12 +86,8 @@ class DisallowedPathError(ProviderError):
     """
 
 
-class PageNotFoundError(ProviderError):
-    """Страницы нет у источника (404).
-
-    Отдельный тип нужен обходу по диапазону идентификаторов: «дыра» в нумерации —
-    штатная ситуация, а не сбой, и обработчик должен уметь её пропустить.
-    """
+class PageNotFoundError(ProviderPageMissingError):
+    """Страницы нет у источника (404) — частный случай контрактного «сущности нет»."""
 
 
 class SourceUnreachableError(ProviderUnavailableError):
@@ -276,10 +275,20 @@ class KffClient:
             self._note_response_time(current, time.monotonic() - started_at)
             if not response.is_redirect:
                 response.raise_for_status()
+                self._assert_size_sane(current, response)
                 html: str = response.text
                 return html
             current = self._next_hop(current, response)
         raise ProviderUnavailableError(f"{url}: слишком много редиректов")
+
+    @staticmethod
+    def _assert_size_sane(url: str, response: httpx.Response) -> None:
+        """Ответ неправдоподобного размера — сбой источника, а не данные."""
+        size = len(response.content)
+        if size > MAX_RESPONSE_BYTES:
+            raise ProviderUnavailableError(
+                f"{url}: ответ {size} байт больше допустимых {MAX_RESPONSE_BYTES}"
+            )
 
     def _next_hop(self, current: str, response: httpx.Response) -> str:
         location: str = response.headers.get("Location", "")

@@ -12,6 +12,7 @@ from datetime import UTC, datetime, time
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from apps.providers.base import PREMIER_LEAGUE_SLUG
 from apps.providers.dto import (
     LineupSlotDTO,
     MatchDetailsDTO,
@@ -24,7 +25,7 @@ from apps.providers.dto import (
 )
 from apps.providers.kff.rsc import RscFormatError
 
-TOURNAMENT_SLUG = "premier-league"
+TOURNAMENT_SLUG = PREMIER_LEAGUE_SLUG
 
 # Типы событий источника → коды нашей модели. Полный перечень выяснен расширенным
 # аудитом по всем 172 сыгранным матчам сезона-2026 (docs/data-audit.md, раздел 4).
@@ -156,27 +157,47 @@ def team_from_overview(payload: dict[str, Any]) -> TeamDTO:
     )
 
 
-def match_from_center(game: dict[str, Any], season: int) -> MatchDTO:
-    stadium = game.get("stadium") or {}
+def _match_dto(raw: dict[str, Any], season: int, *, referee: str = "") -> MatchDTO:
+    """Матч из payload источника.
+
+    Один маппер на список и на страницу матча: раньше их было два по восемнадцать
+    одинаковых полей, и расхождение уже случилось — список молча терял `ticket_url`,
+    `is_free_entry`, `protocol_url`, `live_phase`, `minute` и `half`, хотя источник их
+    отдаёт (проверено живьём 2026-08-28, dedup-pass W2). Судья — единственное поле,
+    которого в списке действительно нет.
+    """
+    stadium = raw.get("stadium") or {}
     return MatchDTO(
-        external_id=str(game["id"]),
+        external_id=str(raw["id"]),
         tournament_slug=TOURNAMENT_SLUG,
         season=season,
-        round=int(game["tour"]),
-        stage_name=_text(game, "stage_name"),
-        home_team_external_id=str(game["home_team"]["id"]),
-        away_team_external_id=str(game["away_team"]["id"]),
-        status=match_status(game),
-        kickoff_at=kickoff_at(_text(game, "date"), game.get("time")),
-        is_schedule_tentative=bool(game.get("is_schedule_tentative")),
-        home_score=_int(game, "home_score"),
-        away_score=_int(game, "away_score"),
-        home_penalty_score=_int(game, "home_penalty_score"),
-        away_penalty_score=_int(game, "away_penalty_score"),
+        round=int(raw["tour"]),
+        stage_name=_text(raw, "stage_name"),
+        home_team_external_id=str(raw["home_team"]["id"]),
+        away_team_external_id=str(raw["away_team"]["id"]),
+        status=match_status(raw),
+        kickoff_at=kickoff_at(_text(raw, "date"), raw.get("time")),
+        is_schedule_tentative=bool(raw.get("is_schedule_tentative")),
+        home_score=_int(raw, "home_score"),
+        away_score=_int(raw, "away_score"),
+        home_penalty_score=_int(raw, "home_penalty_score"),
+        away_penalty_score=_int(raw, "away_penalty_score"),
+        minute=_int(raw, "minute"),
+        half=_int(raw, "half"),
+        live_phase=_text(raw, "live_phase"),
         stadium_external_id=str(stadium["id"]) if stadium.get("id") else None,
         stadium=stadium_from(stadium),
-        attendance=_int(game, "visitors"),
+        attendance=_int(raw, "visitors"),
+        referee=referee,
+        protocol_url=_text(raw, "protocol_url"),
+        ticket_url=_text(raw, "ticket_url"),
+        is_free_entry=bool(raw.get("is_free_entry")),
     )
+
+
+def match_from_center(game: dict[str, Any], season: int) -> MatchDTO:
+    """Матч из списка тура. Судьи в списке нет — он приходит только со страницы матча."""
+    return _match_dto(game, season)
 
 
 def matches_from_center(payload: dict[str, Any], season: int) -> list[MatchDTO]:
@@ -198,33 +219,8 @@ def teams_from_center(payload: dict[str, Any]) -> dict[str, TeamDTO]:
 
 
 def match_from_detail(payload: dict[str, Any], season: int) -> MatchDTO:
-    stadium = payload.get("stadium") or {}
-    return MatchDTO(
-        external_id=str(payload["id"]),
-        tournament_slug=TOURNAMENT_SLUG,
-        season=season,
-        round=int(payload["tour"]),
-        stage_name=_text(payload, "stage_name"),
-        home_team_external_id=str(payload["home_team"]["id"]),
-        away_team_external_id=str(payload["away_team"]["id"]),
-        status=match_status(payload),
-        kickoff_at=kickoff_at(_text(payload, "date"), payload.get("time")),
-        is_schedule_tentative=bool(payload.get("is_schedule_tentative")),
-        home_score=_int(payload, "home_score"),
-        away_score=_int(payload, "away_score"),
-        home_penalty_score=_int(payload, "home_penalty_score"),
-        away_penalty_score=_int(payload, "away_penalty_score"),
-        minute=_int(payload, "minute"),
-        half=_int(payload, "half"),
-        live_phase=_text(payload, "live_phase"),
-        stadium_external_id=str(stadium["id"]) if stadium.get("id") else None,
-        stadium=stadium_from(stadium),
-        attendance=_int(payload, "visitors"),
-        referee=_text(payload, "referee"),
-        protocol_url=_text(payload, "protocol_url"),
-        ticket_url=_text(payload, "ticket_url"),
-        is_free_entry=bool(payload.get("is_free_entry")),
-    )
+    """Матч со своей страницы: те же поля плюс судья."""
+    return _match_dto(payload, season, referee=_text(payload, "referee"))
 
 
 def lineup_slots(payload: dict[str, Any]) -> tuple[LineupSlotDTO, ...]:

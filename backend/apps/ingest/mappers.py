@@ -8,6 +8,8 @@
 по паре (клуб, номер) — обратный порядок теряет почти половину начислений (аудит §5).
 """
 
+from urllib.parse import urlparse
+
 from django.db import IntegrityError, models, transaction
 
 from apps.catalog.models import Player, Stadium, Team, Tournament
@@ -39,6 +41,22 @@ class UnresolvedEventPlayerError(IngestError):
 
 class UnknownTournamentError(IngestError):
     """Турнира нет в справочнике — его создаёт сидинг, а не ingest на ходу."""
+
+
+ALLOWED_URL_SCHEMES = ("http", "https")
+
+
+def safe_url(value: str) -> str:
+    """Ссылка из чужого payload или пусто.
+
+    `URLField` проверяет значение только через `full_clean()`, которого в ingest нет:
+    `javascript:` или `data:` из подменённого ответа источника доехали бы до клиента
+    как есть. Схема не из белого списка — не ссылка, и молча в базу не попадает.
+    """
+    if not value:
+        return ""
+    scheme = urlparse(value).scheme.lower()
+    return value if scheme in ALLOWED_URL_SCHEMES else ""
 
 
 def _apply_updates(instance: models.Model, fields: dict[str, object]) -> list[str]:
@@ -106,8 +124,8 @@ def upsert_team(dto: TeamDTO, source: str) -> Team:
         "secondary_color": dto.secondary_color,
         "accent_color": dto.accent_color,
         "founded_year": dto.founded_year,
-        "website": dto.website,
-        "logo_url": dto.logo_url,
+        "website": safe_url(dto.website),
+        "logo_url": safe_url(dto.logo_url),
     }
     if stadium is not None:
         fields["stadium"] = stadium
@@ -192,8 +210,8 @@ def upsert_match(dto: MatchDTO, source: str) -> Match:
         "away_penalty_score": dto.away_penalty_score,
         "attendance": dto.attendance,
         "referee": dto.referee,
-        "protocol_url": dto.protocol_url,
-        "ticket_url": dto.ticket_url,
+        "protocol_url": safe_url(dto.protocol_url),
+        "ticket_url": safe_url(dto.ticket_url),
         "is_free_entry": dto.is_free_entry,
     }
     # Стадион пишем только если источник его дал: лёгкий live-апдейт приходит без стадиона,

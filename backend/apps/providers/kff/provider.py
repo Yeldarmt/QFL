@@ -11,7 +11,11 @@
   создаются из него, а `get_team()` даёт остальное: город, сайт, год основания, стадион.
 """
 
-from apps.providers.base import DataProvider, NotSupportedByProviderError
+from apps.providers.base import (
+    PREMIER_LEAGUE_SLUG,
+    DataProvider,
+    NotSupportedByProviderError,
+)
 from apps.providers.capabilities import KFF_SCRAPER_CAPABILITIES, ProviderCapabilities
 from apps.providers.dto import (
     MatchDetailsDTO,
@@ -40,6 +44,18 @@ class ScraperProvider(DataProvider):
     def __init__(self, client: KffClient | None = None) -> None:
         self._client = client or KffClient()
 
+    @staticmethod
+    def _require_supported_tournament(tournament: str) -> None:
+        """Единственная страница таблицы у источника — премьер-лига.
+
+        Молча вернуть её в ответ на запрос другого турнира нельзя: в модели уже есть
+        `Tournament.Kind.CUP`, и подмена выглядела бы как настоящие кубковые данные.
+        """
+        if tournament != PREMIER_LEAGUE_SLUG:
+            raise NotSupportedByProviderError(
+                f"источник отдаёт только «{PREMIER_LEAGUE_SLUG}», запрошен «{tournament}»"
+            )
+
     def slow_requests(self) -> int:
         """Сколько ответов источника были медленнее порога — для алерта §11."""
         return self._client.slow_requests()
@@ -50,6 +66,7 @@ class ScraperProvider(DataProvider):
         Полный сезон — через `get_match_ids()` плюс `get_match_details()`: списки глубже
         не отдаются, а обход 240 страниц не должен прятаться внутри одного вызова.
         """
+        self._require_supported_tournament(tournament)
         payload = self._center_payload(season)
         matches = parsers.matches_from_center(payload, season)
         if round is not None:
@@ -87,6 +104,7 @@ class ScraperProvider(DataProvider):
 
     def get_standings(self, tournament: str, season: int) -> list[StandingDTO]:
         """Таблица берётся с `/ru/premier-league`: `/ru/table` в серверных данных пуста."""
+        self._require_supported_tournament(tournament)
         season_id = self._season_id(season)  # проверяем до сети: незачем тратить запрос
         payload = flight(self._client.fetch(TABLE_PATH))
         key = self._find_key(payload, f"league:{season_id}:", "table")

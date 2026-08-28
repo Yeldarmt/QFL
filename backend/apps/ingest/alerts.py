@@ -55,8 +55,15 @@ def send_alert(kind: str, message: str, *, context: dict[str, object] | None = N
             timeout=SEND_TIMEOUT_SEC,
         )
         response.raise_for_status()
+    except httpx.HTTPStatusError as exc:
+        # Ни сам объект ошибки, ни трейсбек логировать нельзя: httpx кладёт в сообщение
+        # полный URL, а токен бота лежит в пути (`/bot<token>/sendMessage`). Иначе боевой
+        # токен оказался бы в stdout ровно в момент инцидента, когда логи начинают читать:
+        # 401 при неверном токене, 403 если бота выгнали из чата, 429 при флуде.
+        logger.error("Telegram отверг алерт [%s]: HTTP %s", kind, exc.response.status_code)
+        return False
     except httpx.HTTPError as exc:
         # Падение доставки алерта не должно превращаться в падение задачи ingest.
-        logger.exception("Не удалось отправить алерт в Telegram: %s", exc)
+        logger.error("Не удалось отправить алерт в Telegram [%s]: %s", kind, type(exc).__name__)
         return False
     return True

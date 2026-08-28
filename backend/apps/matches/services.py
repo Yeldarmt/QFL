@@ -10,7 +10,7 @@
 from datetime import timedelta
 from typing import Any, TypedDict
 
-from django.db.models import Count, Max, Min, Q
+from django.db.models import Count, Max, Min, Q, QuerySet
 from django.utils import timezone
 
 from apps.matches.models import Match
@@ -28,6 +28,16 @@ class RoundSummary(TypedDict):
     last_kickoff_at: Any
     finished: int
     is_current: bool
+
+
+def live_matches() -> QuerySet[Match]:
+    """Идущие матчи в порядке начала.
+
+    Одна выборка и для `/matches/live/`, и для `sync_live_matches`: пока их было две,
+    расхождение означало бы, что API показывает матч идущим, а синхронизация его не
+    забирает (dedup-pass W2).
+    """
+    return Match.objects.filter(status__in=Match.LIVE_STATUSES).order_by("kickoff_at")
 
 
 def current_season() -> int | None:
@@ -82,10 +92,10 @@ def current_round(season: int | None) -> int | None:
     """Самый поздний тур, который уже начался (или начнётся в ближайшие три дня).
 
     Прежнее правило — «первый тур, где остались несыгранные матчи» — застревало на
-    переносах: в сезоне-2026 есть перенесённые матчи туров 1, 6, 14, 18 и 21, которые
-    доигрываются осенью. Из-за одного такого матча приложение открывало бы тур 1 вместо
-    двадцать пятого. Максимум по уже начавшимся турам к переносам устойчив: доигровка
-    старого тура не тянет календарь назад.
+    переносах: в сезоне-2026 четыре матча туров 6, 14, 18 и 21 доигрываются осенью
+    (сыграно 172 матча из 176). Из-за одного незакрытого тура приложение открывало бы
+    его вместо текущего двадцать пятого. Максимум по уже начавшимся турам к переносам
+    устойчив: доигровка старого тура не тянет календарь назад.
     """
     if season is None:
         return None

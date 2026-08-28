@@ -4,6 +4,7 @@
 и тесты не зависят от сети. Структуры взяты из реального payload (docs/data-audit.md §3).
 """
 
+import dataclasses
 from datetime import UTC, datetime
 
 import pytest
@@ -277,3 +278,41 @@ def test_stadium_keeps_address() -> None:
 def test_stadium_without_id_is_none() -> None:
     """В обзоре клуба у стадиона только имя и город — сущности из этого не собрать."""
     assert parsers.stadium_from({"name": "СК «Астана Арена»", "city": "Астана"}) is None
+
+
+def test_match_from_center_keeps_fields_the_list_actually_provides() -> None:
+    """Список тура отдаёт больше, чем маппер брал.
+
+    Проверено живьём 2026-08-28: в payload списка есть `ticket_url`, `is_free_entry`,
+    `protocol_url`, `live_phase`, `minute` и `half`. Раньше маппер списка и маппер
+    страницы матча были двумя копиями по восемнадцать полей, и список эти шесть терял
+    (dedup-pass W2). Судья — единственное поле, которого в списке действительно нет.
+    """
+    game = {
+        "id": 1053,
+        "date": "2026-08-16",
+        "time": "18:00",
+        "tour": 22,
+        "home_team": {"id": 92},
+        "away_team": {"id": 51},
+        "status": "upcoming",
+        "is_live": True,
+        "minute": 67,
+        "half": 2,
+        "live_phase": "second_half",
+        "protocol_url": "https://kffleague.kz/storage/protocol.pdf",
+        "ticket_url": "https://ticketon.kz/event/1053",
+        "is_free_entry": True,
+        "stadium": {"id": 7},
+    }
+
+    from_list = parsers.match_from_center(game, season=2026)
+    from_detail = parsers.match_from_detail({**game, "referee": "Ержан Ережепов"}, season=2026)
+
+    assert (from_list.minute, from_list.half, from_list.live_phase) == (67, 2, "second_half")
+    assert from_list.ticket_url == "https://ticketon.kz/event/1053"
+    assert from_list.protocol_url == "https://kffleague.kz/storage/protocol.pdf"
+    assert from_list.is_free_entry is True
+    # Единственное расхождение между источниками — судья, всё остальное совпадает.
+    assert dataclasses.replace(from_detail, referee="") == from_list
+    assert from_detail.referee == "Ержан Ережепов"

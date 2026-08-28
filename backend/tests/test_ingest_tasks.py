@@ -17,7 +17,7 @@ from apps.catalog.models import Player, Team, Tournament
 from apps.ingest import tasks
 from apps.ingest.alerts import AlertKind
 from apps.matches.models import Lineup, Match, MatchEvent
-from apps.providers.base import DataProvider, ProviderUnavailableError
+from apps.providers.base import DataProvider, ProviderFormatError, ProviderUnavailableError
 from apps.providers.capabilities import MOCK_CAPABILITIES
 from apps.providers.dto import (
     LineupSlotDTO,
@@ -29,7 +29,6 @@ from apps.providers.dto import (
     StandingDTO,
     TeamDTO,
 )
-from apps.providers.kff.rsc import RscFormatError
 from apps.standings.models import Standing
 
 
@@ -244,9 +243,14 @@ def test_empty_standings_raise_and_alert(
 def test_structure_change_and_outage_give_different_alerts(
     monkeypatch: pytest.MonkeyPatch, seeded: None, alerts: list[tuple[str, str]]
 ) -> None:
-    """Изменение структуры чинится правкой парсера, недоступность — ожиданием."""
-    use_provider(monkeypatch, CountingProvider(get_standings_error=RscFormatError("маркер X")))
-    with pytest.raises(RscFormatError):
+    """Изменение структуры чинится правкой парсера, недоступность — ожиданием.
+
+    Поддельный источник ломается контрактной `ProviderFormatError`, а не ошибкой
+    конкретного скрапера: задачи ingest различают алерты по типу из абстракции
+    `DataProvider` и не должны знать про модули `kff` (whole-branch ревью W2).
+    """
+    use_provider(monkeypatch, CountingProvider(get_standings_error=ProviderFormatError("маркер X")))
+    with pytest.raises(ProviderFormatError):
         tasks.sync_standings()
 
     use_provider(
