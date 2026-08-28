@@ -113,7 +113,8 @@ AUTH_PASSWORD_VALIDATORS = [
 
 # Казахский — язык по умолчанию (ТЗ 3.1), не перевод.
 LANGUAGE_CODE = "kk"
-LANGUAGES = [("kk", "Qazaqsha"), ("ru", "Russian"), ("en", "English")]
+# Подписи эндонимами: список показывается пользователю в выборе языка.
+LANGUAGES = [("kk", "Qazaqsha"), ("ru", "Русский"), ("en", "English")]
 LOCALE_PATHS = [BASE_DIR / "locale"]
 TIME_ZONE = "Asia/Almaty"
 USE_I18N = True
@@ -125,6 +126,10 @@ MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# Своя модель пользователя заводится сразу: подмена AUTH_USER_MODEL после появления
+# ссылок на него из других таблиц в Django неисправима без ручной переливки данных.
+AUTH_USER_MODEL = "accounts.User"
 
 REST_FRAMEWORK = {
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",

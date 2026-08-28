@@ -14,6 +14,9 @@ ignore = ["RUF001", "RUF002", "RUF003"]  # кириллица в строках 
 
 [tool.ruff.lint.per-file-ignores]
 "config/settings/*.py" = ["F403", "F405"]
+# Meta.indexes/constraints — стандартная форма Django, ClassVar здесь только шумит
+"**/models.py" = ["RUF012"]
+"apps/models_base.py" = ["RUF012"]
 
 [tool.mypy]
 python_version = "3.12"
@@ -23,7 +26,7 @@ warn_return_any = true
 exclude = ["migrations/"]
 
 [[tool.mypy.overrides]]
-module = ["selectolax.*", "celery.*"]
+module = ["celery.*"]
 ignore_missing_imports = true
 
 [tool.django-stubs]

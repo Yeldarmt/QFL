@@ -1,0 +1,342 @@
+"""Граница DTO → модели.
+
+За эту границу специфика внешнего источника не проникает (§5.1): выше живут DTO
+провайдера, ниже — модели, которые не знают, откуда пришли данные.
+
+Порядок обработки матча жёсткий: **сначала состав, потом события**. Источник оставляет
+идентификатор игрока пустым в 43% событий, и восстановить его можно только через состав
+по паре (клуб, номер) — обратный порядок теряет почти половину начислений (аудит §5).
+"""
+
+from django.db import models
+
+from apps.catalog.models import Player, Stadium, Team, Tournament
+from apps.matches.models import Lineup, Match, MatchEvent
+from apps.providers.dto import (
+    LineupSlotDTO,
+    MatchDetailsDTO,
+    MatchDTO,
+    MatchEventDTO,
+    PlayerDTO,
+    StadiumDTO,
+    StandingDTO,
+    TeamDTO,
+)
+from apps.standings.models import Standing
+
+
+class IngestError(Exception):
+    """Данные источника невозможно отобразить в модели."""
+
+
+class UnresolvedEventPlayerError(IngestError):
+    """Событие не удалось привязать к игроку.
+
+    Молча пропускать такое событие нельзя: пользователь не получит очки, о которых
+    знает из телевизора, и доверие к начислениям теряется целиком (§1.3, §4.3).
+    """
+
+
+class UnknownTournamentError(IngestError):
+    """Турнира нет в справочнике — его создаёт сидинг, а не ingest на ходу."""
+
+
+def _lookup[ModelT: models.Model](
+    model: type[ModelT], source: str, external_id: str
+) -> ModelT | None:
+    """Найти сущность по идентификатору источника — это и есть механизм §5.3."""
+    found = model._default_manager.filter(**{f"external_ids__{source}": external_id}).first()
+    return found
+
+
+def upsert_stadium(dto: StadiumDTO, source: str) -> Stadium:
+    stadium = _lookup(Stadium, source, dto.external_id)
+    fields: dict[str, object] = {
+        "name_ru": dto.name_ru,
+        "name_en": dto.name_en,
+        "city": dto.city,
+        "capacity": dto.capacity,
+        "field_type": dto.field_type,
+    }
+    if stadium is None:
+        return Stadium.objects.create(external_ids={source: dto.external_id}, **fields)
+    for field, value in fields.items():
+        setattr(stadium, field, value)
+    stadium.save(update_fields=[*fields, "updated_at"])
+    return stadium
+
+
+def upsert_team(dto: TeamDTO, source: str) -> Team:
+    if not dto.name_kk:
+        # Источник отдаёт казахские названия клубов (аудит §6). Их отсутствие — признак
+        # изменившейся структуры, а не повод подставить русскую форму: подмена скрыла бы
+        # и поломку парсера, и то, что название требует перевода (решение этапа 2).
+        raise IngestError(
+            f"Клуб {dto.external_id}: источник не дал казахское название — "
+            "подмена русской формой запрещена, проверьте структуру ответа"
+        )
+    stadium = upsert_stadium(dto.stadium, source) if dto.stadium else None
+    team = _lookup(Team, source, dto.external_id)
+    # name_en и city_kk источник не отдаёт (аудит §6) — остаются пустыми, а не заполняются
+    # догадкой; дозаполняются вручную через админку.
+    fields: dict[str, object] = {
+        "name_kk": dto.name_kk,
+        "name_ru": dto.name_ru,
+        "name_en": dto.name_en,
+        "city": dto.city,
+        "primary_color": dto.primary_color,
+        "secondary_color": dto.secondary_color,
+        "accent_color": dto.accent_color,
+        "founded_year": dto.founded_year,
+        "website": dto.website,
+    }
+    if stadium is not None:
+        fields["stadium"] = stadium
+    if team is None:
+        return Team.objects.create(external_ids={source: dto.external_id}, **fields)
+    for field, value in fields.items():
+        setattr(team, field, value)
+    team.save(update_fields=[*fields, "updated_at"])
+    return team
+
+
+def upsert_player(dto: PlayerDTO, source: str, team: Team | None = None) -> Player:
+    if dto.position not in Player.Position.values:
+        raise IngestError(f"Неизвестное амплуа {dto.position!r} у игрока {dto.external_id}")
+    resolved_team = team or (
+        _lookup(Team, source, dto.team_external_id) if dto.team_external_id else None
+    )
+    player = _lookup(Player, source, dto.external_id)
+    fields: dict[str, object] = {
+        "first_name": dto.first_name,
+        "last_name": dto.last_name,
+        "position": dto.position,
+        "jersey_number": dto.jersey_number,
+        "country_code": dto.country_code,
+        "country_name": dto.country_name,
+        "birthday": dto.birthday,
+        "height_cm": dto.height_cm,
+        "weight_kg": dto.weight_kg,
+        "team": resolved_team,
+    }
+    # name_kk не заполняем: казахских имён игроков источник не отдаёт, а подмена русской
+    # формой сделала бы невидимым то, что ещё требует перевода (решение этапа 2).
+    if player is None:
+        return Player.objects.create(external_ids={source: dto.external_id}, **fields)
+    for field, value in fields.items():
+        setattr(player, field, value)
+    player.save(update_fields=[*fields, "updated_at"])
+    return player
+
+
+def upsert_match(dto: MatchDTO, source: str) -> Match:
+    if dto.status not in Match.Status.values:
+        raise IngestError(f"Неизвестный статус матча {dto.status!r} ({dto.external_id})")
+    try:
+        tournament = Tournament.objects.get(slug=dto.tournament_slug)
+    except Tournament.DoesNotExist as exc:
+        raise UnknownTournamentError(f"Турнир {dto.tournament_slug!r} не найден") from exc
+
+    home = _lookup(Team, source, dto.home_team_external_id)
+    away = _lookup(Team, source, dto.away_team_external_id)
+    if home is None or away is None:
+        raise IngestError(
+            f"Матч {dto.external_id}: клубы не найдены в справочнике — "
+            "сначала синхронизируйте клубы"
+        )
+
+    stadium = _lookup(Stadium, source, dto.stadium_external_id) if dto.stadium_external_id else None
+    match = _lookup(Match, source, dto.external_id)
+    fields: dict[str, object] = {
+        "tournament": tournament,
+        "season": dto.season,
+        "round": dto.round,
+        "stage_name": dto.stage_name,
+        "home_team": home,
+        "away_team": away,
+        "kickoff_at": dto.kickoff_at,
+        "is_schedule_tentative": dto.is_schedule_tentative,
+        "status": dto.status,
+        "minute": dto.minute,
+        "half": dto.half,
+        "live_phase": dto.live_phase,
+        "home_score": dto.home_score,
+        "away_score": dto.away_score,
+        "home_penalty_score": dto.home_penalty_score,
+        "away_penalty_score": dto.away_penalty_score,
+        "attendance": dto.attendance,
+        "referee": dto.referee,
+        "protocol_url": dto.protocol_url,
+    }
+    # Стадион пишем только если источник его дал: лёгкий live-апдейт приходит без стадиона,
+    # и безусловная запись обнулила бы уже известное место проведения.
+    if stadium is not None:
+        fields["stadium"] = stadium
+    if match is None:
+        return Match.objects.create(external_ids={source: dto.external_id}, **fields)
+    for field, value in fields.items():
+        setattr(match, field, value)
+    match.save(update_fields=[*fields, "updated_at"])
+    return match
+
+
+def _upsert_lineup_slot(match: Match, dto: LineupSlotDTO, source: str) -> Lineup:
+    team = _lookup(Team, source, dto.team_external_id)
+    player = _lookup(Player, source, dto.player_external_id)
+    if team is None or player is None:
+        raise IngestError(
+            f"Состав матча {match.pk}: клуб {dto.team_external_id} или игрок "
+            f"{dto.player_external_id} не найдены в справочнике"
+        )
+    lineup, _ = Lineup.objects.update_or_create(
+        match=match,
+        player=player,
+        defaults={
+            "team": team,
+            "jersey_number": dto.jersey_number,
+            "position": dto.position,
+            "field_position": dto.field_position,
+            "is_starter": dto.is_starter,
+            "is_captain": dto.is_captain,
+        },
+    )
+    return lineup
+
+
+def resolve_event_player(match: Match, team: Team, dto: MatchEventDTO, source: str) -> Player:
+    """Игрок события: по идентификатору источника, иначе по номеру через состав матча."""
+    if dto.player_external_id:
+        player = _lookup(Player, source, dto.player_external_id)
+        if player is not None:
+            return player
+    lineup = (
+        Lineup.objects.filter(match=match, team=team, jersey_number=dto.player_number)
+        .select_related("player")
+        .first()
+    )
+    if lineup is not None:
+        return lineup.player
+    raise UnresolvedEventPlayerError(
+        f"Матч {match.pk}: событие {dto.event_type} на {dto.minute}' — игрок "
+        f"№{dto.player_number} ({dto.player_name or 'без имени'}) клуба "
+        f"{dto.team_external_id} не найден ни по идентификатору, ни в составе"
+    )
+
+
+def _resolve_optional_player(
+    match: Match, team: Team, external_id: str | None, number: int | None, source: str
+) -> Player | None:
+    if external_id:
+        player = _lookup(Player, source, external_id)
+        if player is not None:
+            return player
+    if number is None:
+        return None
+    lineup = (
+        Lineup.objects.filter(match=match, team=team, jersey_number=number)
+        .select_related("player")
+        .first()
+    )
+    return lineup.player if lineup is not None else None
+
+
+def apply_match_details(dto: MatchDetailsDTO, source: str) -> Match:
+    """Записать матч, его состав и события — в этом порядке.
+
+    Идемпотентно: повторный вызов на тех же данных не создаёт ни дублей составов,
+    ни дублей событий (дедуп-констрейнт `matchevent_dedup`).
+    """
+    match = upsert_match(dto.match, source)
+    match.home_formation = dto.home_formation
+    match.away_formation = dto.away_formation
+    match.home_coach = dto.home_coach
+    match.away_coach = dto.away_coach
+    match.home_kit_color = dto.home_kit_color
+    match.away_kit_color = dto.away_kit_color
+    match.save(
+        update_fields=[
+            "home_formation",
+            "away_formation",
+            "home_coach",
+            "away_coach",
+            "home_kit_color",
+            "away_kit_color",
+            "updated_at",
+        ]
+    )
+
+    for slot in dto.lineups:
+        _upsert_lineup_slot(match, slot, source)
+
+    for event in dto.events:
+        if event.event_type not in MatchEvent.EventType.values:
+            raise IngestError(f"Неизвестный тип события {event.event_type!r}")
+        team = _lookup(Team, source, event.team_external_id)
+        if team is None:
+            raise IngestError(f"Событие матча {match.pk}: клуб {event.team_external_id} не найден")
+        player = resolve_event_player(match, team, event, source)
+        MatchEvent.objects.update_or_create(
+            match=match,
+            event_type=event.event_type,
+            minute=event.minute,
+            player=player,
+            defaults={
+                "team": team,
+                "half": event.half,
+                "assist_player": _resolve_optional_player(
+                    match, team, event.assist_player_external_id, event.assist_player_number, source
+                ),
+                "related_player": _resolve_optional_player(
+                    match,
+                    team,
+                    event.related_player_external_id,
+                    event.related_player_number,
+                    source,
+                ),
+                "source_player_number": event.player_number,
+                "source_player_name": event.player_name,
+            },
+        )
+    return match
+
+
+def upsert_standings(
+    rows: list[StandingDTO], tournament_slug: str, season: int, source: str
+) -> list[Standing]:
+    try:
+        tournament = Tournament.objects.get(slug=tournament_slug)
+    except Tournament.DoesNotExist as exc:
+        raise UnknownTournamentError(f"Турнир {tournament_slug!r} не найден") from exc
+
+    if not rows:
+        # Пустая таблица — признак сломанного парсера, а не пустой лиги (§11: падать громко).
+        raise IngestError(f"Таблица {tournament_slug} за {season} пришла пустой")
+
+    result: list[Standing] = []
+    for row in rows:
+        team = _lookup(Team, source, row.team_external_id)
+        if team is None:
+            raise IngestError(f"Таблица: клуб {row.team_external_id} не найден в справочнике")
+        standing, _ = Standing.objects.update_or_create(
+            tournament=tournament,
+            season=season,
+            team=team,
+            defaults={
+                "position": row.position,
+                "position_change": row.position_change,
+                "played": row.played,
+                "wins": row.wins,
+                "draws": row.draws,
+                "losses": row.losses,
+                "goals_for": row.goals_for,
+                "goals_against": row.goals_against,
+                "goal_difference": row.goal_difference,
+                "points": row.points,
+                "form": row.form,
+                "zone": row.zone,
+                "total_yellow_cards": row.total_yellow_cards,
+                "total_red_cards": row.total_red_cards,
+            },
+        )
+        result.append(standing)
+    return result
