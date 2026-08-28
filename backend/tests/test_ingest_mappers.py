@@ -1,7 +1,7 @@
 """Критерии приёмки этапа 3 по границе DTO → модели.
 
 Главное здесь — резолв игрока события через состав матча: источник оставляет
-идентификатор пустым в 43% событий (docs/data-audit.md §5).
+идентификатор пустым в 22% событий (docs/data-audit.md §5).
 """
 
 import dataclasses
@@ -66,6 +66,16 @@ def _player_dto(external_id: str, number: int, team: str, position: str = "MID")
         team_external_id=team,
         jersey_number=number,
         country_code="KZ",
+    )
+
+
+def _team_dto_with_urls() -> TeamDTO:
+    """Клуб с заполненными ссылками — для проверок белого списка схем."""
+    return TeamDTO(
+        external_id="92",
+        name_kk="Қайрат",
+        name_ru="Кайрат",
+        name_en="Kairat",
     )
 
 
@@ -285,3 +295,257 @@ def test_partial_match_update_does_not_clear_known_stadium(
     assert updated.status == "live"
     assert updated.minute == 37
     assert updated.stadium is not None, "стадион не должен обнуляться частичным апдейтом"
+
+
+@pytest.mark.django_db
+def test_team_update_without_kazakh_name_keeps_stored_one() -> None:
+    """Критерий приёмки этапа 2 недели 2.
+
+    Казахские названия клубов источник отдаёт только в списке матчей; на странице клуба
+    их нет вовсе. Значит обновление данными со страницы клуба обязано сохранить уже
+    известное название, а не затереть его пустотой.
+    """
+    created = upsert_team(
+        TeamDTO(external_id="92", name_ru="Женис", name_kk="Жеңіс", name_en="Jenis"), SOURCE
+    )
+    assert created.name_kk == "Жеңіс"
+
+    # Ровно то, что отдаёт `/ru/team/92`: город и сайт есть, казахского названия нет.
+    updated = upsert_team(
+        TeamDTO(
+            external_id="92",
+            name_ru="Женис",
+            name_kk="",
+            city="Астана",
+            website="https://jenisfk.kz",
+        ),
+        SOURCE,
+    )
+    updated.refresh_from_db()
+    assert updated.pk == created.pk
+    assert updated.name_kk == "Жеңіс", "казахское название затёрто пустотой"
+    assert updated.name_en == "Jenis", "английское название затёрто пустотой"
+    assert (updated.city, updated.website) == ("Астана", "https://jenisfk.kz")
+
+
+@pytest.mark.django_db
+def test_player_update_does_not_wipe_known_fields() -> None:
+    """Тот же инвариант для игрока: частичный срез источника не стирает известное."""
+    dto = PlayerDTO(
+        external_id="886",
+        first_name="Сагадат",
+        last_name="Турсынбай",
+        position="DEF",
+        jersey_number=13,
+        country_code="KZ",
+        country_name="Казахстан",
+    )
+    upsert_player(dto, SOURCE)
+    upsert_player(dataclasses.replace(dto, country_code="", country_name=""), SOURCE)
+
+    player = Player.objects.get(external_ids__kff="886")
+    assert (player.country_code, player.country_name) == ("KZ", "Казахстан")
+
+
+@pytest.mark.django_db
+def test_standings_survive_position_swap(tournament: Tournament, teams: tuple[Team, Team]) -> None:
+    """Перестановка клубов в таблице не должна ломать запись.
+
+    Позиции обновляются построчно, и промежуточное состояние нарушает уникальность:
+    клуб занимает второе место, пока прежний второй его ещё не освободил. Констрейнт
+    объявлен отложенным, а запись идёт одной транзакцией — иначе синхронизация таблицы
+    падала бы после первого же тура с перестановкой.
+    """
+    first_round = [
+        StandingDTO(
+            team_external_id="92",
+            position=1,
+            played=1,
+            wins=1,
+            draws=0,
+            losses=0,
+            goals_for=2,
+            goals_against=0,
+            points=3,
+        ),
+        StandingDTO(
+            team_external_id="51",
+            position=2,
+            played=1,
+            wins=0,
+            draws=0,
+            losses=1,
+            goals_for=0,
+            goals_against=2,
+            points=0,
+        ),
+    ]
+    upsert_standings(first_round, "premier-league", 2026, SOURCE)
+
+    swapped = [
+        dataclasses.replace(first_round[0], position=2, points=3),
+        dataclasses.replace(first_round[1], position=1, points=6),
+    ]
+    upsert_standings(swapped, "premier-league", 2026, SOURCE)
+
+    from apps.standings.models import Standing
+
+    positions = dict(Standing.objects.values_list("team__external_ids__kff", "position"))
+    assert positions == {"92": 2, "51": 1}
+
+
+@pytest.mark.django_db
+def test_player_missing_from_catalog_is_created_from_lineup(
+    tournament: Tournament, teams: tuple[Team, Team]
+) -> None:
+    """Заявка прошедшего тура может содержать игрока, которого уже нет в клубе.
+
+    Справочник берётся из ТЕКУЩИХ составов, поэтому ушедший игрок в нём отсутствует.
+    Раньше это роняло загрузку целиком: сверка тура 22 показала, что два матча из восьми
+    не грузятся вовсе. То же случится при любом трансфере в середине сезона.
+    """
+    details = MatchDetailsDTO(
+        match=_match_dto(),
+        lineups=(
+            LineupSlotDTO(
+                team_external_id="92",
+                player_external_id="9999",
+                jersey_number=77,
+                position="FWD",
+                is_starter=True,
+                first_name="Ушедший",
+                last_name="Игрок",
+                country_code="BR",
+                country_name="Бразилия",
+            ),
+        ),
+    )
+
+    apply_match_details(details, SOURCE)
+
+    created = Player.objects.get(external_ids__kff="9999")
+    assert (created.last_name, created.position, created.country_code) == ("Игрок", "FWD", "BR")
+    assert created.team is not None
+
+
+@pytest.mark.django_db
+def test_lineup_without_player_name_still_fails_loudly(
+    tournament: Tournament, teams: tuple[Team, Team]
+) -> None:
+    """Если заявка не содержит имени, завести игрока нечем — падаем, а не пишем пустого."""
+    details = MatchDetailsDTO(
+        match=_match_dto(),
+        lineups=(
+            LineupSlotDTO(
+                team_external_id="92",
+                player_external_id="8888",
+                jersey_number=88,
+                position="MID",
+                is_starter=False,
+            ),
+        ),
+    )
+
+    with pytest.raises(IngestError, match="не содержит его имени"):
+        apply_match_details(details, SOURCE)
+
+
+@pytest.mark.django_db
+def test_stadium_is_created_from_match_details(
+    tournament: Tournament, teams: tuple[Team, Team]
+) -> None:
+    """Туры вне окна источника грузятся через детали матча, и стадиона в базе ещё нет.
+
+    Сверка тура 22 нашла ровно это: восемь матчей из восьми остались без стадиона,
+    потому что маппер только искал его в справочнике.
+    """
+    match_dto = dataclasses.replace(
+        _match_dto(),
+        stadium_external_id="7",
+        stadium=StadiumDTO(
+            external_id="7",
+            name_ru="Туркестан Арена",
+            name_en="Turkistan Arena",
+            city="Туркестан",
+            field_type="natural",
+        ),
+    )
+
+    match = upsert_match(match_dto, SOURCE)
+
+    assert match.stadium is not None
+    assert match.stadium.name_ru == "Туркестан Арена"
+    assert match.stadium.external_ids == {SOURCE: "7"}
+
+
+@pytest.mark.django_db
+def test_leaner_stadium_payload_does_not_wipe_known_attributes(
+    tournament: Tournament, teams: tuple[Team, Team]
+) -> None:
+    """Связка список↔детали: скудный payload не обедняет уже сохранённый стадион.
+
+    Матч приходит из двух мест — список тура и страница матча, — и порядок не
+    гарантирован. Класс бага уже случался на полях самого матча
+    (`test_partial_match_update_does_not_clear_known_stadium`), а стадион стал
+    полноценной сущностью только сейчас, поэтому проверяем и его.
+    """
+    detailed = dataclasses.replace(
+        _match_dto(),
+        stadium_external_id="7",
+        stadium=StadiumDTO(
+            external_id="7",
+            name_ru="Туркестан Арена",
+            name_en="Turkistan Arena",
+            city="Туркестан",
+            capacity=15000,
+            field_type="natural",
+            address="проспект Тәуке хана, 1",
+        ),
+    )
+    upsert_match(detailed, SOURCE)
+
+    from_list = dataclasses.replace(
+        detailed, stadium=StadiumDTO(external_id="7", name_ru="Туркестан Арена")
+    )
+    match = upsert_match(from_list, SOURCE)
+
+    assert match.stadium is not None
+    match.stadium.refresh_from_db()
+    assert match.stadium.city == "Туркестан"
+    assert match.stadium.capacity == 15000
+    assert match.stadium.address == "проспект Тәуке хана, 1"
+    assert match.stadium.name_en == "Turkistan Arena"
+
+
+@pytest.mark.django_db
+def test_dangerous_url_from_source_is_not_stored() -> None:
+    """`URLField` проверяет значение только в `full_clean()`, которого в ingest нет.
+
+    Находка security-review W2: `javascript:`-ссылка из подменённого ответа источника
+    доехала бы до клиента как есть.
+    """
+    dto = dataclasses.replace(
+        _team_dto_with_urls(),
+        website="javascript:alert(1)",
+        logo_url="data:text/html;base64,PHNjcmlwdD4=",
+    )
+
+    team = upsert_team(dto, SOURCE)
+
+    assert team.website == ""
+    assert team.logo_url == ""
+
+
+@pytest.mark.django_db
+def test_normal_url_from_source_is_kept() -> None:
+    """Обратная сторона проверки: обычные ссылки не должны пропадать."""
+    dto = dataclasses.replace(
+        _team_dto_with_urls(),
+        website="https://fckairat.com",
+        logo_url="https://kffleague.kz/storage/logo.png",
+    )
+
+    team = upsert_team(dto, SOURCE)
+
+    assert team.website == "https://fckairat.com"
+    assert team.logo_url == "https://kffleague.kz/storage/logo.png"

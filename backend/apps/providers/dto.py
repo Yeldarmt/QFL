@@ -17,6 +17,7 @@ class StadiumDTO:
     city: str = ""
     capacity: int | None = None
     field_type: str = ""
+    address: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,6 +32,9 @@ class TeamDTO:
     accent_color: str = ""
     founded_year: int | None = None
     website: str = ""
+    # Ссылка на логотип источника. Файл не скачивается (§5.2), показ гасится флагом
+    # `club_logos_enabled` в `/config/`.
+    logo_url: str = ""
     stadium: StadiumDTO | None = None
 
 
@@ -69,9 +73,15 @@ class MatchDTO:
     half: int | None = None
     live_phase: str = ""
     stadium_external_id: str | None = None
+    # Сам стадион, когда источник отдал его целиком. Нужен, потому что сущность стадиона
+    # раньше создавалась только из списка матчей, и туры вне окна источника (бэкфилл через
+    # детали матча) грузились без стадионов вовсе.
+    stadium: StadiumDTO | None = None
     attendance: int | None = None
     referee: str = ""
     protocol_url: str = ""
+    ticket_url: str = ""
+    is_free_entry: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,6 +90,10 @@ class LineupSlotDTO:
 
     `player_external_id` у источника заполнен всегда именно в составе — в отличие от
     событий (аудит §5). Поэтому состав и служит справочником для резолва событий.
+
+    Данные игрока (имя, гражданство) идут здесь же: при загрузке прошедших туров в
+    заявках встречаются игроки, которых уже нет в текущем составе клуба, — а справочник
+    берётся именно из текущих составов. Без этих полей исторический матч не загрузить.
     """
 
     team_external_id: str
@@ -89,13 +103,17 @@ class LineupSlotDTO:
     is_starter: bool
     field_position: str = ""
     is_captain: bool = False
+    first_name: str = ""
+    last_name: str = ""
+    country_code: str = ""
+    country_name: str = ""
 
 
 @dataclass(frozen=True, slots=True)
 class MatchEventDTO:
     """Событие матча.
 
-    `player_external_id` может отсутствовать — источник оставляет его пустым в 43%
+    `player_external_id` может отсутствовать — источник оставляет его пустым в 22%
     событий. Тогда игрок определяется по паре (`team_external_id`, `player_number`)
     через состав матча; поэтому оба поля обязательны.
     """

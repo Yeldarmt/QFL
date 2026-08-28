@@ -18,6 +18,10 @@ def env_bool(name: str, default: bool = False) -> bool:
     return env(name, str(default)).lower() in {"1", "true", "yes", "on"}
 
 
+def env_int(name: str, default: int) -> int:
+    return int(env(name, str(default)))
+
+
 def env_list(name: str, default: str = "") -> list[str]:
     return [item.strip() for item in env(name, default).split(",") if item.strip()]
 
@@ -90,11 +94,14 @@ DATABASES = {
 }
 
 REDIS_URL = env("REDIS_URL", "redis://redis:6379/0")
+# Кеш — в отдельной базе Redis. В одной с брокером `cache.clear()` (это `FLUSHDB`)
+# сносил бы вместе с кешем очередь задач Celery, включая ещё не выполненные.
+CACHE_URL = env("CACHE_URL", "redis://redis:6379/1")
 
 CACHES = {
     "default": {
         "BACKEND": "django.core.cache.backends.redis.RedisCache",
-        "LOCATION": REDIS_URL,
+        "LOCATION": CACHE_URL,
     }
 }
 
@@ -137,9 +144,18 @@ REST_FRAMEWORK = {
         "rest_framework_simplejwt.authentication.JWTAuthentication",
     ),
     "DEFAULT_PERMISSION_CLASSES": ("rest_framework.permissions.AllowAny",),
-    "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.CursorPagination",
+    "DEFAULT_PAGINATION_CLASS": "config.pagination.CreatedAtCursorPagination",
     "PAGE_SIZE": 20,
+    # Ставки без классов не работают вовсе, а API публичный (`AllowAny`).
+    "DEFAULT_THROTTLE_CLASSES": (
+        "rest_framework.throttling.AnonRateThrottle",
+        "rest_framework.throttling.UserRateThrottle",
+    ),
     "DEFAULT_THROTTLE_RATES": {
+        # Запас с расчётом на живой матч: клиент опрашивает `/matches/live/` раз в 30 сек,
+        # а ответ ещё и кешируется на 10 сек — 120 запросов в минуту он не выберет.
+        "anon": "120/min",
+        "user": "300/min",
         # Запрос SMS-кода — прямые деньги (ТЗ 6.3).
         "sms_code": "5/hour",
     },
@@ -153,8 +169,27 @@ SPECTACULAR_SETTINGS = {
     "OAS_VERSION": "3.1.0",
 }
 
+# Сезон, который синхронизируют задачи ingest. В настройках, а не константой в задачах:
+# дефолты management-команд брали своё значение отдельно, и расхождение развело бы матчи
+# и таблицу по разным сезонам без единой падающей проверки.
+QFL_INGEST_SEASON = env_int("QFL_INGEST_SEASON", 2026)
+
 # Выбор источника данных (ТЗ 5.1): mock | scraper | sota
 QFL_DATA_PROVIDER = env("QFL_DATA_PROVIDER", "mock")
+
+# Алерты ingest (§11). Пусто — алерты уходят только в лог, задачи не падают.
+TELEGRAM_ALERT_BOT_TOKEN = env("TELEGRAM_ALERT_BOT_TOKEN", "")
+TELEGRAM_ALERT_CHAT_ID = env("TELEGRAM_ALERT_CHAT_ID", "")
+
+# Показ логотипов клубов. Файлы не храним — только ссылку источника; флаг выключается
+# перед публикацией в сторах, потому что именно логотипы требуют договорённости с КФФ (§5.2).
+QFL_CLUB_LOGOS_ENABLED = env_bool("QFL_CLUB_LOGOS_ENABLED", True)
+
+# Минимальная поддерживаемая версия мобильного клиента — для force-update через /config/ (§7).
+QFL_MIN_APP_VERSION = env("QFL_MIN_APP_VERSION", "1.0.0")
+
+# Порог, после которого ответ источника считается медленным (§11: «рост времени ответа»).
+QFL_SLOW_RESPONSE_SEC = float(env("QFL_SLOW_RESPONSE_SEC", "5"))
 
 LOGGING = {
     "version": 1,

@@ -3,7 +3,7 @@
 from django.db import models
 
 from apps.catalog.models import Player, Team, Tournament
-from apps.models_base import ExternalIdsModel, TimestampedModel
+from apps.models_base import ExternalIdsModel, TimestampedModel, localized_name
 
 
 class Standing(ExternalIdsModel, TimestampedModel):
@@ -42,12 +42,69 @@ class Standing(ExternalIdsModel, TimestampedModel):
                 fields=["tournament", "season", "team"], name="standing_unique_team"
             ),
             models.UniqueConstraint(
-                fields=["tournament", "season", "position"], name="standing_unique_position"
+                fields=["tournament", "season", "position"],
+                name="standing_unique_position",
+                # Отложенная проверка: при перестановке клубов в таблице позиции
+                # обновляются построчно, и промежуточное состояние неизбежно нарушает
+                # уникальность (клуб A занимает 2-е место, пока клуб B его ещё не освободил).
+                # Проверять надо на коммите транзакции, иначе любая перестановка после тура
+                # роняет синхронизацию таблицы.
+                deferrable=models.Deferrable.DEFERRED,
             ),
         ]
 
     def __str__(self) -> str:
         return f"{self.position}. {self.team_id} — {self.points}"
+
+
+class StandingZone(TimestampedModel):
+    """Цветовая зона таблицы: еврокубки, вылет и прочее (§2.2).
+
+    Живёт в БД и правится из админки, а не в коде: зоны меняются от сезона к сезону
+    (число мест в еврокубках, число вылетающих), и менять их деплоем — то же, что
+    хардкод, от которого §2.2 и предостерегает.
+    """
+
+    tournament = models.ForeignKey(
+        "catalog.Tournament", on_delete=models.CASCADE, related_name="standing_zones"
+    )
+    season = models.PositiveSmallIntegerField()
+    code = models.CharField(max_length=32)
+    name_kk = models.CharField(max_length=120)
+    name_ru = models.CharField(max_length=120)
+    name_en = models.CharField(max_length=120, blank=True)
+    color = models.CharField(max_length=7)
+    position_from = models.PositiveSmallIntegerField()
+    position_to = models.PositiveSmallIntegerField()
+
+    class Meta:
+        verbose_name = "цветовая зона таблицы"
+        verbose_name_plural = "цветовые зоны таблицы"
+        ordering = ["tournament", "-season", "position_from"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tournament", "season", "code"], name="standingzone_unique_code"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(position_to__gte=models.F("position_from")),
+                name="standingzone_positions_ordered",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.code}: {self.position_from}–{self.position_to}"
+
+    def contains(self, position: int) -> bool:
+        return self.position_from <= position <= self.position_to
+
+    @property
+    def name(self) -> str:
+        """Подпись зоны на языке запроса.
+
+        Наследовать `LocalizedNameModel` нельзя — Django не разрешает переопределять поля
+        абстрактного родителя, а здесь названия обязательны, а не `blank=True`.
+        """
+        return localized_name(self.name_kk, self.name_ru, self.name_en)
 
 
 class PlayerSeasonStats(TimestampedModel):

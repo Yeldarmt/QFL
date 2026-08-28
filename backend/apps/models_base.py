@@ -2,7 +2,42 @@
 
 from django.contrib.postgres.indexes import GinIndex
 from django.db import models
+from django.db.models import F
+from django.db.models.functions import Collate
 from django.utils.translation import get_language
+
+# Языки контракта и поля, в которых лежат названия. Карта одна: рядом жила вторая копия
+# (сортировка списка клубов), и при появлении четвёртого языка или смене фолбэка список на
+# казахском оказался бы отсортирован по русскому полю — ровно то, от чего сортировка и
+# защищает.
+LOCALIZED_NAME_FIELDS = {"kk": "name_kk", "ru": "name_ru", "en": "name_en"}
+FALLBACK_NAME_FIELD = "name_ru"
+
+# Коллации из миграции `catalog/0003`. Без явной коллации порядок сортировки зависит от
+# локали базы: казахские Қ, Ө, Ұ вставали в конец алфавита, и на разных окружениях
+# список клубов сортировался по-разному.
+NAME_COLLATIONS = {"name_kk": "qfl_kk", "name_ru": "qfl_ru", "name_en": "qfl_en"}
+
+
+def localized_name_field() -> str:
+    """Поле названия для сортировки в БД — по языку запроса, с фолбэком на русский."""
+    return LOCALIZED_NAME_FIELDS.get(get_language() or "kk", FALLBACK_NAME_FIELD)
+
+
+def localized_name_order() -> Collate:
+    """Выражение сортировки по названию на языке запроса, с коллацией этого языка."""
+    field = localized_name_field()
+    return Collate(F(field), NAME_COLLATIONS[field])
+
+
+def localized_name(name_kk: str, name_ru: str, name_en: str) -> str:
+    """Название на языке запроса с фолбэком на русский.
+
+    Вынесено функцией, потому что нужно и абстрактной модели, и тем сущностям, которые
+    не могут её наследовать (Django запрещает переопределять поля абстрактного родителя).
+    """
+    by_field = {"name_kk": name_kk, "name_ru": name_ru, "name_en": name_en}
+    return by_field[localized_name_field()] or name_ru
 
 
 class TimestampedModel(models.Model):
@@ -53,5 +88,4 @@ class LocalizedNameModel(models.Model):
     @property
     def name(self) -> str:
         """Название на языке запроса с фолбэком на русский — казахский по умолчанию (§3.1)."""
-        by_language = {"kk": self.name_kk, "ru": self.name_ru, "en": self.name_en}
-        return by_language.get(get_language() or "kk") or self.name_ru
+        return localized_name(self.name_kk, self.name_ru, self.name_en)

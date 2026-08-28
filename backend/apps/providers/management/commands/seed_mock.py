@@ -9,6 +9,7 @@
 
 from typing import Any
 
+from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
@@ -49,6 +50,8 @@ class Command(BaseCommand):
                 )
         except IngestError as exc:
             raise CommandError(f"Фикстуры не загрузились: {exc}") from exc
+
+        call_command("setup_standing_zones", season=fixtures.season)
 
         self.stdout.write(
             self.style.SUCCESS(

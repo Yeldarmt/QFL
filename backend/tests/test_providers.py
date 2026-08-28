@@ -8,7 +8,11 @@ from django.core.management import call_command
 from django.core.management.base import SystemCheckError
 from django.test import override_settings
 
-from apps.providers.base import DataProvider, NotSupportedByProviderError
+from apps.providers.base import (
+    PREMIER_LEAGUE_SLUG,
+    DataProvider,
+    NotSupportedByProviderError,
+)
 from apps.providers.capabilities import (
     ALL_CAPABILITIES,
     KFF_SCRAPER_CAPABILITIES,
@@ -21,8 +25,9 @@ from apps.providers.capabilities import (
 )
 from apps.providers.dto import MatchDTO
 from apps.providers.factory import get_provider, get_provider_class
+from apps.providers.kff.client import KffClient
+from apps.providers.kff.provider import ScraperProvider
 from apps.providers.mock import MockProvider
-from apps.providers.scraper import ScraperProvider
 
 
 @override_settings(QFL_DATA_PROVIDER="mock")
@@ -169,3 +174,72 @@ def test_every_scoring_rule_of_the_spec_has_a_code() -> None:
         RuleCode.OWN_GOAL,
     }
     assert set(RULE_REQUIREMENTS) == expected
+
+
+@pytest.mark.parametrize("call", ["matches", "standings"])
+def test_scraper_refuses_other_tournament_instead_of_substituting_premier_league(
+    call: str,
+) -> None:
+    """Whole-branch ревью W2: параметр `tournament` контракта молча игнорировался.
+
+    В модели уже есть `Tournament.Kind.CUP`, и подмена премьер-лиги под видом кубка
+    выглядела бы как настоящие данные. Проверка идёт до сети — запроса не будет.
+    """
+    provider = ScraperProvider(KffClient(min_interval_sec=0, sleep=lambda _: None))
+    with pytest.raises(NotSupportedByProviderError, match="premier-league"):
+        if call == "matches":
+            provider.get_matches("kff-cup", 2026)
+        else:
+            provider.get_standings("kff-cup", 2026)
+
+
+def test_mock_refuses_other_tournament_in_standings() -> None:
+    """Мок не отдаёт таблицу премьер-лиги в ответ на запрос другого турнира.
+
+    Фильтрация до пустого списка тоже не годится: пустой ответ неотличим от «данных нет».
+    """
+    with pytest.raises(NotSupportedByProviderError):
+        MockProvider().get_standings("kff-cup", 2026)
+
+
+def test_provider_slug_is_declared_once() -> None:
+    """Слаг турнира объявлен в контракте, а не продублирован в парсере и в задачах."""
+    from apps.ingest import tasks
+    from apps.providers.kff import parsers
+
+    assert parsers.TOURNAMENT_SLUG is PREMIER_LEAGUE_SLUG
+    assert tasks.TOURNAMENT_SLUG is PREMIER_LEAGUE_SLUG
+
+
+@pytest.mark.django_db
+def test_slug_from_provider_dto_resolves_to_existing_tournament() -> None:
+    """Слаг из DTO провайдера обязан находить турнир, который создаёт ingest.
+
+    Копии константы были в парсере и в задачах: `upsert_match` берёт турнир из
+    `dto.tournament_slug`, а `upsert_standings` — из аргумента задачи. Разъедься копии,
+    матчи легли бы в один турнир, таблица в другой, и обе строки остались бы валидными
+    по отдельности — падать было бы нечему (dedup-pass W2).
+    """
+    from django.core.management import call_command
+
+    from apps.catalog.models import Tournament
+    from apps.ingest import tasks
+
+    call_command("seed_mock")
+    dto = MockProvider().get_matches(PREMIER_LEAGUE_SLUG, 2026)[0]
+
+    assert dto.tournament_slug == tasks.TOURNAMENT_SLUG
+    assert Tournament.objects.filter(slug=dto.tournament_slug).exists()
+
+
+def test_ingest_season_comes_from_settings() -> None:
+    """Сезон синхронизации — настройка, а не константа в задачах.
+
+    Дефолты management-команд брали своё значение отдельно, и расхождение развело бы
+    матчи и таблицу по разным сезонам.
+    """
+    from django.conf import settings
+
+    from apps.ingest import tasks
+
+    assert tasks.SEASON == settings.QFL_INGEST_SEASON

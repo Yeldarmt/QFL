@@ -1,51 +1,47 @@
 """Пробник источника kffleague.kz для аудита данных (ТЗ §5.4).
 
 Не рантайм-код: используется вручную при аудите и при повторном аудите после
-редизайна сайта. Ограничения ТЗ §5.2 соблюдаются жёстко:
+редизайна сайта. Сами запросы идут через рантайм-клиент
+`apps.providers.kff.client.KffClient` — там и живут ограничения §5.2 (rate limit
+2 сек, честный User-Agent, отказ на закрытых `robots.txt` путях, ретраи). Копий
+этой политики в скриптах нет намеренно: две копии разъезжаются.
 
-- не чаще одного запроса в 2 секунды;
-- честный User-Agent;
-- `robots.txt` уважается: пути `/api/` и `/_next/` запрещены сайтом и не
-  запрашиваются даже для разведки (решение заказчика от 2026-08-27);
-- сырые ответы кешируются в `.probe-cache/`, чтобы повторный разбор не дёргал
-  источник; папка в git не попадает.
+Своё у скрипта одно — дисковый кеш сырых ответов в `.probe-cache/`, чтобы
+повторный разбор не дёргал источник; папка в git не попадает.
 
-Запуск:  python backend/scripts/probe_source.py <url> [<url> ...]
-         python backend/scripts/probe_source.py --robots
-         python backend/scripts/probe_source.py --sitemap
+Запуск (из /app):  python -m scripts.probe_source <url> [<url> ...]
+                   python -m scripts.probe_source --robots
+                   python -m scripts.probe_source --sitemap
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import os
 import sys
-import time
 from pathlib import Path
+from typing import TYPE_CHECKING
 from urllib.parse import urlparse
 
-import httpx
-from _rsc import cache_keys, flight, json_after
+from apps.providers.kff.rsc import cache_keys, flight, json_after
+
+if TYPE_CHECKING:
+    from apps.providers.kff.client import KffClient
 
 BASE_URL = "https://kffleague.kz"
-USER_AGENT = "QFL-bot/0.1 (fantasy app research for Kazakhstan Premier League)"
-MIN_INTERVAL_SEC = 2.0
-# Кеш лежит внутри backend/: в контейнере смонтирована только эта папка.
 CACHE_DIR = Path(__file__).resolve().parents[1] / ".probe-cache"
 
-DISALLOWED_PREFIXES = ("/api/", "/_next/")
 
-_last_request_at = 0.0
+def _client() -> KffClient:
+    """Рантайм-клиент источника; Django нужен ему для Redis-кеша и настроек."""
+    import django
 
+    os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings.dev")
+    django.setup()
+    from apps.providers.kff.client import KffClient
 
-def assert_allowed(url: str) -> None:
-    """Отказ до запроса, если путь закрыт robots.txt источника."""
-    path = urlparse(url).path
-    for prefix in DISALLOWED_PREFIXES:
-        if path.startswith(prefix):
-            raise PermissionError(
-                f"{path} запрещён robots.txt источника ({prefix}) — запрос не выполняется"
-            )
+    return KffClient()
 
 
 def cache_path(url: str) -> Path:
@@ -55,33 +51,18 @@ def cache_path(url: str) -> Path:
 
 
 def fetch(url: str, *, force: bool = False) -> str:
-    """Получить страницу с соблюдением rate limit; повторно — из кеша."""
-    global _last_request_at
-
-    assert_allowed(url)
+    """Страница источника: сначала дисковый кеш, потом рантайм-клиент."""
     cached = cache_path(url)
     if cached.exists() and not force:
         print(f"[cache] {url}")
         return cached.read_text(encoding="utf-8")
 
-    wait = MIN_INTERVAL_SEC - (time.monotonic() - _last_request_at)
-    if wait > 0:
-        time.sleep(wait)
-
-    with httpx.Client(
-        headers={"User-Agent": USER_AGENT, "Accept-Language": "ru,kk;q=0.9"},
-        timeout=20.0,
-        follow_redirects=True,
-    ) as client:
-        response = client.get(url)
-    _last_request_at = time.monotonic()
-
-    print(f"[http {response.status_code}] {url} — {len(response.content)} B")
-    response.raise_for_status()
+    html = _client().fetch(url, bypass_cache=True)
+    print(f"[http 200] {url} — {len(html.encode())} B")
 
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    cached.write_text(response.text, encoding="utf-8")
-    return response.text
+    cached.write_text(html, encoding="utf-8")
+    return html
 
 
 def extract_next_data(html: str) -> dict[str, object] | None:

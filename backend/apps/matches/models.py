@@ -20,6 +20,12 @@ class Match(ExternalIdsModel, TimestampedModel):
         POSTPONED = "postponed", "Перенесён"
         TECHNICAL_DEFEAT = "technical_defeat", "Техническое поражение"
 
+    # Что считается «матч идёт» — одно определение на проект. Раньше их было три
+    # (свойство модели, вьюха `/matches/live/`, выборка `sync_live_matches`), и новая
+    # live-фаза у источника дала бы `is_live: true` в API при матче, который синхронизация
+    # не забирает: счёт замёрз бы молча (whole-branch dedup-pass W2).
+    LIVE_STATUSES = (Status.LIVE, Status.HALFTIME)
+
     tournament = models.ForeignKey(Tournament, on_delete=models.PROTECT, related_name="matches")
     season = models.PositiveSmallIntegerField()
     round = models.PositiveSmallIntegerField()
@@ -49,6 +55,8 @@ class Match(ExternalIdsModel, TimestampedModel):
     # Посещаемость — публичная метрика лиги, показывается на экране матча (§3.5).
     attendance = models.PositiveIntegerField(null=True, blank=True)
     referee = models.CharField(max_length=200, blank=True)
+    ticket_url = models.URLField(blank=True)
+    is_free_entry = models.BooleanField(default=False)
     # Ссылка на официальный протокол — инструмент ручной сверки начислений (§4.3):
     # при спорном начислении должно быть куда посмотреть глазами. Сам файл не храним.
     protocol_url = models.URLField(blank=True)
@@ -85,14 +93,14 @@ class Match(ExternalIdsModel, TimestampedModel):
 
     @property
     def is_live(self) -> bool:
-        return self.status in {self.Status.LIVE, self.Status.HALFTIME}
+        return self.status in self.LIVE_STATUSES
 
 
 class Lineup(TimestampedModel):
     """Заявка игрока на матч: старт или скамейка.
 
     Ключевая роль для фэнтези: именно состав позволяет разрешить событие в игрока по паре
-    (клуб, номер), когда источник не отдал `player_id` — а он не отдаёт его в 43% событий
+    (клуб, номер), когда источник не отдал `player_id` — а он не отдаёт его в 22% событий
     (аудит §5). Поэтому ingest грузит состав до событий.
     """
 
@@ -122,7 +130,7 @@ class Lineup(TimestampedModel):
 class MatchEvent(TimestampedModel):
     """Событие матча — единица, на которой стоит начисление фэнтези-очков (§4.3).
 
-    `player` обязателен: источник оставляет `player_id` пустым в 43% событий, а в Postgres
+    `player` обязателен: источник оставляет `player_id` пустым в 22% событий, а в Postgres
     `NULL != NULL`, поэтому на незаполненном игроке дедуп-констрейнт не задержал бы дубликаты
     и идемпотентность пересчёта сломалась бы молча. Резолв по (клуб, номер) выполняется
     в `ingest/mappers.py` до сохранения; неразрешённое событие не сохраняется.
@@ -137,8 +145,14 @@ class MatchEvent(TimestampedModel):
         PENALTY_MISSED = "penalty_missed", "Незабитый пенальти"
         OWN_GOAL = "own_goal", "Автогол"
         YELLOW_CARD = "yellow_card", "Жёлтая карточка"
+        SECOND_YELLOW = "second_yellow", "Вторая жёлтая"
         RED_CARD = "red_card", "Красная карточка"
         SUBSTITUTION = "substitution", "Замена"
+
+        # `SECOND_YELLOW` отдаётся источником отдельным событием, а не парой
+        # «жёлтая + красная» — найдено расширенным аудитом (14 случаев за сезон-2026).
+        # Как её начислять, решает заказчик (DESIGN-QUESTIONS.md, гейт недели 4);
+        # хранить надо независимо от этого решения.
 
     match = models.ForeignKey(Match, on_delete=models.CASCADE, related_name="events")
     team = models.ForeignKey(Team, on_delete=models.PROTECT, related_name="events")

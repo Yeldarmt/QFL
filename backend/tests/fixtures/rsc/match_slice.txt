@@ -1,0 +1,5 @@
+<html><body>
+<script>self.__next_f.push([1,"12:[\"$\",\"$L2c\",null,{\"value\":{\"matches:932:ru:detail\":{\"id\":932,"])</script>
+<script>self.__next_f.push([1,"\"tour\":6,\"home_score\":1,\"away_score\":0,\"stadium\":{\"name\":\"«Астана Арена» [основной]\"},\"referee\":null},"])</script>
+<script>self.__next_f.push([1,"\"matches:932:ru:events\":{\"total\":2,\"events\":[{\"minute\":10,\"event_type\":\"goal\"},{\"minute\":46,\"event_type\":\"second_yellow\"}]}}}]"])</script>
+</body></html>

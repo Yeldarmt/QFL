@@ -6,7 +6,7 @@
 В фикстуры попадают ТОЛЬКО спортивные данные (названия, имена, номера, амплуа,
 гражданство, счёт, события). Логотипы клубов и фото игроков не переносятся — §5.2 и §11.
 
-Запуск:  python backend/scripts/build_mock_fixtures.py
+Запуск (из /app):  python -m scripts.build_mock_fixtures
 """
 
 from __future__ import annotations
@@ -16,26 +16,23 @@ import re
 from pathlib import Path
 from typing import Any
 
-from _rsc import flight, json_after
+from apps.providers.base import PREMIER_LEAGUE_SLUG
+from apps.providers.kff.parsers import EVENT_TYPES
+from apps.providers.kff.rsc import flight, json_after
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 CACHE_DIR = BACKEND_DIR / ".probe-cache"
 OUTPUT = BACKEND_DIR / "apps" / "providers" / "fixtures" / "season_2026.json"
 
 SEASON = 2026
-TOURNAMENT_SLUG = "premier-league"
+TOURNAMENT_SLUG = PREMIER_LEAGUE_SLUG
 FINISHED_TOURS = (1, 2)
 
 POSITION_MAP = {"GK": "GK", "DEF": "DEF", "MID": "MID", "FWD": "FWD"}
-EVENT_TYPE_MAP = {
-    "goal": "goal",
-    "penalty": "penalty_goal",
-    "missed_penalty": "penalty_missed",
-    "own_goal": "own_goal",
-    "yellow_card": "yellow_card",
-    "red_card": "red_card",
-    "substitution": "substitution",
-}
+# Карта типов событий одна на проект — в парсерах рантайма. Вторая копия здесь уже
+# однажды стоила неверного вердикта аудита: скрипт молча выбрасывал `missed_penalty`,
+# которого в его копии не было.
+EVENT_TYPE_MAP = EVENT_TYPES
 
 
 def flight_of(path: Path) -> str:

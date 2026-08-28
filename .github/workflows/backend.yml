@@ -49,4 +49,11 @@ jobs:
       - run: ruff format --check .
       - run: mypy .
       - run: python manage.py makemigrations --check --dry-run
+      # Схема — источник правды контракта (CLAUDE.md): выгруженный файл обязан совпадать
+      # с сериализаторами, иначе Dart-клиент недели 3 генерируется из устаревшего описания.
+      - name: OpenAPI-схема не разошлась с кодом
+        run: |
+          python manage.py spectacular --validate > /tmp/schema.yaml
+          diff -u ../docs/openapi.yaml /tmp/schema.yaml \
+            || { echo '::error::docs/openapi.yaml устарел — выполните make schema'; exit 1; }
       - run: pytest

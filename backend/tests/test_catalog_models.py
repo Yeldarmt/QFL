@@ -5,6 +5,7 @@ from django.db import IntegrityError
 from django.utils.translation import override
 
 from apps.catalog.models import Player, Team
+from apps.models_base import localized_name, localized_name_field
 
 
 @pytest.mark.django_db
@@ -52,3 +53,26 @@ def test_legionnaire_derived_from_citizenship(country_code: str, expected: bool)
         country_code=country_code,
     )
     assert player.is_legionnaire is expected
+
+
+def test_sorting_field_and_displayed_name_use_one_language_map() -> None:
+    """Сортировка и отображение названия обязаны согласовываться.
+
+    Карта «язык → поле» жила в двух местах (`models_base` и вьюхи справочника): при
+    появлении четвёртого языка список на казахском оказался бы отсортирован по русскому
+    полю — ровно тот баг, от которого сортировка по языку и защищает (dedup-pass W2).
+    """
+    names = {"name_kk": "Қайрат", "name_ru": "Кайрат", "name_en": "Kairat"}
+
+    for language, field in localized_name_field_map().items():
+        with override(language):
+            assert localized_name_field() == field
+            assert (
+                localized_name(names["name_kk"], names["name_ru"], names["name_en"])
+                == (names[field])
+            )
+
+
+def localized_name_field_map() -> dict[str, str]:
+    """Локальная копия карты нужна, чтобы тест ловил расхождение, а не повторял его."""
+    return {"kk": "name_kk", "ru": "name_ru", "en": "name_en"}

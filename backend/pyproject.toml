@@ -26,8 +26,15 @@ warn_return_any = true
 exclude = ["migrations/"]
 
 [[tool.mypy.overrides]]
-module = ["celery.*"]
+module = ["celery.*", "django_celery_beat.*"]
 ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# У celery нет стабов, поэтому `shared_task` для mypy — нетипизированный декоратор, и
+# задачи под ним считаются нетипизированными целиком. Сами задачи аннотированы; отключаем
+# ровно одно правило и ровно здесь, чтобы не тянуть celery-types ради одного модуля (§11).
+module = ["apps.ingest.tasks"]
+disallow_untyped_decorators = false
 
 [tool.django-stubs]
 django_settings_module = "config.settings.dev"
