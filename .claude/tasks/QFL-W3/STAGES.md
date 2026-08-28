@@ -3,9 +3,9 @@
 ТЗ: ~/Desktop/QFL_TZ_v3_final.md §2.1–2.3, §3, §6.1, §6.3, §8, §10 (неделя 3), §11
 Ветка: `feature/QFL-W3-flutter-skeleton` (от `main` = `874c8c3`; PR-таргет `main`)
 Контексты: mobile (основной) + backend (правки контракта)
-Обновлено: 2026-08-28
+Обновлено: 2026-08-29
 
-## Статус: этап 2 проверен, ждёт user-review и коммита; следующий — этап 3 (тема, ARB, навигация)
+## Статус: этап 2 закрыт (`264b28d`); следующий — этап 3 (тема, шрифт, ARB, навигация)
 
 ## Инвентаризация скоупа (вместо Figma-фреймов)
 
@@ -46,49 +46,19 @@
 обоснование перехвата `OPTIONS` в комментарии.
 Полная запись: `STAGES-ARCHIVE.md`.
 
-### Этап 2: Проект Flutter и генерация Dart-клиента (`make gen-api`)  [status: todo]
-Контекст: mobile. Фундамент: без него ни один экран не собирается.
-Что есть (из FEATURE-MAP): `mobile/README.md` с командой создания; `make gen-api` — заглушка
-(`Makefile:61-62`); Flutter SDK не установлен.
-Что сделать:
-- Установить SDK, `flutter create --org kz.qfl --platforms=ios,android,web --project-name qfl`
-  (web включён решением пользователя — на нём работает `devtools-verify`).
-- `analysis_options.yaml` на `very_good_analysis`, `flutter analyze` — 0.
-- Реализовать `make gen-api`: `make schema` → `swagger_parser` → Dart-модели и Retrofit-клиент.
-  Генератор выбран пользователем: `swagger_parser` 1.44.1 (pub.dev, 2026-08-02) — заявляет
-  OpenAPI 3.1, генерирует Retrofit + `freezed`/`json_serializable`, то есть ровно стек §6.1,
-  и не требует JRE (на машине только stub java). Первым делом на kickoff — пробная генерация
-  на живом `docs/openapi.yaml`: заявленная поддержка 3.1 проверяется на нашей схеме, а не
-  принимается на слово (`type: [x, 'null']`, `oneOf` с `null`, `allOf` + `readOnly`).
-  План Б, если не переварит: постпроцессор схемы внутри `make gen-api` (см. решения).
-- Слой Dio: базовый URL через `--dart-define`, интерцептор `Accept-Language`, таймауты,
-  типизированные ошибки сети.
-- CI: workflow `mobile.yml` — `flutter analyze`, `flutter test` и **шаг перегенерации
-  клиента с проверкой пустого дифа** (правило CLAUDE.md сейчас не подкреплено ничем).
-- `metrics-baseline`: зафиксировать размер `flutter build web --release` пустого приложения —
-  финальному `metrics-guard` иначе не с чем сравнивать (греенфилд, main-ветки с Flutter нет).
-  Web, а не APK: Android SDK на машине нет (решение kickoff от 2026-08-28).
-Переиспользовать: `docs/openapi.yaml` как единственный источник моделей; `make schema` и
-шаг сверки схемы из `backend.yml` как образец для аналогичного шага по клиенту.
-Критерии приёмки:
-- WHEN выполнена `make gen-api` THEN схема выгружена и Dart-клиент перегенерирован одной командой
-- WHEN сериализатор изменён без перегенерации клиента THEN CI падает с внятной ошибкой
-- WHEN клиент запрашивает `/config/` у локального бэкенда THEN ответ разбирается в типизированную модель
-- WHEN список матчей дочитан до конца THEN `next == null` разбирается без исключения
-- WHEN запрос уходит на бэкенд THEN он несёт `Accept-Language` текущего языка приложения
-- WHEN прогнан `flutter analyze` THEN 0 предупреждений при `very_good_analysis`
-Пайплайн:
-- [x] kickoff — 2026-08-28: toolchain, план Б, коммит клиента, базовый URL (см. решения)
-- [x] implement — 2026-08-29
-- [x] figma-compare [skip: дизайн-источника нет]
-- [x] devtools-verify [skip: экранов ещё нет]
-- [x] pro-review — Request changes → Approve после 1 итерации (`checks/stage-2-pro-review.md`)
-- [x] dead-code [skip: нет признака]
-- [x] i18n-sweep [skip: пользовательского текста ещё нет]
-- [x] deps-audit — 14/14 зависимостей оправданы (`checks/stage-2-deps-audit.md`)
-- [x] metrics-baseline — `checks/stage-2-metrics-baseline.md`
-- [ ] user-review
-- [ ] commit: `QFL-W3: проект Flutter и генерация Dart-клиента из OpenAPI`
+### Этап 2: Проект Flutter и генерация Dart-клиента (`make gen-api`)  [status: done]  коммит `264b28d`
+Итог: проект `mobile/` (kz.qfl, ios+android+web), `make gen-api` из `docs/openapi.yaml`,
+слой Dio, CI `mobile.yml` со сверкой перегенерации, metrics-baseline. analyze 0,
+26 тестов + 3 живые, 124 файла.
+Ключевые решения по фактам: `swagger_parser` не резолвит `$ref` на именованную схему-`null`
+(даёт `throw UnimplementedError`), но понимает тот же `null` инлайном — отсюда
+`mobile/tool/normalize_openapi.dart`, правящий копию схемы; `docs/openapi.yaml` остаётся
+3.1. `use_freezed3: true` снимает несовместимость генератора с freezed 4, понижать
+зависимости не понадобилось. Клиент коммитится, выход `build_runner` — нет: на этом
+стоит CI-сверка. Дефолт языка — `kk`, а не локаль системы (§2.3).
+Чем закрыт: pro-review Request changes → Approve (critical — постпроцессор падал на
+свежем клоне, каталог вывода гитигнорен); deps-audit 14/14.
+Полная запись: `STAGES-ARCHIVE.md`.
 
 ### Этап 3: Тема, шрифт, ARB kk/ru/en и навигация  [status: todo]
 Контекст: mobile. Второй слой фундамента: экраны без темы и ARB писать нельзя — в них
