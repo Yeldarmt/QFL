@@ -18,6 +18,7 @@ import logging
 from datetime import timedelta
 
 from celery import shared_task
+from django.conf import settings
 from django.core.cache import cache
 from django.db import DatabaseError
 from django.utils import timezone
@@ -46,7 +47,7 @@ from apps.providers.factory import get_provider
 
 logger = logging.getLogger(__name__)
 
-SEASON = 2026
+SEASON: int = settings.QFL_INGEST_SEASON
 TOURNAMENT_SLUG = PREMIER_LEAGUE_SLUG
 
 # Окно вокруг начала матча, в котором его стоит обновлять поштучно: окно списка у источника

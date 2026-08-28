@@ -18,6 +18,10 @@ def env_bool(name: str, default: bool = False) -> bool:
     return env(name, str(default)).lower() in {"1", "true", "yes", "on"}
 
 
+def env_int(name: str, default: int) -> int:
+    return int(env(name, str(default)))
+
+
 def env_list(name: str, default: str = "") -> list[str]:
     return [item.strip() for item in env(name, default).split(",") if item.strip()]
 
@@ -164,6 +168,11 @@ SPECTACULAR_SETTINGS = {
     "SERVE_INCLUDE_SCHEMA": False,
     "OAS_VERSION": "3.1.0",
 }
+
+# Сезон, который синхронизируют задачи ingest. В настройках, а не константой в задачах:
+# дефолты management-команд брали своё значение отдельно, и расхождение развело бы матчи
+# и таблицу по разным сезонам без единой падающей проверки.
+QFL_INGEST_SEASON = env_int("QFL_INGEST_SEASON", 2026)
 
 # Выбор источника данных (ТЗ 5.1): mock | scraper | sota
 QFL_DATA_PROVIDER = env("QFL_DATA_PROVIDER", "mock")

@@ -282,29 +282,16 @@ def _upsert_lineup_slot(match: Match, dto: LineupSlotDTO, source: str) -> Lineup
     return lineup
 
 
-def resolve_event_player(match: Match, team: Team, dto: MatchEventDTO, source: str) -> Player:
-    """Игрок события: по идентификатору источника, иначе по номеру через состав матча."""
-    if dto.player_external_id:
-        player = _lookup(Player, source, dto.player_external_id)
-        if player is not None:
-            return player
-    lineup = (
-        Lineup.objects.filter(match=match, team=team, jersey_number=dto.player_number)
-        .select_related("player")
-        .first()
-    )
-    if lineup is not None:
-        return lineup.player
-    raise UnresolvedEventPlayerError(
-        f"Матч {match.pk}: событие {dto.event_type} на {dto.minute}' — игрок "
-        f"№{dto.player_number} ({dto.player_name or 'без имени'}) клуба "
-        f"{dto.team_external_id} не найден ни по идентификатору, ни в составе"
-    )
-
-
-def _resolve_optional_player(
+def _find_player(
     match: Match, team: Team, external_id: str | None, number: int | None, source: str
 ) -> Player | None:
+    """Игрок по идентификатору источника, иначе по номеру через состав матча.
+
+    Единственная реализация на весь резолв: этот алгоритм закрывает 22 % событий без
+    `player_id` (docs/data-audit.md §5), и раньше он существовал в двух копиях —
+    для главного игрока события и для ассистента. Разойдись копии (аудит предполагает
+    добавить фолбэк по имени), главный игрок и ассистент получили бы разные очки.
+    """
     if external_id:
         player = _lookup(Player, source, external_id)
         if player is not None:
@@ -317,6 +304,25 @@ def _resolve_optional_player(
         .first()
     )
     return lineup.player if lineup is not None else None
+
+
+def resolve_event_player(match: Match, team: Team, dto: MatchEventDTO, source: str) -> Player:
+    """Игрок события. Не найден — громкая ошибка: событие без игрока роняет начисление."""
+    player = _find_player(match, team, dto.player_external_id, dto.player_number, source)
+    if player is not None:
+        return player
+    raise UnresolvedEventPlayerError(
+        f"Матч {match.pk}: событие {dto.event_type} на {dto.minute}' — игрок "
+        f"№{dto.player_number} ({dto.player_name or 'без имени'}) клуба "
+        f"{dto.team_external_id} не найден ни по идентификатору, ни в составе"
+    )
+
+
+def _resolve_optional_player(
+    match: Match, team: Team, external_id: str | None, number: int | None, source: str
+) -> Player | None:
+    """Ассистент или вратарь: тот же резолв, но отсутствие игрока — не ошибка."""
+    return _find_player(match, team, external_id, number, source)
 
 
 def apply_match_details(dto: MatchDetailsDTO, source: str) -> Match:

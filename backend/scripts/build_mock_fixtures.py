@@ -16,6 +16,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from apps.providers.base import PREMIER_LEAGUE_SLUG
 from apps.providers.kff.parsers import EVENT_TYPES
 from apps.providers.kff.rsc import flight, json_after
 
@@ -24,7 +25,7 @@ CACHE_DIR = BACKEND_DIR / ".probe-cache"
 OUTPUT = BACKEND_DIR / "apps" / "providers" / "fixtures" / "season_2026.json"
 
 SEASON = 2026
-TOURNAMENT_SLUG = "premier-league"
+TOURNAMENT_SLUG = PREMIER_LEAGUE_SLUG
 FINISHED_TOURS = (1, 2)
 
 POSITION_MAP = {"GK": "GK", "DEF": "DEF", "MID": "MID", "FWD": "FWD"}

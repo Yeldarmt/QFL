@@ -14,6 +14,7 @@ from typing import Any
 from django.core.management.base import BaseCommand
 
 from apps.catalog.models import Tournament
+from apps.providers.base import PREMIER_LEAGUE_SLUG
 from apps.standings.models import StandingZone
 
 # Формат КПЛ: 16 клубов, еврокубковая зона сверху, две последние позиции — вылет.
@@ -46,7 +47,7 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser: Any) -> None:
         parser.add_argument("--season", type=int, default=2026)
-        parser.add_argument("--tournament", default="premier-league")
+        parser.add_argument("--tournament", default=PREMIER_LEAGUE_SLUG)
 
     def handle(self, *args: Any, **options: Any) -> None:
         tournament = Tournament.objects.filter(slug=options["tournament"]).first()

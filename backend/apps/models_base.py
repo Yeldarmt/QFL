@@ -4,6 +4,18 @@ from django.contrib.postgres.indexes import GinIndex
 from django.db import models
 from django.utils.translation import get_language
 
+# Языки контракта и поля, в которых лежат названия. Карта одна: рядом жила вторая копия
+# (сортировка списка клубов), и при появлении четвёртого языка или смене фолбэка список на
+# казахском оказался бы отсортирован по русскому полю — ровно то, от чего сортировка и
+# защищает.
+LOCALIZED_NAME_FIELDS = {"kk": "name_kk", "ru": "name_ru", "en": "name_en"}
+FALLBACK_NAME_FIELD = "name_ru"
+
+
+def localized_name_field() -> str:
+    """Поле названия для сортировки в БД — по языку запроса, с фолбэком на русский."""
+    return LOCALIZED_NAME_FIELDS.get(get_language() or "kk", FALLBACK_NAME_FIELD)
+
 
 def localized_name(name_kk: str, name_ru: str, name_en: str) -> str:
     """Название на языке запроса с фолбэком на русский.
@@ -11,8 +23,8 @@ def localized_name(name_kk: str, name_ru: str, name_en: str) -> str:
     Вынесено функцией, потому что нужно и абстрактной модели, и тем сущностям, которые
     не могут её наследовать (Django запрещает переопределять поля абстрактного родителя).
     """
-    by_language = {"kk": name_kk, "ru": name_ru, "en": name_en}
-    return by_language.get(get_language() or "kk") or name_ru
+    by_field = {"name_kk": name_kk, "name_ru": name_ru, "name_en": name_en}
+    return by_field[localized_name_field()] or name_ru
 
 
 class TimestampedModel(models.Model):

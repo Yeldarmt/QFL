@@ -209,3 +209,37 @@ def test_provider_slug_is_declared_once() -> None:
 
     assert parsers.TOURNAMENT_SLUG is PREMIER_LEAGUE_SLUG
     assert tasks.TOURNAMENT_SLUG is PREMIER_LEAGUE_SLUG
+
+
+@pytest.mark.django_db
+def test_slug_from_provider_dto_resolves_to_existing_tournament() -> None:
+    """Слаг из DTO провайдера обязан находить турнир, который создаёт ingest.
+
+    Копии константы были в парсере и в задачах: `upsert_match` берёт турнир из
+    `dto.tournament_slug`, а `upsert_standings` — из аргумента задачи. Разъедься копии,
+    матчи легли бы в один турнир, таблица в другой, и обе строки остались бы валидными
+    по отдельности — падать было бы нечему (dedup-pass W2).
+    """
+    from django.core.management import call_command
+
+    from apps.catalog.models import Tournament
+    from apps.ingest import tasks
+
+    call_command("seed_mock")
+    dto = MockProvider().get_matches(PREMIER_LEAGUE_SLUG, 2026)[0]
+
+    assert dto.tournament_slug == tasks.TOURNAMENT_SLUG
+    assert Tournament.objects.filter(slug=dto.tournament_slug).exists()
+
+
+def test_ingest_season_comes_from_settings() -> None:
+    """Сезон синхронизации — настройка, а не константа в задачах.
+
+    Дефолты management-команд брали своё значение отдельно, и расхождение развело бы
+    матчи и таблицу по разным сезонам.
+    """
+    from django.conf import settings
+
+    from apps.ingest import tasks
+
+    assert tasks.SEASON == settings.QFL_INGEST_SEASON

@@ -3,7 +3,6 @@
 from typing import Any
 
 from django.db.models import QuerySet
-from django.utils.translation import get_language
 from drf_spectacular.utils import extend_schema
 from rest_framework import viewsets
 from rest_framework.decorators import action
@@ -12,14 +11,8 @@ from rest_framework.response import Response
 
 from apps.catalog.models import Player, Team
 from apps.catalog.serializers import PlayerSerializer, TeamSerializer
+from apps.models_base import localized_name_field
 from apps.standings.serializers import PlayerSeasonStatsSerializer
-
-NAME_FIELDS = {"kk": "name_kk", "ru": "name_ru", "en": "name_en"}
-
-
-def _name_field() -> str:
-    """Поле названия для сортировки — по языку запроса, с фолбэком на русский."""
-    return NAME_FIELDS.get(get_language() or "kk", "name_ru")
 
 
 class TeamViewSet(viewsets.ReadOnlyModelViewSet[Team]):
@@ -29,7 +22,7 @@ class TeamViewSet(viewsets.ReadOnlyModelViewSet[Team]):
     def get_queryset(self) -> QuerySet[Team]:
         # Сортировка по языку запроса: список на казахском, отсортированный по русскому
         # алфавиту, выглядит случайным.
-        queryset = Team.objects.select_related("stadium").order_by(_name_field(), "pk")
+        queryset = Team.objects.select_related("stadium").order_by(localized_name_field(), "pk")
         if self.action == "list":
             queryset = queryset.filter(is_active=True)
         return queryset

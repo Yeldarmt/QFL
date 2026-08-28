@@ -94,9 +94,20 @@ class SourceUnreachableError(ProviderUnavailableError):
     """Предохранитель разомкнут: источник признан недоступным, запросы не идут."""
 
 
+# Локали, которыми источник префиксует пути. Список один на весь клиент: он нужен и
+# кешу, и проверке robots.txt, а промах во второй — это запрос по закрытому пути.
+# §3.1 требует казахский, значит `/kk` здесь однажды появится.
+LOCALE_PREFIXES = ("", "/ru")
+
+
+def path_matches(path: str, prefix: str) -> bool:
+    """Путь начинается с префикса — с учётом возможной локали источника."""
+    return any(path.startswith(f"{locale}{prefix}") for locale in LOCALE_PREFIXES)
+
+
 def cache_ttl_for(path: str) -> int:
     for prefix, ttl in CACHE_TTL_SEC:
-        if path.startswith(prefix) or path.startswith(f"/ru{prefix}"):
+        if path_matches(path, prefix):
             return ttl
     return DEFAULT_CACHE_TTL_SEC
 
@@ -141,7 +152,7 @@ class KffClient:
 
     def _assert_allowed(self, path: str) -> None:
         for prefix in DISALLOWED_PREFIXES:
-            if path.startswith(prefix) or path.startswith(f"/ru{prefix}"):
+            if path_matches(path, prefix):
                 raise DisallowedPathError(
                     f"{path} закрыт robots.txt источника ({prefix}) — запрос не выполняется"
                 )
