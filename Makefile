@@ -29,6 +29,9 @@ seed-mock: ## Загрузить фикстуры сезона-2026 (16 клуб
 schedule: ## Создать/обновить расписание задач ingest в БД (§6.4), идемпотентно
 	$(BACKEND) python manage.py setup_ingest_schedule
 
+zones: ## Создать/обновить цветовые зоны таблицы (§2.2), идемпотентно
+	$(BACKEND) python manage.py setup_standing_zones
+
 backfill: ## Загрузить все матчи сезона поштучно (~8 минут, 240 запросов к источнику)
 	$(BACKEND) python manage.py backfill_season
 
@@ -61,4 +64,4 @@ gen-api: schema ## Перегенерировать Dart-клиент из OpenA
 landing-dev: ## Dev-сервер лендинга
 	cd landing && yarn dev
 
-.PHONY: help up down logs migrate makemigrations superuser seed-mock schedule backfill ingest-once shell lint fmt type test schema gen-api landing-dev
+.PHONY: help up down logs migrate makemigrations superuser seed-mock schedule zones backfill ingest-once shell lint fmt type test schema gen-api landing-dev

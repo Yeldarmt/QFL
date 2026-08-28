@@ -1,0 +1,79 @@
+"""Сериализаторы таблицы и статистики игрока."""
+
+from rest_framework import serializers
+
+from apps.catalog.serializers import TeamShortSerializer
+from apps.standings.models import PlayerSeasonStats, Standing, StandingZone
+
+
+class StandingSerializer(serializers.ModelSerializer[Standing]):
+    """Строка таблицы §2.2: М, В, Н, П, МЗ, МП, РМ, О плюс форма и зона.
+
+    `zone` — код зоны; цвет и подпись клиент берёт из `/config/`, чтобы зоны менялись
+    без релиза приложения (§2.2).
+    """
+
+    team = TeamShortSerializer(read_only=True)
+
+    class Meta:
+        model = Standing
+        fields = (
+            "id",
+            "team",
+            "season",
+            "position",
+            "position_change",
+            "played",
+            "wins",
+            "draws",
+            "losses",
+            "goals_for",
+            "goals_against",
+            "goal_difference",
+            "points",
+            "form",
+            "zone",
+            "total_yellow_cards",
+            "total_red_cards",
+        )
+
+
+class StandingZoneSerializer(serializers.ModelSerializer[StandingZone]):
+    name = serializers.CharField(read_only=True)
+
+    class Meta:
+        model = StandingZone
+        fields = (
+            "code",
+            "name",
+            "name_kk",
+            "name_ru",
+            "name_en",
+            "color",
+            "position_from",
+            "position_to",
+        )
+
+
+class PlayerSeasonStatsSerializer(serializers.ModelSerializer[PlayerSeasonStats]):
+    """Статистика сезона для карточки игрока (§2.3).
+
+    Минуты выведены из замен — источник их не отдаёт (docs/data-audit.md, поле 3).
+    """
+
+    class Meta:
+        model = PlayerSeasonStats
+        fields = (
+            "season",
+            "appearances",
+            "starts",
+            "minutes_played",
+            "goals",
+            "assists",
+            "penalties_scored",
+            "yellow_cards",
+            "red_cards",
+            "clean_sheets",
+            "goals_conceded",
+            "computed_at",
+        )

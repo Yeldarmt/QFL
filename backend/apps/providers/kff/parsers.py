@@ -134,6 +134,7 @@ def team_from_center(payload: dict[str, Any]) -> TeamDTO:
         primary_color=_text(payload, "primary_color"),
         secondary_color=_text(payload, "secondary_color"),
         accent_color=_text(payload, "accent_color"),
+        logo_url=_text(payload, "logo_url"),
     )
 
 
@@ -150,6 +151,7 @@ def team_from_overview(payload: dict[str, Any]) -> TeamDTO:
         accent_color=_text(team, "accent_color"),
         founded_year=_int(team, "founded_year"),
         website=_text(team, "website"),
+        logo_url=_text(team, "logo_url"),
         stadium=stadium_from({**stadium, "id": stadium.get("id")} if stadium.get("id") else None),
     )
 
@@ -218,6 +220,8 @@ def match_from_detail(payload: dict[str, Any], season: int) -> MatchDTO:
         attendance=_int(payload, "visitors"),
         referee=_text(payload, "referee"),
         protocol_url=_text(payload, "protocol_url"),
+        ticket_url=_text(payload, "ticket_url"),
+        is_free_entry=bool(payload.get("is_free_entry")),
     )
 
 

@@ -107,6 +107,7 @@ def upsert_team(dto: TeamDTO, source: str) -> Team:
         "accent_color": dto.accent_color,
         "founded_year": dto.founded_year,
         "website": dto.website,
+        "logo_url": dto.logo_url,
     }
     if stadium is not None:
         fields["stadium"] = stadium
@@ -183,6 +184,8 @@ def upsert_match(dto: MatchDTO, source: str) -> Match:
         "attendance": dto.attendance,
         "referee": dto.referee,
         "protocol_url": dto.protocol_url,
+        "ticket_url": dto.ticket_url,
+        "is_free_entry": dto.is_free_entry,
     }
     # Стадион пишем только если источник его дал: лёгкий live-апдейт приходит без стадиона,
     # и безусловная запись обнулила бы уже известное место проведения.

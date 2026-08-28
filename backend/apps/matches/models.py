@@ -49,6 +49,8 @@ class Match(ExternalIdsModel, TimestampedModel):
     # Посещаемость — публичная метрика лиги, показывается на экране матча (§3.5).
     attendance = models.PositiveIntegerField(null=True, blank=True)
     referee = models.CharField(max_length=200, blank=True)
+    ticket_url = models.URLField(blank=True)
+    is_free_entry = models.BooleanField(default=False)
     # Ссылка на официальный протокол — инструмент ручной сверки начислений (§4.3):
     # при спорном начислении должно быть куда посмотреть глазами. Сам файл не храним.
     protocol_url = models.URLField(blank=True)

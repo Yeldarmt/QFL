@@ -1,0 +1,109 @@
+"""Календарь сезона: текущий сезон, текущий тур, сводка по турам.
+
+Вынесено из вьюх по §11 («никакой бизнес-логики во вьюхах DRF — сервисы и репозитории»).
+Причина не только формальная: логика была продублирована в трёх местах и уже разошлась —
+`/standings/` определял сезон по таблице, а `/matches/` и `/config/` по матчам. Задачи
+`sync_matches` и `sync_standings` идут независимо, поэтому на границе сезона таблица могла
+показать прошлый сезон. Источник правды один — календарь матчей.
+"""
+
+from datetime import timedelta
+from typing import Any, TypedDict
+
+from django.db.models import Count, Max, Min, Q
+from django.utils import timezone
+
+from apps.matches.models import Match
+
+# Тур считается начавшимся, если его первые матчи уже стартовали или стартуют в этом окне.
+CURRENT_ROUND_WINDOW = timedelta(days=3)
+
+
+class RoundSummary(TypedDict):
+    """Сводка по туру для §2.1 («список туров, по умолчанию текущий»)."""
+
+    round: int
+    matches: int
+    first_kickoff_at: Any
+    last_kickoff_at: Any
+    finished: int
+    is_current: bool
+
+
+def current_season() -> int | None:
+    """Последний сезон, о котором вообще есть матчи."""
+    season: int | None = Match.objects.order_by("-season").values_list("season", flat=True).first()
+    return season
+
+
+def rounds_total(season: int | None) -> int | None:
+    if season is None:
+        return None
+    total: int | None = (
+        Match.objects.filter(season=season)
+        .order_by("-round")
+        .values_list("round", flat=True)
+        .first()
+    )
+    return total
+
+
+def rounds_summary(season: int | None) -> list[RoundSummary]:
+    """Туры сезона с признаком текущего."""
+    if season is None:
+        return []
+
+    rows = list(
+        Match.objects.filter(season=season)
+        .values("round")
+        .annotate(
+            matches=Count("pk"),
+            first_kickoff_at=Min("kickoff_at"),
+            last_kickoff_at=Max("kickoff_at"),
+            finished=Count("pk", filter=Q(status=Match.Status.FINISHED)),
+        )
+        .order_by("round")
+    )
+    current = current_round(season)
+    return [
+        RoundSummary(
+            round=int(row["round"]),
+            matches=int(row["matches"]),
+            first_kickoff_at=row["first_kickoff_at"],
+            last_kickoff_at=row["last_kickoff_at"],
+            finished=int(row["finished"]),
+            is_current=row["round"] == current,
+        )
+        for row in rows
+    ]
+
+
+def current_round(season: int | None) -> int | None:
+    """Самый поздний тур, который уже начался (или начнётся в ближайшие три дня).
+
+    Прежнее правило — «первый тур, где остались несыгранные матчи» — застревало на
+    переносах: в сезоне-2026 есть перенесённые матчи туров 1, 6, 14, 18 и 21, которые
+    доигрываются осенью. Из-за одного такого матча приложение открывало бы тур 1 вместо
+    двадцать пятого. Максимум по уже начавшимся турам к переносам устойчив: доигровка
+    старого тура не тянет календарь назад.
+    """
+    if season is None:
+        return None
+
+    started = (
+        Match.objects.filter(season=season, kickoff_at__lte=timezone.now() + CURRENT_ROUND_WINDOW)
+        .order_by("-round")
+        .values_list("round", flat=True)
+        .first()
+    )
+    if started is not None:
+        return int(started)
+
+    # Сезон ещё не начался — текущим считается первый тур календаря.
+    upcoming: int | None = (
+        Match.objects.filter(season=season)
+        .order_by("round")
+        .values_list("round", flat=True)
+        .first()
+    )
+    return int(upcoming) if upcoming is not None else None

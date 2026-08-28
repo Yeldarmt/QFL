@@ -32,6 +32,9 @@ class TeamDTO:
     accent_color: str = ""
     founded_year: int | None = None
     website: str = ""
+    # Ссылка на логотип источника. Файл не скачивается (§5.2), показ гасится флагом
+    # `club_logos_enabled` в `/config/`.
+    logo_url: str = ""
     stadium: StadiumDTO | None = None
 
 
@@ -73,6 +76,8 @@ class MatchDTO:
     attendance: int | None = None
     referee: str = ""
     protocol_url: str = ""
+    ticket_url: str = ""
+    is_free_entry: bool = False
 
 
 @dataclass(frozen=True, slots=True)

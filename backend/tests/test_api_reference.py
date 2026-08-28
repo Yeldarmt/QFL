@@ -1,0 +1,315 @@
+"""Эндпоинты справочной части §6.3.
+
+Данные берутся из фикстур через `seed_mock`, поэтому тесты не касаются сети.
+"""
+
+import pytest
+from django.core.cache import cache
+from django.core.management import call_command
+from django.test import Client
+from django.urls import reverse
+from pytest_django.fixtures import SettingsWrapper
+
+from apps.catalog.models import Player, Team
+from apps.matches.models import Match
+from apps.standings.models import StandingZone
+
+
+@pytest.fixture
+def seeded_api(db: None) -> Client:
+    call_command("seed_mock")
+    return Client()
+
+
+@pytest.mark.django_db
+def test_matches_list_filters_by_round(seeded_api: Client) -> None:
+    response = seeded_api.get("/api/v1/matches/", {"round": 1})
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["results"], "тур 1 есть в фикстурах"
+    assert {match["round"] for match in payload["results"]} == {1}
+
+
+@pytest.mark.django_db
+def test_matches_list_is_cursor_paginated(seeded_api: Client) -> None:
+    """Курсорная пагинация §6.3. Дефолтная сортировка DRF по `created` роняла список:
+    в моделях поле называется `created_at`."""
+    response = seeded_api.get("/api/v1/matches/")
+
+    payload = response.json()
+    assert response.status_code == 200
+    assert "next" in payload and "results" in payload
+
+
+@pytest.mark.django_db
+def test_match_detail_has_timeline_and_lineups(seeded_api: Client) -> None:
+    """Экран матча §2.1: события, составы, стадион, посещаемость."""
+    match = Match.objects.filter(status=Match.Status.FINISHED).first()
+    assert match is not None
+
+    payload = seeded_api.get(f"/api/v1/matches/{match.pk}/").json()
+
+    assert payload["events"], "таймлайн событий пуст"
+    assert payload["lineups"], "составы не отданы"
+    assert "attendance" in payload
+    assert "protocol_url" in payload
+
+
+@pytest.mark.django_db
+def test_status_is_returned_as_code_not_label(seeded_api: Client) -> None:
+    """Клиент собирает подпись из ARB: русская подпись в казахском интерфейсе недопустима."""
+    payload = seeded_api.get("/api/v1/matches/").json()
+
+    statuses = {match["status"] for match in payload["results"]}
+    assert statuses <= {
+        "scheduled",
+        "live",
+        "halftime",
+        "finished",
+        "postponed",
+        "technical_defeat",
+    }
+    assert not any("ё" in status or "З" in status for status in statuses)
+
+
+@pytest.mark.django_db
+def test_live_endpoint_returns_only_live_matches(seeded_api: Client) -> None:
+    assert seeded_api.get("/api/v1/matches/live/").json() == []
+
+    match = Match.objects.first()
+    assert match is not None
+    Match.objects.filter(pk=match.pk).update(status=Match.Status.LIVE)
+    # Ответ кешируется на 10 секунд (§6.3), поэтому в тесте кеш сбрасываем явно:
+    # иначе проверялся бы кеш, а не эндпоинт.
+    cache.clear()
+
+    live = seeded_api.get("/api/v1/matches/live/").json()
+    assert [item["id"] for item in live] == [match.pk]
+
+
+@pytest.mark.django_db
+def test_live_cache_does_not_mix_languages(seeded_api: Client) -> None:
+    """Кеш на 10 секунд не должен отдавать казахскому клиенту русские названия.
+
+    Ответ содержит локализованное `name`, поэтому кеш обязан различать `Accept-Language`.
+    """
+    match = Match.objects.first()
+    assert match is not None
+    Match.objects.filter(pk=match.pk).update(status=Match.Status.LIVE)
+    cache.clear()
+
+    ru = seeded_api.get("/api/v1/matches/live/", headers={"accept-language": "ru"}).json()
+    kk = seeded_api.get("/api/v1/matches/live/", headers={"accept-language": "kk"}).json()
+
+    assert ru[0]["home_team"]["name"] == ru[0]["home_team"]["name_ru"]
+    assert kk[0]["home_team"]["name"] == kk[0]["home_team"]["name_kk"]
+
+
+@pytest.mark.django_db
+def test_rounds_endpoint_marks_current_round(seeded_api: Client) -> None:
+    """§2.1: список туров, по умолчанию текущий."""
+    rounds = seeded_api.get("/api/v1/matches/rounds/").json()
+
+    assert rounds, "туры не отданы"
+    current = [row for row in rounds if row["is_current"]]
+    assert len(current) == 1, "текущим должен быть ровно один тур"
+    # В фикстурах туры 1 и 2 сыграны, тур 23 предстоит — он и текущий.
+    assert current[0]["round"] == 23
+
+
+@pytest.mark.django_db
+def test_standings_return_all_sixteen_without_pagination(seeded_api: Client) -> None:
+    payload = seeded_api.get("/api/v1/standings/").json()
+
+    assert isinstance(payload, list), "таблица отдаётся списком, без обёртки пагинации"
+    assert len(payload) == 16
+    assert payload[0]["position"] == 1
+    assert "form" in payload[0] and "zone" in payload[0]
+
+
+@pytest.mark.django_db
+def test_teams_expose_three_languages(seeded_api: Client) -> None:
+    """§3.1 и §3.4 вместе: язык переключается одним тапом, а данные лежат в офлайн-кеше."""
+    payload = seeded_api.get("/api/v1/teams/").json()
+
+    team = payload[0]
+    assert team["name_kk"] and team["name_ru"] and team["name_en"]
+    assert team["name"] == team["name_kk"], "по умолчанию язык казахский (§3.1)"
+
+
+@pytest.mark.django_db
+def test_localized_name_follows_accept_language(seeded_api: Client) -> None:
+    for language, field in (("kk", "name_kk"), ("ru", "name_ru"), ("en", "name_en")):
+        payload = seeded_api.get("/api/v1/teams/", headers={"accept-language": language}).json()
+        assert payload[0]["name"] == payload[0][field], f"язык {language} не применился"
+
+
+@pytest.mark.django_db
+def test_team_squad_endpoint(seeded_api: Client) -> None:
+    team = Team.objects.first()
+    assert team is not None
+
+    squad = seeded_api.get(f"/api/v1/teams/{team.pk}/squad/").json()
+
+    assert squad, "состав пуст"
+    assert {player["team"]["id"] for player in squad} == {team.pk}
+
+
+@pytest.mark.django_db
+def test_player_detail_includes_season_stats(seeded_api: Client) -> None:
+    """§2.3: статистика сезона в карточке игрока. Наполняется агрегацией из событий."""
+    call_command(
+        "shell", "-c", "from apps.ingest.tasks import rebuild_player_stats; rebuild_player_stats()"
+    )
+    player_id = seeded_api.get("/api/v1/players/").json()["results"][0]["id"]
+
+    payload = seeded_api.get(f"/api/v1/players/{player_id}/").json()
+
+    assert "season_stats" in payload
+    assert "is_legionnaire" in payload
+    assert payload["name"], "имя игрока пустым быть не должно"
+
+
+@pytest.mark.django_db
+def test_config_exposes_zones_and_current_round(seeded_api: Client) -> None:
+    """§2.2: зоны настраиваются на бэкенде. §7: минимальная версия клиента."""
+    payload = seeded_api.get("/api/v1/config/").json()
+
+    assert payload["languages"] == ["kk", "ru", "en"]
+    assert payload["default_language"] == "kk"
+    assert payload["timezone"] == "Asia/Almaty"
+    assert payload["current_round"] == 23
+    assert payload["min_app_version"]
+    assert {zone["code"] for zone in payload["standing_zones"]} >= {"champion", "relegation"}
+
+
+@pytest.mark.django_db
+def test_zone_label_follows_language(seeded_api: Client) -> None:
+    """Подпись зоны — не жёсткий русский: иначе она поедет в казахский интерфейс."""
+    kk = seeded_api.get("/api/v1/config/", headers={"accept-language": "kk"}).json()
+    ru = seeded_api.get("/api/v1/config/", headers={"accept-language": "ru"}).json()
+
+    kk_zone = next(zone for zone in kk["standing_zones"] if zone["code"] == "relegation")
+    ru_zone = next(zone for zone in ru["standing_zones"] if zone["code"] == "relegation")
+    assert kk_zone["name"] != ru_zone["name"]
+    assert kk_zone["name"] == kk_zone["name_kk"]
+
+
+@pytest.mark.django_db
+def test_config_zone_change_is_visible_without_restart(seeded_api: Client) -> None:
+    """Критерий приёмки: администратор меняет зону — `/config/` отдаёт новое значение."""
+    zone = StandingZone.objects.get(code="relegation", season=2026)
+    zone.position_from = 14
+    zone.save(update_fields=["position_from"])
+
+    payload = seeded_api.get("/api/v1/config/").json()
+
+    changed = next(item for item in payload["standing_zones"] if item["code"] == "relegation")
+    assert changed["position_from"] == 14
+
+
+@pytest.mark.django_db
+def test_schema_is_served(seeded_api: Client) -> None:
+    response = seeded_api.get(reverse("schema"))
+
+    assert response.status_code == 200
+
+
+@pytest.mark.django_db
+def test_player_name_follows_language(seeded_api: Client) -> None:
+    """Имя игрока должно учитывать язык запроса, а не только казахское поле.
+
+    Раньше метод возвращал `name_kk or full_name`, игнорируя и `Accept-Language`,
+    и `name_en` — тот же класс бага, что был у подписи зоны таблицы.
+    """
+    player = Player.objects.first()
+    assert player is not None
+    Player.objects.filter(pk=player.pk).update(name_kk="Сағадат", name_en="Sagadat")
+
+    kk = seeded_api.get(f"/api/v1/players/{player.pk}/", headers={"accept-language": "kk"}).json()
+    en = seeded_api.get(f"/api/v1/players/{player.pk}/", headers={"accept-language": "en"}).json()
+    ru = seeded_api.get(f"/api/v1/players/{player.pk}/", headers={"accept-language": "ru"}).json()
+
+    assert kk["name"] == "Сағадат"
+    assert en["name"] == "Sagadat"
+    assert ru["name"] == f"{player.first_name} {player.last_name}"
+
+
+@pytest.mark.django_db
+def test_config_exposes_tournament_name(seeded_api: Client) -> None:
+    """Название лиги клиенту больше негде взять (§3.1)."""
+    payload = seeded_api.get("/api/v1/config/", headers={"accept-language": "kk"}).json()
+
+    tournament = payload["tournament"]
+    assert tournament is not None
+    assert tournament["name"] == tournament["name_kk"]
+    assert tournament["slug"] == "premier-league"
+
+
+@pytest.mark.django_db
+def test_logo_url_is_hidden_when_flag_is_off(seeded_api: Client, settings: SettingsWrapper) -> None:
+    """Флаг обязан УБИРАТЬ ссылку из ответа, а не советовать клиенту её не показывать.
+
+    Иначе перед публикацией в сторах логотипы остались бы доступны любому, кто дёрнет
+    API напрямую (§5.2).
+    """
+    Team.objects.update(logo_url="https://example.com/logo.webp")
+
+    settings.QFL_CLUB_LOGOS_ENABLED = True
+    assert seeded_api.get("/api/v1/teams/").json()[0]["logo_url"]
+
+    settings.QFL_CLUB_LOGOS_ENABLED = False
+    assert seeded_api.get("/api/v1/teams/").json()[0]["logo_url"] == ""
+    assert seeded_api.get("/api/v1/config/").json()["club_logos_enabled"] is False
+
+
+@pytest.mark.django_db
+def test_teams_sorted_by_requested_language(seeded_api: Client) -> None:
+    """Список на казахском, отсортированный по русскому алфавиту, выглядит случайным."""
+    kk_names = [
+        team["name_kk"]
+        for team in seeded_api.get("/api/v1/teams/", headers={"accept-language": "kk"}).json()
+    ]
+    ru_names = [
+        team["name_ru"]
+        for team in seeded_api.get("/api/v1/teams/", headers={"accept-language": "ru"}).json()
+    ]
+
+    assert kk_names == sorted(kk_names)
+    assert ru_names == sorted(ru_names)
+
+
+@pytest.mark.django_db
+def test_standings_season_follows_match_calendar(seeded_api: Client) -> None:
+    """Сезон таблицы определяется по календарю матчей, а не по самой таблице.
+
+    Задачи ingest идут независимо, и на границе сезона таблица иначе показала бы прошлый.
+    """
+    from apps.matches import services
+
+    assert services.current_season() == 2026
+    payload = seeded_api.get("/api/v1/standings/").json()
+    assert {row["season"] for row in payload} == {2026}
+
+
+@pytest.mark.django_db
+def test_current_round_survives_rescheduled_match(seeded_api: Client) -> None:
+    """Доигровка старого тура не должна тянуть календарь назад.
+
+    В сезоне-2026 есть перенесённые матчи туров 1, 6, 14, 18 и 21. Прежнее правило
+    «первый тур с несыгранными матчами» застревало на них: живая проверка показала
+    текущим тур 1 вместо двадцать пятого, потому что один матч тура 1 играется сегодня.
+    """
+    from django.utils import timezone
+
+    from apps.matches import services
+
+    early = Match.objects.filter(round=1).first()
+    assert early is not None
+    Match.objects.filter(pk=early.pk).update(status=Match.Status.LIVE, kickoff_at=timezone.now())
+
+    payload = seeded_api.get("/api/v1/config/").json()
+
+    assert payload["current_round"] == services.current_round(2026)
+    assert payload["current_round"] != 1, "перенесённый матч не должен делать тур 1 текущим"

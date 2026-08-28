@@ -137,7 +137,7 @@ REST_FRAMEWORK = {
         "rest_framework_simplejwt.authentication.JWTAuthentication",
     ),
     "DEFAULT_PERMISSION_CLASSES": ("rest_framework.permissions.AllowAny",),
-    "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.CursorPagination",
+    "DEFAULT_PAGINATION_CLASS": "config.pagination.CreatedAtCursorPagination",
     "PAGE_SIZE": 20,
     "DEFAULT_THROTTLE_RATES": {
         # Запрос SMS-кода — прямые деньги (ТЗ 6.3).
@@ -159,6 +159,13 @@ QFL_DATA_PROVIDER = env("QFL_DATA_PROVIDER", "mock")
 # Алерты ingest (§11). Пусто — алерты уходят только в лог, задачи не падают.
 TELEGRAM_ALERT_BOT_TOKEN = env("TELEGRAM_ALERT_BOT_TOKEN", "")
 TELEGRAM_ALERT_CHAT_ID = env("TELEGRAM_ALERT_CHAT_ID", "")
+
+# Показ логотипов клубов. Файлы не храним — только ссылку источника; флаг выключается
+# перед публикацией в сторах, потому что именно логотипы требуют договорённости с КФФ (§5.2).
+QFL_CLUB_LOGOS_ENABLED = env_bool("QFL_CLUB_LOGOS_ENABLED", True)
+
+# Минимальная поддерживаемая версия мобильного клиента — для force-update через /config/ (§7).
+QFL_MIN_APP_VERSION = env("QFL_MIN_APP_VERSION", "1.0.0")
 
 # Порог, после которого ответ источника считается медленным (§11: «рост времени ответа»).
 QFL_SLOW_RESPONSE_SEC = float(env("QFL_SLOW_RESPONSE_SEC", "5"))

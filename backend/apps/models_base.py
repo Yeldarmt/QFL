@@ -5,6 +5,16 @@ from django.db import models
 from django.utils.translation import get_language
 
 
+def localized_name(name_kk: str, name_ru: str, name_en: str) -> str:
+    """Название на языке запроса с фолбэком на русский.
+
+    Вынесено функцией, потому что нужно и абстрактной модели, и тем сущностям, которые
+    не могут её наследовать (Django запрещает переопределять поля абстрактного родителя).
+    """
+    by_language = {"kk": name_kk, "ru": name_ru, "en": name_en}
+    return by_language.get(get_language() or "kk") or name_ru
+
+
 class TimestampedModel(models.Model):
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -53,5 +63,4 @@ class LocalizedNameModel(models.Model):
     @property
     def name(self) -> str:
         """Название на языке запроса с фолбэком на русский — казахский по умолчанию (§3.1)."""
-        by_language = {"kk": self.name_kk, "ru": self.name_ru, "en": self.name_en}
-        return by_language.get(get_language() or "kk") or self.name_ru
+        return localized_name(self.name_kk, self.name_ru, self.name_en)
