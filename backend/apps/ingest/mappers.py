@@ -8,7 +8,7 @@
 по паре (клуб, номер) — обратный порядок теряет почти половину начислений (аудит §5).
 """
 
-from django.db import models
+from django.db import IntegrityError, models, transaction
 
 from apps.catalog.models import Player, Stadium, Team, Tournament
 from apps.matches.models import Lineup, Match, MatchEvent
@@ -188,10 +188,20 @@ def upsert_match(dto: MatchDTO, source: str) -> Match:
     # и безусловная запись обнулила бы уже известное место проведения.
     if stadium is not None:
         fields["stadium"] = stadium
-    if match is None:
-        return Match.objects.create(external_ids={source: dto.external_id}, **fields)
-    written = _apply_updates(match, fields)
-    match.save(update_fields=[*written, "updated_at"])
+    try:
+        if match is None:
+            return Match.objects.create(external_ids={source: dto.external_id}, **fields)
+        written = _apply_updates(match, fields)
+        match.save(update_fields=[*written, "updated_at"])
+    except IntegrityError as exc:
+        # Чаще всего это смена идентификатора у уже загруженного матча: источник выдал
+        # новый id той же паре клубов в том же туре. Сообщение должно называть причину,
+        # а не оставлять в логе «duplicate key value violates unique constraint».
+        raise IngestError(
+            f"Матч {dto.external_id} (тур {dto.round}, {dto.home_team_external_id} — "
+            f"{dto.away_team_external_id}) конфликтует с уже загруженным матчем той же "
+            f"пары клубов в этом туре: {exc}"
+        ) from exc
     return match
 
 
@@ -315,9 +325,12 @@ def apply_match_details(dto: MatchDetailsDTO, source: str) -> Match:
     return match
 
 
+@transaction.atomic
 def upsert_standings(
     rows: list[StandingDTO], tournament_slug: str, season: int, source: str
 ) -> list[Standing]:
+    """Таблица пишется одной транзакцией: отложенный констрейнт позиции проверяется
+    на коммите, поэтому перестановка клубов между турами не ломает запись."""
     try:
         tournament = Tournament.objects.get(slug=tournament_slug)
     except Tournament.DoesNotExist as exc:

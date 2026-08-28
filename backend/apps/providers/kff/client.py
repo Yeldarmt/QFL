@@ -17,6 +17,7 @@
   запросов в минуту.
 """
 
+import logging
 import time
 from collections.abc import Callable
 from urllib.parse import urljoin, urlparse
@@ -26,6 +27,8 @@ from django.core.cache import cache as default_cache
 from django.core.cache.backends.base import BaseCache
 
 from apps.providers.base import ProviderError, ProviderUnavailableError
+
+logger = logging.getLogger(__name__)
 
 BASE_URL = "https://kffleague.kz"
 USER_AGENT = "QFL-bot/0.1 (fantasy app research for Kazakhstan Premier League)"
@@ -51,6 +54,12 @@ BREAKER_CACHE_KEY = "kff:consecutive_failures"
 BREAKER_OPEN_KEY = "kff:breaker_open_until"
 BREAKER_THRESHOLD = 3
 BREAKER_COOLDOWN_SEC = 300
+
+# §11 требует алерт на рост времени ответа. Мерить надо ответ источника, а не длительность
+# задачи: задача обходит десятки страниц с обязательными паузами по 2 секунды, и её время
+# почти целиком состоит из наших же ожиданий (ложный алерт на живом прогоне 2026-08-28).
+SLOW_REQUEST_KEY = "kff:slow_requests"
+SLOW_REQUEST_WINDOW_SEC = 900
 
 # TTL по типу страницы: чем быстрее меняются данные, тем короче.
 CACHE_TTL_SEC: tuple[tuple[str, int], ...] = (
@@ -235,11 +244,36 @@ class KffClient:
     def __exit__(self, *exc_info: object) -> None:
         self.close()
 
+    def _note_response_time(self, url: str, seconds: float) -> None:
+        """Отметить медленный ответ источника, чтобы задача подняла алерт."""
+        from django.conf import settings
+
+        if seconds <= settings.QFL_SLOW_RESPONSE_SEC:
+            return
+        logger.warning("Источник отвечал %.1f сек: %s", seconds, url)
+        # `add` атомарен (SETNX), поэтому холодный ключ не теряет инкремент в гонке
+        # между воркерами — в отличие от прежнего `incr` с перехватом ValueError.
+        self._cache.add(SLOW_REQUEST_KEY, 0, SLOW_REQUEST_WINDOW_SEC)
+        try:
+            self._cache.incr(SLOW_REQUEST_KEY)
+        except ValueError:  # ключ истёк между add и incr — редко, но возможно
+            self._cache.set(SLOW_REQUEST_KEY, 1, SLOW_REQUEST_WINDOW_SEC)
+
+    def slow_requests(self) -> int:
+        """Сколько ответов источника были медленнее порога за последние 15 минут.
+
+        Чтение НЕ сбрасывает счётчик: ключ общий для всех задач ingest, и раньше первая
+        же задача съедала сигнал у остальных. Счётчик стареет сам по TTL окна.
+        """
+        return int(self._cache.get(SLOW_REQUEST_KEY) or 0)
+
     def _request_once(self, url: str) -> str:
         client = self._http_client()
         current = url
         for _ in range(MAX_REDIRECTS + 1):
+            started_at = time.monotonic()
             response = client.get(current)
+            self._note_response_time(current, time.monotonic() - started_at)
             if not response.is_redirect:
                 response.raise_for_status()
                 html: str = response.text

@@ -335,3 +335,50 @@ def test_player_update_does_not_wipe_known_fields() -> None:
 
     player = Player.objects.get(external_ids__kff="886")
     assert (player.country_code, player.country_name) == ("KZ", "Казахстан")
+
+
+@pytest.mark.django_db
+def test_standings_survive_position_swap(tournament: Tournament, teams: tuple[Team, Team]) -> None:
+    """Перестановка клубов в таблице не должна ломать запись.
+
+    Позиции обновляются построчно, и промежуточное состояние нарушает уникальность:
+    клуб занимает второе место, пока прежний второй его ещё не освободил. Констрейнт
+    объявлен отложенным, а запись идёт одной транзакцией — иначе синхронизация таблицы
+    падала бы после первого же тура с перестановкой.
+    """
+    first_round = [
+        StandingDTO(
+            team_external_id="92",
+            position=1,
+            played=1,
+            wins=1,
+            draws=0,
+            losses=0,
+            goals_for=2,
+            goals_against=0,
+            points=3,
+        ),
+        StandingDTO(
+            team_external_id="51",
+            position=2,
+            played=1,
+            wins=0,
+            draws=0,
+            losses=1,
+            goals_for=0,
+            goals_against=2,
+            points=0,
+        ),
+    ]
+    upsert_standings(first_round, "premier-league", 2026, SOURCE)
+
+    swapped = [
+        dataclasses.replace(first_round[0], position=2, points=3),
+        dataclasses.replace(first_round[1], position=1, points=6),
+    ]
+    upsert_standings(swapped, "premier-league", 2026, SOURCE)
+
+    from apps.standings.models import Standing
+
+    positions = dict(Standing.objects.values_list("team__external_ids__kff", "position"))
+    assert positions == {"92": 2, "51": 1}

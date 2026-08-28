@@ -156,6 +156,13 @@ SPECTACULAR_SETTINGS = {
 # Выбор источника данных (ТЗ 5.1): mock | scraper | sota
 QFL_DATA_PROVIDER = env("QFL_DATA_PROVIDER", "mock")
 
+# Алерты ingest (§11). Пусто — алерты уходят только в лог, задачи не падают.
+TELEGRAM_ALERT_BOT_TOKEN = env("TELEGRAM_ALERT_BOT_TOKEN", "")
+TELEGRAM_ALERT_CHAT_ID = env("TELEGRAM_ALERT_CHAT_ID", "")
+
+# Порог, после которого ответ источника считается медленным (§11: «рост времени ответа»).
+QFL_SLOW_RESPONSE_SEC = float(env("QFL_SLOW_RESPONSE_SEC", "5"))
+
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,

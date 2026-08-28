@@ -42,7 +42,14 @@ class Standing(ExternalIdsModel, TimestampedModel):
                 fields=["tournament", "season", "team"], name="standing_unique_team"
             ),
             models.UniqueConstraint(
-                fields=["tournament", "season", "position"], name="standing_unique_position"
+                fields=["tournament", "season", "position"],
+                name="standing_unique_position",
+                # Отложенная проверка: при перестановке клубов в таблице позиции
+                # обновляются построчно, и промежуточное состояние неизбежно нарушает
+                # уникальность (клуб A занимает 2-е место, пока клуб B его ещё не освободил).
+                # Проверять надо на коммите транзакции, иначе любая перестановка после тура
+                # роняет синхронизацию таблицы.
+                deferrable=models.Deferrable.DEFERRED,
             ),
         ]
 

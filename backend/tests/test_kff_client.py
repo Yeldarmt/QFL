@@ -8,6 +8,7 @@ import httpx
 import pytest
 import respx
 from django.core.cache import cache
+from pytest_django.fixtures import SettingsWrapper
 
 import apps.providers.kff.client as client_module
 from apps.providers.base import ProviderUnavailableError
@@ -251,3 +252,34 @@ def test_successful_request_resets_breaker(waits: list[float]) -> None:
     with pytest.raises(ProviderUnavailableError) as exc:
         client.fetch("/ru/matches", bypass_cache=True)
     assert not isinstance(exc.value, SourceUnreachableError)
+
+
+@respx.mock
+def test_slow_response_is_counted(waits: list[float], settings: SettingsWrapper) -> None:
+    """§11: считаем медленные ОТВЕТЫ источника.
+
+    Длительность задачи для этого не годится: она почти целиком состоит из обязательных
+    пауз между запросами, и такая проверка уже дала ложный алерт на живом прогоне.
+    """
+    settings.QFL_SLOW_RESPONSE_SEC = 0.0  # любой ответ считается медленным
+    respx.get(f"{BASE_URL}/ru/matches").mock(return_value=httpx.Response(200, text="ок"))
+    client = KffClient(sleep=waits.append, min_interval_sec=0)
+
+    client.fetch("/ru/matches")
+
+    assert client.slow_requests() == 1
+    assert client.slow_requests() == 1, (
+        "чтение не сбрасывает счётчик: ключ общий для всех задач ingest, "
+        "иначе первая задача съедает сигнал у остальных"
+    )
+
+
+@respx.mock
+def test_fast_response_is_not_counted(waits: list[float], settings: SettingsWrapper) -> None:
+    settings.QFL_SLOW_RESPONSE_SEC = 60.0
+    respx.get(f"{BASE_URL}/ru/matches").mock(return_value=httpx.Response(200, text="ок"))
+    client = KffClient(sleep=waits.append, min_interval_sec=0)
+
+    client.fetch("/ru/matches")
+
+    assert client.slow_requests() == 0

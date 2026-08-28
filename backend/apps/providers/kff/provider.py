@@ -40,6 +40,10 @@ class ScraperProvider(DataProvider):
     def __init__(self, client: KffClient | None = None) -> None:
         self._client = client or KffClient()
 
+    def slow_requests(self) -> int:
+        """Сколько ответов источника были медленнее порога — для алерта §11."""
+        return self._client.slow_requests()
+
     def get_matches(self, tournament: str, season: int, round: int | None = None) -> list[MatchDTO]:
         """Окно календаря, которое источник отдаёт одной страницей (первые 50 матчей).
 
