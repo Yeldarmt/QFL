@@ -1,0 +1,19 @@
+# Конфигурация генератора Dart-клиента. Запускается не напрямую, а через `make gen-api`:
+# схема сначала выгружается из бэкенда, затем проходит tool/normalize_openapi.dart.
+# Править сгенерированное в lib/api/ руками нельзя — источник правды docs/openapi.yaml.
+swagger_parser:
+  schema_path: build/openapi.normalized.yaml
+  output_directory: lib/api
+  language: dart
+  json_serializer: freezed
+  # freezed 3 требует `abstract class`; без флага генератор пишет стиль freezed 2
+  # и сборка встаёт на «missing implementations».
+  use_freezed3: true
+  root_client: true
+  root_client_name: QflApi
+  client_postfix: Client
+  put_clients_in_folder: true
+  # Неизвестное значение enum не должно ронять разбор ответа: бэкенд может добавить
+  # статус матча или тип события раньше, чем выйдет новая версия приложения.
+  unknown_enum_value: true
+  enums_to_json: true

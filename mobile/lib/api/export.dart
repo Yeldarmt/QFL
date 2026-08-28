@@ -1,0 +1,34 @@
+// coverage:ignore-file
+// GENERATED CODE - DO NOT MODIFY BY HAND
+// ignore_for_file: type=lint, unused_import, invalid_annotation_target, unnecessary_import
+
+// Clients
+export 'clients/v1_client.dart';
+// Data classes
+export 'models/config.dart';
+export 'models/event_type_enum.dart';
+export 'models/field_type_enum.dart';
+export 'models/kind_enum.dart';
+export 'models/lineup_slot.dart';
+export 'models/match_detail.dart';
+export 'models/match_event.dart';
+export 'models/match_list.dart';
+export 'models/paginated_match_list_list.dart';
+export 'models/paginated_player_list.dart';
+export 'models/player.dart';
+export 'models/player_season_stats.dart';
+export 'models/player_short.dart';
+export 'models/player_with_season_stats.dart';
+export 'models/position_enum.dart';
+export 'models/round.dart';
+export 'models/stadium.dart';
+export 'models/standing.dart';
+export 'models/standing_zone.dart';
+export 'models/status_enum.dart';
+export 'models/team.dart';
+export 'models/team_short.dart';
+export 'models/tournament.dart';
+export 'models/status.dart';
+// Root client
+export 'qfl_api.dart';
+

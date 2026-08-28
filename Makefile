@@ -58,10 +58,20 @@ test: ## pytest
 schema: ## Выгрузить OpenAPI-схему (источник правды контракта)
 	$(COMPOSE) run --rm -T web python manage.py spectacular --validate > docs/openapi.yaml
 
-gen-api: schema ## Перегенерировать Dart-клиент из OpenAPI (появится на неделе 3)
-	@echo "TODO(неделя 3): генерация Dart-клиента из docs/openapi.yaml"
+# Схема сначала выгружается из сериализаторов, затем нормализуется под генератор
+# (mobile/tool/normalize_openapi.dart объясняет, зачем), и только потом идёт в
+# swagger_parser. docs/openapi.yaml при этом остаётся 3.1 — правка живёт в
+# mobile/build/ и наружу не выходит.
+gen-api: schema gen-api-only ## Выгрузить схему и перегенерировать Dart-клиент
+
+# То же самое без похода в контейнер — для CI, где схема берётся из репозитория.
+gen-api-only: ## Перегенерировать Dart-клиент из docs/openapi.yaml
+	cd mobile && dart run tool/normalize_openapi.dart \
+		../docs/openapi.yaml build/openapi.normalized.yaml
+	cd mobile && dart run swagger_parser
+	cd mobile && dart run build_runner build
 
 landing-dev: ## Dev-сервер лендинга
 	cd landing && yarn dev
 
-.PHONY: help up down logs migrate makemigrations superuser seed-mock schedule zones backfill ingest-once shell lint fmt type test schema gen-api landing-dev
+.PHONY: help up down logs migrate makemigrations superuser seed-mock schedule zones backfill ingest-once shell lint fmt type test schema gen-api gen-api-only landing-dev

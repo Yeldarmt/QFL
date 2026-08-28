@@ -1,0 +1,6 @@
+# Тесты с тегом live ходят в реально поднятый бэкенд (make up) и потому
+# пропускаются по умолчанию — в CI его нет.
+# Запуск вручную: flutter test --run-skipped -t live
+tags:
+  live:
+    skip: "нужен поднятый бэкенд: make up, затем flutter test --run-skipped -t live"

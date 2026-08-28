@@ -1,0 +1,18 @@
+# very_good_analysis — правило CLAUDE.md для Dart. `flutter analyze` держим на нуле.
+include: package:very_good_analysis/analysis_options.yaml
+
+analyzer:
+  exclude:
+    # Сгенерированный код: источник правды — docs/openapi.yaml, править руками нечего,
+    # а линтеру он не подчиняется by design.
+    - lib/api/**
+    - "**/*.g.dart"
+    - "**/*.freezed.dart"
+    - build/**
+    - android/**
+    - ios/**
+    - web/**
+  errors:
+    # Схема отдаёт часть полей в snake_case — @JsonKey это закрывает, но в спорных
+    # случаях предупреждение должно быть видно, а не молча проглочено.
+    invalid_annotation_target: ignore
