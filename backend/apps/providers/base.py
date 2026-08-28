@@ -30,6 +30,14 @@ class NotSupportedByProviderError(ProviderError):
     """
 
 
+class ProviderUnavailableError(ProviderError):
+    """Источник недоступен: сеть, таймаут или 5xx после всех ретраев.
+
+    Отличается от `RscFormatError`: там мы дошли до данных и не поняли их, здесь не дошли.
+    Разные причины требуют разных алертов (§11).
+    """
+
+
 class DataProvider(ABC):
     """Контракт источника. Все методы работают с DTO, не с моделями Django."""
 

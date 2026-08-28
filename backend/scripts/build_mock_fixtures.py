@@ -6,7 +6,7 @@
 В фикстуры попадают ТОЛЬКО спортивные данные (названия, имена, номера, амплуа,
 гражданство, счёт, события). Логотипы клубов и фото игроков не переносятся — §5.2 и §11.
 
-Запуск:  python backend/scripts/build_mock_fixtures.py
+Запуск (из /app):  python -m scripts.build_mock_fixtures
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from _rsc import flight, json_after
+from apps.providers.kff.rsc import flight, json_after
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 CACHE_DIR = BACKEND_DIR / ".probe-cache"

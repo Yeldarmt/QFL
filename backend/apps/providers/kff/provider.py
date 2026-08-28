@@ -4,8 +4,9 @@
 аудитом (docs/data-audit.md §7) и уже нужны, чтобы правила начисления не обещали
 пользователю то, чего источник не даёт.
 
-Разбор данных пойдёт из RSC-payload разрешённых HTML-страниц: `/api/` и `/_next/`
-закрыты `robots.txt` источника и не используются даже для разведки.
+Клиент источника и разбор RSC лежат рядом в этом же пакете: `client.py` (rate limit,
+robots-guard, ретраи, кеш) и `rsc.py`. `/api/` и `/_next/` закрыты `robots.txt` источника
+и не используются даже для разведки.
 """
 
 from apps.providers.base import DataProvider, NotSupportedByProviderError

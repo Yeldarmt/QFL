@@ -8,8 +8,8 @@ from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 
 from apps.providers.base import DataProvider
+from apps.providers.kff.provider import ScraperProvider
 from apps.providers.mock import MockProvider
-from apps.providers.scraper import ScraperProvider
 
 PROVIDERS: dict[str, type[DataProvider]] = {
     MockProvider.code: MockProvider,

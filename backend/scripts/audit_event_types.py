@@ -8,7 +8,7 @@
 Ограничения §5.2 те же: запросы идут через `probe_source.fetch` (rate limit 2 сек, честный
 User-Agent, запрет `/api/` и `/_next/`), сырые ответы кешируются.
 
-Запуск:  python backend/scripts/audit_event_types.py [первый_id] [последний_id]
+Запуск (из /app):  python -m scripts.audit_event_types [первый_id] [последний_id]
 """
 
 from __future__ import annotations
@@ -18,9 +18,9 @@ import json
 import sys
 from typing import Any
 
-import httpx
-from _rsc import flight, json_after
-from probe_source import BASE_URL, CACHE_DIR, fetch
+from apps.providers.kff.client import PageNotFoundError
+from apps.providers.kff.rsc import flight, json_after
+from scripts.probe_source import BASE_URL, CACHE_DIR, fetch
 
 SEASON_ID = 200
 
@@ -49,8 +49,9 @@ def main(argv: list[str]) -> int:
     for match_id in range(first, last + 1):
         try:
             detail, events = match_payloads(match_id)
-        except httpx.HTTPStatusError as exc:
-            print(f"[skip] {match_id}: HTTP {exc.response.status_code}")
+        except PageNotFoundError:
+            # «Дыра» в нумерации идентификаторов — штатная ситуация при обходе диапазона.
+            print(f"[skip] {match_id}: страницы нет")
             skipped += 1
             continue
         scanned += 1

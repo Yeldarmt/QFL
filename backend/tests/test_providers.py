@@ -21,8 +21,8 @@ from apps.providers.capabilities import (
 )
 from apps.providers.dto import MatchDTO
 from apps.providers.factory import get_provider, get_provider_class
+from apps.providers.kff.provider import ScraperProvider
 from apps.providers.mock import MockProvider
-from apps.providers.scraper import ScraperProvider
 
 
 @override_settings(QFL_DATA_PROVIDER="mock")
