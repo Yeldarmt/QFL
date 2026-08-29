@@ -72,10 +72,11 @@ Map<String, Object?> round(int number, {bool isCurrent = false}) => {
 Map<String, Object?> config({
   int? currentRound = 2,
   List<Map<String, Object?>> zones = const [],
+  bool clubLogosEnabled = false,
 }) =>
     {
       'min_app_version': '1.0.0',
-      'club_logos_enabled': false,
+      'club_logos_enabled': clubLogosEnabled,
       'languages': ['kk', 'ru', 'en'],
       'default_language': 'kk',
       'timezone': 'Asia/Almaty',
@@ -134,4 +135,91 @@ Map<String, Object?> standingZone({
       'color': color,
       'position_from': from,
       'position_to': to,
+    };
+
+/// Клуб целиком, как его отдаёт `/teams/` и `/teams/{id}/`.
+///
+/// Стадиона, фирменных цветов и казахского города нет по умолчанию: живой
+/// источник не отдаёт их ни у одного из шестнадцати клубов, и фикстура,
+/// заполненная «как хотелось бы», прятала бы именно тот случай, который
+/// экрану приходится обрабатывать.
+Map<String, Object?> fullTeam(
+  int id,
+  String name, {
+  String city = '',
+  String logoUrl = '',
+  int? foundedYear,
+}) =>
+    {
+      'id': id,
+      'name': name,
+      'name_kk': name,
+      'name_ru': name,
+      'name_en': name,
+      'short_name': '',
+      'city': city,
+      'city_kk': '',
+      'logo_url': logoUrl,
+      'primary_color': '',
+      'secondary_color': '',
+      'accent_color': '',
+      'founded_year': foundedYear,
+      'website': '',
+      'stadium': null,
+    };
+
+/// Игрок в составе клуба и в карточке.
+Map<String, Object?> player({
+  required int id,
+  required String name,
+  String position = 'MID',
+  int? jerseyNumber = 10,
+  String countryCode = 'KZ',
+  String countryName = 'Казахстан',
+  bool isLegionnaire = false,
+  int teamId = 1,
+  String teamName = 'Қайрат',
+  List<Map<String, Object?>>? seasonStats,
+}) =>
+    {
+      'id': id,
+      'name': name,
+      'name_kk': '',
+      'name_en': '',
+      'first_name': name.split(' ').first,
+      'last_name': name.split(' ').last,
+      'team': team(teamId, teamName),
+      'position': position,
+      'jersey_number': jerseyNumber,
+      'country_code': countryCode,
+      'country_name': countryName,
+      'birthday': null,
+      'height_cm': null,
+      'weight_kg': null,
+      'is_legionnaire': isLegionnaire,
+      'season_stats': ?seasonStats,
+    };
+
+/// Статистика игрока за сезон.
+Map<String, Object?> seasonStats({
+  int season = 2026,
+  int appearances = 20,
+  int goals = 7,
+  int assists = 3,
+  int cleanSheets = 0,
+  int goalsConceded = 0,
+}) =>
+    {
+      'season': season,
+      'appearances': appearances,
+      'starts': 18,
+      'minutes_played': 1620,
+      'goals': goals,
+      'assists': assists,
+      'penalties_scored': 1,
+      'yellow_cards': 4,
+      'red_cards': 0,
+      'clean_sheets': cleanSheets,
+      'goals_conceded': goalsConceded,
+      'computed_at': '2026-08-29T10:00:00Z',
     };

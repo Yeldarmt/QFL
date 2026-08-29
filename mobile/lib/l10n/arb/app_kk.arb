@@ -325,6 +325,110 @@
     "description": "Заголовок экрана клуба. Экран появится на этапе 6, роут адресуемый уже сейчас."
   },
 
+  "standingsSegmentTable": "Кесте",
+  "@standingsSegmentTable": {
+    "description": "Переключатель на экране «Таблица»: турнирная таблица. Вторая половина — алфавитный список клубов (§2.3): пять табов зафиксированы §8, отдельного таба клубам не заводили."
+  },
+  "standingsSegmentClubs": "Клубтар",
+  "@standingsSegmentClubs": {
+    "description": "Переключатель на экране «Таблица»: алфавитный список клубов."
+  },
+  "teamsEmptyTitle": "Клубтар жоқ",
+  "@teamsEmptyTitle": {
+    "description": "Справочник клубов пуст — сбой данных, а не штатное состояние сезона."
+  },
+  "teamsEmptyBody": "Клубтар тізімі әлі жүктелмеді.",
+  "@teamsEmptyBody": {
+    "description": "Пояснение к пустому справочнику клубов."
+  },
+  "teamCity": "Қала",
+  "@teamCity": {
+    "description": "Подпись города в карточке клуба (§2.3)."
+  },
+  "teamFounded": "Құрылған жылы",
+  "@teamFounded": {
+    "description": "Подпись года основания в карточке клуба (§2.3)."
+  },
+  "squadEmptyTitle": "Құрам жоқ",
+  "@squadEmptyTitle": {
+    "description": "У клуба не пришло ни одного игрока: источник не отдал состав."
+  },
+  "squadEmptyBody": "Бұл клубтың ойыншылары әзірге белгісіз.",
+  "@squadEmptyBody": {
+    "description": "Пояснение к пустому составу клуба."
+  },
+  "playerTitle": "Ойыншы",
+  "@playerTitle": {
+    "description": "Заголовок экрана карточки игрока (§2.3)."
+  },
+  "playerLegionnaire": "Легионер",
+  "@playerLegionnaire": {
+    "description": "Признак легионера в карточке игрока. §3.3 делает лимит на легионеров фактором при выборе игрока в фэнтези, поэтому это не украшение карточки."
+  },
+  "playerCitizenship": "Азаматтығы",
+  "@playerCitizenship": {
+    "description": "Подпись гражданства в карточке игрока. Название страны приходит с бэкенда уже на языке интерфейса."
+  },
+  "playerJerseyNumber": "Нөмірі",
+  "@playerJerseyNumber": {
+    "description": "Подпись игрового номера в карточке игрока."
+  },
+  "playerPosition": "Ойын орны",
+  "@playerPosition": {
+    "description": "Подпись амплуа в карточке игрока. Само амплуа — из positionGoalkeeper и соседних."
+  },
+  "playerSeasonStatsTitle": "Маусым статистикасы",
+  "@playerSeasonStatsTitle": {
+    "description": "Заголовок блока статистики сезона в карточке игрока (§2.3)."
+  },
+  "playerNoStatsTitle": "Статистика жоқ",
+  "@playerNoStatsTitle": {
+    "description": "У игрока нет ни одного сыгранного матча в сезоне. Показываем это словами, а не нулями: нули читаются как «сыграл и ничего не сделал»."
+  },
+  "playerNoStatsBody": "Бұл ойыншы маусымда әлі ойнаған жоқ.",
+  "@playerNoStatsBody": {
+    "description": "Пояснение к отсутствию статистики: игрок в сезоне ещё не играл."
+  },
+  "statAppearances": "Матчтар",
+  "@statAppearances": {
+    "description": "Показатель статистики: сыгранные матчи."
+  },
+  "statStarts": "Бастапқы құрамда",
+  "@statStarts": {
+    "description": "Показатель статистики: выходы в стартовом составе."
+  },
+  "statMinutes": "Минуттар",
+  "@statMinutes": {
+    "description": "Показатель статистики: сыгранные минуты. Выведены из замен — источник минуты не отдаёт."
+  },
+  "statGoals": "Голдар",
+  "@statGoals": {
+    "description": "Показатель статистики: забитые мячи."
+  },
+  "statAssists": "Голдық пастар",
+  "@statAssists": {
+    "description": "Показатель статистики: голевые передачи."
+  },
+  "statPenaltiesScored": "Пенальтиден голдар",
+  "@statPenaltiesScored": {
+    "description": "Показатель статистики: забитые пенальти."
+  },
+  "statYellowCards": "Сары карточкалар",
+  "@statYellowCards": {
+    "description": "Показатель статистики: жёлтые карточки."
+  },
+  "statRedCards": "Қызыл карточкалар",
+  "@statRedCards": {
+    "description": "Показатель статистики: красные карточки."
+  },
+  "statCleanSheets": "Құрғақ матчтар",
+  "@statCleanSheets": {
+    "description": "Показатель статистики вратаря: матчи без пропущенных мячей."
+  },
+  "statGoalsConceded": "Өткізілген голдар",
+  "@statGoalsConceded": {
+    "description": "Показатель статистики вратаря: пропущенные мячи."
+  },
   "valueMissing": "—",
   "@valueMissing": {
     "description": "Значения нет вовсе — в отличие от нуля. Тире, а не слово: стоит в ячейке таблицы шириной в два символа, во всех локалях одинаково."

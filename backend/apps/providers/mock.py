@@ -9,6 +9,7 @@ from apps.providers.base import (
     PREMIER_LEAGUE_SLUG,
     DataProvider,
     NotSupportedByProviderError,
+    ProviderPageMissingError,
 )
 from apps.providers.capabilities import MOCK_CAPABILITIES, ProviderCapabilities
 from apps.providers.dto import (
@@ -68,7 +69,13 @@ class MockProvider(DataProvider):
         ]
 
     def get_match_details(self, external_id: str) -> MatchDetailsDTO:
-        return self._details[external_id]
+        try:
+            return self._details[external_id]
+        except KeyError:
+            # Не `KeyError`: обход сезона (`backfill_season`) отличает «страницы нет» от
+            # сбоя и пропускает первое, а голый `KeyError` ронял команду целиком —
+            # фикстуры содержат детали только сыгранных туров.
+            raise ProviderPageMissingError(f"деталей матча {external_id} нет в фикстурах") from None
 
     def get_standings(self, tournament: str, season: int) -> list[StandingDTO]:
         if tournament != PREMIER_LEAGUE_SLUG:
@@ -78,7 +85,10 @@ class MockProvider(DataProvider):
         return list(self._standings)
 
     def get_team(self, external_id: str) -> TeamDTO:
-        return self._teams[external_id]
+        try:
+            return self._teams[external_id]
+        except KeyError:
+            raise ProviderPageMissingError(f"клуба {external_id} нет в фикстурах") from None
 
     def get_squad(self, external_id: str) -> list[PlayerDTO]:
         return list(self._squads.get(external_id, []))

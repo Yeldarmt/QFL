@@ -341,6 +341,45 @@ def test_player_name_follows_language(seeded_api: Client) -> None:
 
 
 @pytest.mark.django_db
+def test_country_name_follows_language(seeded_api: Client) -> None:
+    """Гражданство показывается на языке интерфейса, а не так, как отдал источник.
+
+    Источник присылает `country_name` смесью языков: «Казахстан», но «Ghana» и
+    «Faroe Islands». В казахском интерфейсе это выглядит случайным набором, а §3.3
+    делает легионерство фактором при выборе игрока — читаемость гражданства не косметика.
+    """
+    player = Player.objects.first()
+    assert player is not None
+    Player.objects.filter(pk=player.pk).update(country_code="GH", country_name="Ghana")
+
+    def country_of(language: str) -> str:
+        response = seeded_api.get(
+            f"/api/v1/players/{player.pk}/", headers={"accept-language": language}
+        )
+        return str(response.json()["country_name"])
+
+    assert country_of("kk") == "Гана"
+    assert country_of("ru") == "Гана"
+    assert country_of("en") == "Ghana"
+
+
+@pytest.mark.django_db
+def test_unknown_country_code_keeps_source_name(seeded_api: Client) -> None:
+    """Незнакомый код отдаёт то, что прислал источник, а не пустую строку.
+
+    Гражданство молча потерять нельзя: пустое поле в карточке читается как «данных нет»,
+    хотя они есть — просто страна не нашлась в справочнике.
+    """
+    player = Player.objects.first()
+    assert player is not None
+    Player.objects.filter(pk=player.pk).update(country_code="QQ", country_name="Атлантида")
+
+    response = seeded_api.get(f"/api/v1/players/{player.pk}/", headers={"accept-language": "kk"})
+
+    assert response.json()["country_name"] == "Атлантида"
+
+
+@pytest.mark.django_db
 def test_config_exposes_tournament_name(seeded_api: Client) -> None:
     """Название лиги клиенту больше негде взять (§3.1)."""
     payload = seeded_api.get("/api/v1/config/", headers={"accept-language": "kk"}).json()

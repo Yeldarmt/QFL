@@ -117,6 +117,7 @@ void main() {
               'profileTitle',
               'tournamentKindLeague', // лига
               'tournamentKindCup', // кубок
+              'playerLegionnaire', // легионер
             },
           }),
           isEmpty,

@@ -14,6 +14,7 @@ from typing import Any
 from django.conf import settings
 from rest_framework import serializers
 
+from apps.catalog.countries import localized_country_name
 from apps.catalog.models import Player, Stadium, Team, Tournament
 from apps.models_base import localized_name
 
@@ -102,7 +103,12 @@ class TeamShortSerializer(LogoUrlMixin, serializers.ModelSerializer[Team]):
 
 class TeamSerializer(LogoUrlMixin, serializers.ModelSerializer[Team]):
     name = serializers.CharField(read_only=True)
-    stadium = StadiumSerializer(read_only=True)
+    # `allow_null` здесь не украшение схемы, а факт данных: источник не отдаёт стадион
+    # в карточке клуба, и `stadium` приходит пустым у всех шестнадцати. Без этого схема
+    # объявляла поле обязательным и ненулевым, сгенерированный клиент получал
+    # ненулевой тип и падал на разборе КАЖДОГО ответа `/teams/` — экран клуба не
+    # открылся бы ни разу (найдено на этапе 6 недели 3).
+    stadium = StadiumSerializer(read_only=True, allow_null=True)
 
     class Meta:
         model = Team
@@ -129,9 +135,10 @@ class PlayerNameMixin(serializers.Serializer[Player]):
     """Имя игрока на языке запроса.
 
     `name` — фолбэк `name_kk → полное имя`: казахских имён источник не отдаёт вовсе
-    (docs/data-audit.md §6), и пустое поле в интерфейсе выглядело бы как потерянные данные.
-    Решение продуктовой стороны (ручной ввод, транслитерация или русская форма) остаётся
-    открытым — DESIGN-QUESTIONS.md, вопрос 3.
+    (docs/data-audit.md §6). Продуктовая сторона закрыла вопрос 3 DESIGN-QUESTIONS
+    2026-08-29: в казахском интерфейсе показывается русская форма, а `name_kk`
+    заполняется в админке и синхронизацией не затирается (`ingest/mappers.py:158`) —
+    приложение подхватывает переводы без релиза.
 
     Вычисление одно на оба сериализатора игрока: разойдись копии, полное имя в карточке
     и подпись того же игрока в таймлайне матча оказались бы на разных языках.
@@ -172,6 +179,17 @@ class PlayerSerializer(PlayerNameMixin, serializers.ModelSerializer[Player]):
 
     is_legionnaire = serializers.BooleanField(read_only=True)
     team = TeamShortSerializer(read_only=True)
+    country_name = serializers.SerializerMethodField()
+
+    def get_country_name(self, obj: Player) -> str:
+        """Гражданство на языке запроса, а не в том виде, в каком его отдал источник.
+
+        Сырое значение приходит смесью языков («Казахстан», но «Ghana»), и в казахском
+        интерфейсе это выглядело бы случайным набором. Локализация здесь, а не на
+        клиенте: справочник стран — данные, и второй клиент (веб, неделя 7) получает их
+        готовыми.
+        """
+        return localized_country_name(obj.country_code, obj.country_name)
 
     class Meta:
         model = Player

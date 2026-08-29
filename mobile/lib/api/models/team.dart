@@ -24,7 +24,7 @@ abstract class Team with _$Team {
     required String city,
     @JsonKey(name: 'logo_url')
     required String logoUrl,
-    required Stadium stadium,
+    required Stadium? stadium,
     @JsonKey(name: 'name_kk')
     String? nameKk,
     @JsonKey(name: 'name_en')

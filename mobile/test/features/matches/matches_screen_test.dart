@@ -2,7 +2,7 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qfl/core/cache/cache_database.dart';
-import 'package:qfl/features/matches/widgets/data_age_banner.dart';
+import 'package:qfl/core/widgets/data_age_banner.dart';
 import 'package:qfl/features/matches/widgets/match_card.dart';
 
 import '../../support/app_harness.dart';

@@ -3,13 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:qfl/core/router/app_routes.dart';
 import 'package:qfl/core/router/app_shell.dart';
+import 'package:qfl/features/catalog/player_screen.dart';
+import 'package:qfl/features/catalog/team_screen.dart';
 import 'package:qfl/features/fantasy/fantasy_screen.dart';
 import 'package:qfl/features/leagues/leagues_screen.dart';
 import 'package:qfl/features/matches/matches_screen.dart';
 import 'package:qfl/features/profile/glyph_probe_screen.dart';
 import 'package:qfl/features/profile/profile_screen.dart';
 import 'package:qfl/features/standings/standings_screen.dart';
-import 'package:qfl/features/teams/team_screen.dart';
 
 /// Роутер приложения.
 ///
@@ -56,6 +57,12 @@ final routerProvider = Provider<GoRouter>((ref) {
           // ручной ввод), а не сбой: показываем экран клуба, которого нет,
           // вместо падения роутера.
           teamId: int.tryParse(state.pathParameters['id'] ?? '') ?? 0,
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.playerPattern,
+        builder: (context, state) => PlayerScreen(
+          playerId: int.tryParse(state.pathParameters['id'] ?? '') ?? 0,
         ),
       ),
     ],

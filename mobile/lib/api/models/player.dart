@@ -24,6 +24,15 @@ abstract class Player with _$Player {
     required String lastName,
     required TeamShort team,
     required PositionEnum position,
+
+    /// Гражданство на языке запроса, а не в том виде, в каком его отдал источник.
+    ///
+    /// Сырое значение приходит смесью языков («Казахстан», но «Ghana»), и в казахском.
+    /// интерфейсе это выглядело бы случайным набором. Локализация здесь, а не на.
+    /// клиенте: справочник стран — данные, и второй клиент (веб, неделя 7) получает их.
+    /// готовыми.
+    @JsonKey(name: 'country_name')
+    required String countryName,
     @JsonKey(name: 'is_legionnaire')
     required bool isLegionnaire,
     @JsonKey(name: 'name_kk')
@@ -34,8 +43,6 @@ abstract class Player with _$Player {
     int? jerseyNumber,
     @JsonKey(name: 'country_code')
     String? countryCode,
-    @JsonKey(name: 'country_name')
-    String? countryName,
     DateTime? birthday,
     @JsonKey(name: 'height_cm')
     int? heightCm,

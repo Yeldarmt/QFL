@@ -30,4 +30,13 @@ abstract final class AppRoutes {
 
   /// Адрес клуба.
   static String team(int id) => '/teams/$id';
+
+  /// Шаблон адреса карточки игрока для роутера.
+  ///
+  /// Игрок живёт вне веток нижней навигации по той же причине, что и клуб:
+  /// его открывают из состава клуба, а на неделе 7 — из таймлайна матча.
+  static const playerPattern = '/players/:id';
+
+  /// Адрес карточки игрока.
+  static String player(int id) => '/players/$id';
 }

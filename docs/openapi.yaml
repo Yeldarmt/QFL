@@ -777,7 +777,14 @@ components:
           maxLength: 2
         country_name:
           type: string
-          maxLength: 120
+          description: |-
+            Гражданство на языке запроса, а не в том виде, в каком его отдал источник.
+
+            Сырое значение приходит смесью языков («Казахстан», но «Ghana»), и в казахском
+            интерфейсе это выглядело бы случайным набором. Локализация здесь, а не на
+            клиенте: справочник стран — данные, и второй клиент (веб, неделя 7) получает их
+            готовыми.
+          readOnly: true
         birthday:
           type:
           - string
@@ -799,6 +806,7 @@ components:
           type: boolean
           readOnly: true
       required:
+      - country_name
       - first_name
       - id
       - is_legionnaire
@@ -950,7 +958,14 @@ components:
           maxLength: 2
         country_name:
           type: string
-          maxLength: 120
+          description: |-
+            Гражданство на языке запроса, а не в том виде, в каком его отдал источник.
+
+            Сырое значение приходит смесью языков («Казахстан», но «Ghana»), и в казахском
+            интерфейсе это выглядело бы случайным набором. Локализация здесь, а не на
+            клиенте: справочник стран — данные, и второй клиент (веб, неделя 7) получает их
+            готовыми.
+          readOnly: true
         birthday:
           type:
           - string
@@ -977,6 +992,7 @@ components:
             $ref: '#/components/schemas/PlayerSeasonStats'
           readOnly: true
       required:
+      - country_name
       - first_name
       - id
       - is_legionnaire
@@ -1257,8 +1273,9 @@ components:
           format: uri
           maxLength: 200
         stadium:
-          allOf:
+          oneOf:
           - $ref: '#/components/schemas/Stadium'
+          - type: 'null'
           readOnly: true
       required:
       - city

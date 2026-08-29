@@ -2,8 +2,7 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qfl/core/cache/cache_database.dart';
-import 'package:qfl/core/widgets/coming_soon_view.dart';
-import 'package:qfl/features/matches/widgets/data_age_banner.dart';
+import 'package:qfl/core/widgets/data_age_banner.dart';
 import 'package:qfl/features/standings/widgets/form_badges.dart';
 import 'package:qfl/features/standings/widgets/standings_table.dart';
 
@@ -14,6 +13,8 @@ import '../../support/fixtures.dart' as fixtures;
 const _configPath = '/api/v1/config/';
 const _standingsPath = '/api/v1/standings/';
 const _roundsPath = '/api/v1/matches/rounds/';
+const _teamPath = '/api/v1/teams/4/';
+const _squadPath = '/api/v1/teams/4/squad/';
 
 /// Цвет зоны Лиги чемпионов из `/config/` — им проверяется, что таблица
 /// красится по справочнику, а не по коду из строки.
@@ -67,6 +68,15 @@ void main() {
           form: 'WWWWW',
         ),
         fixtures.standing(position: 3, teamId: 2, teamName: 'Астана'),
+      ],
+      _teamPath: fixtures.fullTeam(
+        4,
+        'Қайрат',
+        city: 'Алматы',
+        foundedYear: 1954,
+      ),
+      _squadPath: [
+        fixtures.player(id: 7, name: 'Сағадат Тұрсынбай', teamId: 4),
       ],
     });
     database = CacheDatabase(NativeDatabase.memory());
@@ -131,9 +141,10 @@ void main() {
       await tester.tap(find.text('Қайрат'));
       await tester.pumpAndSettle();
 
-      // Экран клуба появится на этапе 6; роут уже настоящий.
-      expect(find.byType(ComingSoonView), findsOneWidget);
-      expect(find.text('Клуб'), findsWidgets);
+      // Заголовок экрана клуба — название самого клуба, а не слово «Клуб»,
+      // и состав того клуба, по которому нажали.
+      expect(find.text('Қайрат'), findsWidgets);
+      expect(find.text('Сағадат Тұрсынбай'), findsOneWidget);
     });
 
     testWidgets('без сети таблица показана из кеша с плашкой времени',
