@@ -69,5 +69,30 @@
   "calendarEmptyTitle": "Календаря пока нет",
   "calendarEmptyBody": "Расписание сезона ещё не опубликовано.",
   "scheduleTbdTitle": "Расписание уточняется",
-  "scheduleTbdBody": "Матчи этого тура ещё не опубликованы."
+  "scheduleTbdBody": "Матчи этого тура ещё не опубликованы.",
+
+  "standingsColumnClub": "Клуб",
+  "standingsColumnPlayed": "М",
+  "standingsColumnWins": "В",
+  "standingsColumnDraws": "Н",
+  "standingsColumnLosses": "П",
+  "standingsColumnGoalsFor": "МЗ",
+  "standingsColumnGoalsAgainst": "МП",
+  "standingsColumnGoalDifference": "РМ",
+  "standingsColumnPoints": "О",
+  "standingsColumnForm": "Форма",
+
+  "formLetterWin": "W",
+  "formLetterDraw": "D",
+  "formLetterLoss": "L",
+  "formWin": "Победа",
+  "formDraw": "Ничья",
+  "formLoss": "Поражение",
+
+  "standingsEmptyTitle": "Таблицы пока нет",
+  "standingsEmptyBody": "Таблица заполнится после старта сезона.",
+
+  "teamTitle": "Клуб",
+
+  "valueMissing": "—"
 }

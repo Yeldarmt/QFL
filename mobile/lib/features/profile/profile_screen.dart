@@ -67,8 +67,8 @@ class _ServerConfigLine extends ConsumerWidget {
         // `name` бэкенд отдаёт уже на языке запроса (`apps/models_base.py:89`),
         // поэтому строка заодно показывает, что `Accept-Language` доехал:
         // после переключения языка название лиги меняется вместе с интерфейсом.
-        final title = data.tournament?.name;
-        final season = data.currentSeason;
+        final title = data.value.tournament?.name;
+        final season = data.value.currentSeason;
         if (title == null || season == null) return const SizedBox.shrink();
         return Text('$title · $season', style: theme.textTheme.bodySmall);
       },

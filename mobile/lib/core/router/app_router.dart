@@ -9,6 +9,7 @@ import 'package:qfl/features/matches/matches_screen.dart';
 import 'package:qfl/features/profile/glyph_probe_screen.dart';
 import 'package:qfl/features/profile/profile_screen.dart';
 import 'package:qfl/features/standings/standings_screen.dart';
+import 'package:qfl/features/teams/team_screen.dart';
 
 /// Роутер приложения.
 ///
@@ -47,6 +48,15 @@ final routerProvider = Provider<GoRouter>((ref) {
             ],
           ),
         ],
+      ),
+      GoRoute(
+        path: AppRoutes.teamPattern,
+        builder: (context, state) => TeamScreen(
+          // Нечисловой идентификатор — это битая ссылка (диплинк из пуша или
+          // ручной ввод), а не сбой: показываем экран клуба, которого нет,
+          // вместо падения роутера.
+          teamId: int.tryParse(state.pathParameters['id'] ?? '') ?? 0,
+        ),
       ),
     ],
   );

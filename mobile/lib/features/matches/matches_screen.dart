@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qfl/api/export.dart';
-import 'package:qfl/core/api/api_exception.dart';
 import 'package:qfl/core/cache/cached.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
+import 'package:qfl/core/widgets/load_failure_view.dart';
+import 'package:qfl/core/widgets/scrollable_status.dart';
 import 'package:qfl/core/widgets/status_view.dart';
 import 'package:qfl/features/matches/data/live_overlay.dart';
 import 'package:qfl/features/matches/matches_providers.dart';
@@ -34,7 +35,7 @@ class _Calendar extends ConsumerWidget {
 
     return switch (rounds) {
       AsyncData(:final value) => _RoundsView(rounds: value),
-      AsyncError(:final error) => _LoadFailure(
+      AsyncError(:final error) => LoadFailureView(
           error: error,
           onRetry: () => ref.invalidate(roundsProvider),
         ),
@@ -99,7 +100,7 @@ class _RoundMatches extends ConsumerWidget {
 
     return switch (matches) {
       AsyncData(:final value) => _MatchesList(matches: value, live: live),
-      AsyncError(:final error) => _LoadFailure(
+      AsyncError(:final error) => LoadFailureView(
           error: error,
           onRetry: () => ref.invalidate(roundMatchesProvider),
         ),
@@ -132,7 +133,7 @@ class _MatchesList extends ConsumerWidget {
                 // сюда попадает лишь тур, из которого матчи убрали после того,
                 // как он открылся. Пустой список без объяснения читался бы как
                 // сбой загрузки.
-                ? _ScrollableStatus(
+                ? ScrollableStatus(
                     child: StatusView(
                       icon: Icons.event_note_outlined,
                       title: l10n.scheduleTbdTitle,
@@ -140,6 +141,9 @@ class _MatchesList extends ConsumerWidget {
                     ),
                   )
                 : ListView.separated(
+                    // В туре бывает один матч — без явной физики список не
+                    // прокручивается, и жест обновления не срабатывает.
+                    physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.all(AppSpacing.lg),
                     itemCount: shown.length,
                     separatorBuilder: (context, index) =>
@@ -152,51 +156,4 @@ class _MatchesList extends ConsumerWidget {
       ],
     );
   }
-}
-
-/// Ошибка загрузки, когда показать нечего.
-///
-/// Кеш сюда не попадает: пока он есть, §3.4 требует показать его с плашкой
-/// возраста, а не экран ошибки. Разделение «нет сети» и «сервер ответил
-/// ошибкой» пользователю не косметика: в первом случае помогает он сам, во
-/// втором — только ожидание.
-class _LoadFailure extends StatelessWidget {
-  const _LoadFailure({required this.error, required this.onRetry});
-
-  final Object error;
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppL10n.of(context);
-    final isOffline = error is ApiUnavailable || error is ApiTimeout;
-
-    return StatusView(
-      icon: isOffline ? Icons.wifi_off_outlined : Icons.error_outline,
-      title: isOffline ? l10n.offlineTitle : l10n.loadErrorTitle,
-      body: isOffline ? l10n.offlineBody : l10n.loadErrorBody,
-      action: FilledButton(onPressed: onRetry, child: Text(l10n.retry)),
-    );
-  }
-}
-
-/// Состояние без содержимого, которое всё равно можно потянуть для обновления.
-///
-/// Обычный `Center` жест обновления не ловит: `RefreshIndicator` слушает
-/// прокрутку, а прокручивать в пустом экране нечего.
-class _ScrollableStatus extends StatelessWidget {
-  const _ScrollableStatus({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-        builder: (context, constraints) => SingleChildScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: constraints.maxHeight),
-            child: child,
-          ),
-        ),
-      );
 }

@@ -8,5 +8,5 @@ import 'package:qfl/core/time/league_time.dart';
 /// без релиза приложения. Пока конфиг не доехал, показывается время
 /// устройства — старт экранами конфига не гейтится (решение от 2026-08-29).
 final leagueTimeProvider = Provider<LeagueTime>(
-  (ref) => LeagueTime.forZone(ref.watch(configProvider).value?.timezone),
+  (ref) => LeagueTime.forZone(ref.watch(configProvider).value?.value.timezone),
 );

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
+import 'package:qfl/core/theme/hex_color.dart';
 
 /// Плейсхолдер логотипа клуба: первая буква названия на фирменном цвете.
 ///
@@ -41,21 +42,25 @@ class ClubMonogram extends StatelessWidget {
             ? Colors.white
             : Colors.black;
 
-    return Container(
-      width: size,
-      height: size,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(AppRadius.sm),
-      ),
-      child: Text(
-        _letter,
-        style: theme.textTheme.titleMedium?.copyWith(
-          color: foreground,
-          // Буква масштабируется вместе с квадратом: монограмма стоит и в
-          // строке таблицы, и в шапке экрана клуба.
-          fontSize: size * 0.45,
+    // Монограмма заменяет логотип, а не подписывает клуб: скринридер иначе
+    // читал бы её букву отдельным словом («Қ Қайрат»).
+    return ExcludeSemantics(
+      child: Container(
+        width: size,
+        height: size,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: background,
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+        ),
+        child: Text(
+          _letter,
+          style: theme.textTheme.titleMedium?.copyWith(
+            color: foreground,
+            // Буква масштабируется вместе с квадратом: монограмма стоит и в
+            // строке таблицы, и в шапке экрана клуба.
+            fontSize: size * 0.45,
+          ),
         ),
       ),
     );
@@ -67,16 +72,4 @@ class ClubMonogram extends StatelessWidget {
     final trimmed = name.trim();
     return trimmed.isEmpty ? '' : trimmed.characters.first.toUpperCase();
   }
-}
-
-/// Разбирает цвет вида `#RRGGBB`.
-///
-/// Возвращает `null` на всём, что не разобралось: цвет приходит из внешнего
-/// источника через парсер, и доверять его формату нельзя.
-Color? parseHexColor(String? hex) {
-  if (hex == null) return null;
-  final value = hex.startsWith('#') ? hex.substring(1) : hex;
-  if (value.length != 6) return null;
-  final parsed = int.tryParse(value, radix: 16);
-  return parsed == null ? null : Color(0xFF000000 | parsed);
 }

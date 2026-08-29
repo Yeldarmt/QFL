@@ -85,7 +85,32 @@ void main() {
             // Минута матча — это число со штрихом: обозначение международное,
             // переводить в нём нечего.
             'matchMinute',
+            // Тире вместо отсутствующего значения — типографика, не текст.
+            'valueMissing',
+            // Буквы формы последних матчей: международная запись, одинаковая
+            // во всех локалях (решение kickoff этапа 5 — в казахском «жеңіс»
+            // и «жеңіліс» начинаются одинаково, однобуквенное сокращение
+            // получилось бы неоднозначным).
+            'formLetterWin',
+            'formLetterDraw',
+            'formLetterLoss',
+            if (language == AppLanguage.en) ...{
+              // Сокращения колонок таблицы: у лиги казахских нет, поэтому в
+              // казахской локали стоят международные — те же, что в
+              // английской (решение kickoff этапа 5).
+              'standingsColumnPlayed',
+              'standingsColumnWins',
+              'standingsColumnDraws',
+              'standingsColumnLosses',
+              'standingsColumnGoalsFor',
+              'standingsColumnGoalsAgainst',
+              'standingsColumnGoalDifference',
+              'standingsColumnPoints',
+            },
             if (language == AppLanguage.ru) ...{
+              'standingsColumnClub', // клуб
+              'standingsColumnForm', // форма
+              'teamTitle', // клуб
               'eventGoal', // гол
               'navFantasy', // фэнтези
               'navProfile', // профиль

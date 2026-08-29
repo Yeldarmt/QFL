@@ -69,5 +69,30 @@
   "calendarEmptyTitle": "No calendar yet",
   "calendarEmptyBody": "The season schedule has not been published yet.",
   "scheduleTbdTitle": "Schedule to be confirmed",
-  "scheduleTbdBody": "Matches of this round have not been published yet."
+  "scheduleTbdBody": "Matches of this round have not been published yet.",
+
+  "standingsColumnClub": "Club",
+  "standingsColumnPlayed": "P",
+  "standingsColumnWins": "W",
+  "standingsColumnDraws": "D",
+  "standingsColumnLosses": "L",
+  "standingsColumnGoalsFor": "GF",
+  "standingsColumnGoalsAgainst": "GA",
+  "standingsColumnGoalDifference": "GD",
+  "standingsColumnPoints": "Pts",
+  "standingsColumnForm": "Form",
+
+  "formLetterWin": "W",
+  "formLetterDraw": "D",
+  "formLetterLoss": "L",
+  "formWin": "Win",
+  "formDraw": "Draw",
+  "formLoss": "Loss",
+
+  "standingsEmptyTitle": "No table yet",
+  "standingsEmptyBody": "The table fills in once the season starts.",
+
+  "teamTitle": "Club",
+
+  "valueMissing": "—"
 }

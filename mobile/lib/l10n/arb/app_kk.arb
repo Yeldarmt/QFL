@@ -243,5 +243,90 @@
   "scheduleTbdBody": "Бұл турдың матчтары әлі жарияланбаған.",
   "@scheduleTbdBody": {
     "description": "Пояснение к туру без матчей."
+  },
+
+  "standingsColumnClub": "Клуб",
+  "@standingsColumnClub": {
+    "description": "Шапка колонки с названием клуба в турнирной таблице."
+  },
+  "standingsColumnPlayed": "P",
+  "@standingsColumnPlayed": {
+    "description": "Сыгранные матчи. В казахской и английской локалях — международные сокращения: казахских у лиги нет, а придумывать терминологию нельзя (решение kickoff этапа 5). В русской — из ТЗ §2.2."
+  },
+  "standingsColumnWins": "W",
+  "@standingsColumnWins": {
+    "description": "Победы."
+  },
+  "standingsColumnDraws": "D",
+  "@standingsColumnDraws": {
+    "description": "Ничьи."
+  },
+  "standingsColumnLosses": "L",
+  "@standingsColumnLosses": {
+    "description": "Поражения."
+  },
+  "standingsColumnGoalsFor": "GF",
+  "@standingsColumnGoalsFor": {
+    "description": "Мячи забитые."
+  },
+  "standingsColumnGoalsAgainst": "GA",
+  "@standingsColumnGoalsAgainst": {
+    "description": "Мячи пропущенные."
+  },
+  "standingsColumnGoalDifference": "GD",
+  "@standingsColumnGoalDifference": {
+    "description": "Разница мячей."
+  },
+  "standingsColumnPoints": "Pts",
+  "@standingsColumnPoints": {
+    "description": "Очки."
+  },
+  "standingsColumnForm": "Форма",
+  "@standingsColumnForm": {
+    "description": "Шапка колонки с формой последних матчей."
+  },
+
+  "formLetterWin": "W",
+  "@formLetterWin": {
+    "description": "Буква победы в форме последних матчей. Международная запись, одинакова во всех локалях: в казахском «жеңіс» и «жеңіліс» начинаются одинаково, и однобуквенное сокращение получилось бы неоднозначным (решение kickoff этапа 5)."
+  },
+  "formLetterDraw": "D",
+  "@formLetterDraw": {
+    "description": "Буква ничьей, во всех локалях одинакова."
+  },
+  "formLetterLoss": "L",
+  "@formLetterLoss": {
+    "description": "Буква поражения, во всех локалях одинакова."
+  },
+  "formWin": "Жеңіс",
+  "@formWin": {
+    "description": "Победа — подпись для скринридера: буква сама по себе непонятна на слух."
+  },
+  "formDraw": "Тең",
+  "@formDraw": {
+    "description": "Ничья — подпись для скринридера."
+  },
+  "formLoss": "Жеңіліс",
+  "@formLoss": {
+    "description": "Поражение — подпись для скринридера."
+  },
+
+  "standingsEmptyTitle": "Кесте әзірге бос",
+  "@standingsEmptyTitle": {
+    "description": "Бэкенд ответил, но строк в таблице нет — сезон ещё не начался."
+  },
+  "standingsEmptyBody": "Маусым басталған соң кесте толтырылады.",
+  "@standingsEmptyBody": {
+    "description": "Пояснение к пустой таблице."
+  },
+
+  "teamTitle": "Клуб",
+  "@teamTitle": {
+    "description": "Заголовок экрана клуба. Экран появится на этапе 6, роут адресуемый уже сейчас."
+  },
+
+  "valueMissing": "—",
+  "@valueMissing": {
+    "description": "Значения нет вовсе — в отличие от нуля. Тире, а не слово: стоит в ячейке таблицы шириной в два символа, во всех локалях одинаково."
   }
 }

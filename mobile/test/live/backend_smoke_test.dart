@@ -19,28 +19,31 @@ import 'package:qfl/features/matches/data/matches_repository.dart';
 /// схемы с тем, что бэкенд отдаёт по сети, — на этапе 1 именно живая проверка
 /// нашла затёртый заголовок `Vary`, которого не увидел ни один тест.
 void main() {
-  test('/api/v1/config/ отвечает и разбирается в типизированную модель', () async {
-    final api = createApiClient(currentLanguage: () => AppLanguage.kk);
+  test(
+    '/api/v1/config/ отвечает и разбирается в типизированную модель',
+    () async {
+      final api = createApiClient(currentLanguage: () => AppLanguage.kk);
 
-    final config = await callApi(() => api.v1.v1ConfigRetrieve());
+      final config = await callApi(() => api.v1.v1ConfigRetrieve());
 
-    expect(config.languages, contains('kk'));
-    expect(config.defaultLanguage, 'kk');
-    expect(config.timezone, 'Asia/Almaty');
-  });
+      expect(config.languages, contains('kk'));
+      expect(config.defaultLanguage, 'kk');
+      expect(config.timezone, 'Asia/Almaty');
+    },
+  );
 
   test('Accept-Language действительно меняет язык названий', () async {
     // Заголовок проставляется интерцептором, но проверить, что бэкенд его
     // слушает, можно только на живом ответе.
     final kk = await callApi(
-      () => createApiClient(currentLanguage: () => AppLanguage.kk)
-          .v1
-          .v1ConfigRetrieve(),
+      () =>
+          createApiClient(currentLanguage: () => AppLanguage.kk).v1
+              .v1ConfigRetrieve(),
     );
     final en = await callApi(
-      () => createApiClient(currentLanguage: () => AppLanguage.en)
-          .v1
-          .v1ConfigRetrieve(),
+      () =>
+          createApiClient(currentLanguage: () => AppLanguage.en).v1
+              .v1ConfigRetrieve(),
     );
 
     expect(kk.tournament?.name, kk.tournament?.nameKk);
@@ -105,5 +108,44 @@ void main() {
     expect(cached.value.first.kickoffAt, fresh.value.first.kickoffAt);
     expect(cached.value.first.homeTeam.name, fresh.value.first.homeTeam.name);
     expect(cached.isStale, isTrue);
+  });
+
+  test('таблица приходит целиком и с уникальными местами', () async {
+    // 16 клубов сезона-2026 (§2.3). Дубль места означал бы, что порядок
+    // строк на экране зависит от сортировки ответа, а не от данных.
+    final api = createApiClient(currentLanguage: () => AppLanguage.kk);
+
+    final rows = await callApi(() => api.v1.v1StandingsList());
+    final positions = rows.map((row) => row.position).toList();
+
+    expect(rows, hasLength(16));
+    expect(positions.toSet(), hasLength(16));
+    expect(positions, orderedEquals(List.generate(16, (i) => i + 1)));
+  });
+
+  test('коды зон в строках и в справочнике живут отдельно', () async {
+    // Фиксация расхождения, из-за которого клиент красит таблицу по
+    // диапазонам мест: код зоны в строке приходит от парсера, а справочник
+    // настраивает администратор. Тест не требует совпадения — он требует,
+    // чтобы диапазоны покрывали таблицу и по ним можно было красить.
+    final api = createApiClient(currentLanguage: () => AppLanguage.kk);
+
+    final config = await callApi(() => api.v1.v1ConfigRetrieve());
+    final rows = await callApi(() => api.v1.v1StandingsList());
+
+    expect(config.standingZones, isNotEmpty);
+    for (final zone in config.standingZones) {
+      expect(zone.positionFrom, lessThanOrEqualTo(zone.positionTo));
+      expect(zone.color, startsWith('#'));
+    }
+    // Первое место всегда попадает хотя бы в одну зону — иначе настройка зон
+    // на бэкенде не влияет на экран вовсе.
+    expect(
+      config.standingZones.where(
+        (z) => z.positionFrom <= 1 && z.positionTo >= 1,
+      ),
+      isNotEmpty,
+    );
+    expect(rows.first.position, 1);
   });
 }
