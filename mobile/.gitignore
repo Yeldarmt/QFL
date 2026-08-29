@@ -56,3 +56,10 @@ app.*.map.json
 # Нормализованная схема для генератора — промежуточный файл, источник правды
 # остаётся docs/openapi.yaml.
 build/openapi.normalized.yaml
+
+# Выход gen-l10n. Источник правды — .arb; `flutter run/build/test` при
+# `generate: true` перегенерирует эти файлы сам, и коммит дал бы вторую копию,
+# способную разойтись с ARB.
+/lib/l10n/app_l10n.dart
+/lib/l10n/app_l10n_*.dart
+/l10n_untranslated.json

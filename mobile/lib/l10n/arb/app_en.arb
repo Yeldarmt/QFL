@@ -1,0 +1,57 @@
+{
+  "@@locale": "en",
+
+  "appTitle": "QFL",
+
+  "navFantasy": "Fantasy",
+  "navMatches": "Matches",
+  "navStandings": "Table",
+  "navLeagues": "Leagues",
+  "navProfile": "Profile",
+
+  "comingSoonTitle": "Coming soon",
+  "comingSoonBody": "This section is under construction.",
+
+  "languageSectionTitle": "Language",
+  "languageNameKk": "Қазақша",
+  "languageNameRu": "Русский",
+  "languageNameEn": "English",
+
+  "languagePromptTitle": "Choose your language",
+  "languagePromptBody": "The app opens in Kazakh. Switch the language if you prefer.",
+  "languagePromptConfirm": "Continue",
+
+  "profileTitle": "Profile",
+  "glyphProbeTitle": "Font check",
+  "glyphProbeBody": "If every letter renders, the font is wired correctly.",
+
+  "unknownCode": "Unknown",
+
+  "matchStatusScheduled": "Scheduled",
+  "matchStatusLive": "Live",
+  "matchStatusHalftime": "Half-time",
+  "matchStatusFinished": "Finished",
+  "matchStatusPostponed": "Postponed",
+  "matchStatusTechnicalDefeat": "Technical defeat",
+
+  "positionGoalkeeper": "Goalkeeper",
+  "positionDefender": "Defender",
+  "positionMidfielder": "Midfielder",
+  "positionForward": "Forward",
+
+  "eventGoal": "Goal",
+  "eventPenaltyGoal": "Penalty scored",
+  "eventPenaltyMissed": "Penalty missed",
+  "eventOwnGoal": "Own goal",
+  "eventYellowCard": "Yellow card",
+  "eventSecondYellow": "Second yellow card",
+  "eventRedCard": "Red card",
+  "eventSubstitution": "Substitution",
+
+  "fieldTypeNatural": "Natural grass",
+  "fieldTypeArtificial": "Artificial turf",
+  "fieldTypeHybrid": "Hybrid turf",
+
+  "tournamentKindLeague": "League",
+  "tournamentKindCup": "Cup"
+}

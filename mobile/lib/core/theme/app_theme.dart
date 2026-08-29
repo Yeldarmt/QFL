@@ -1,0 +1,140 @@
+import 'package:flutter/material.dart';
+import 'package:qfl/core/theme/app_colors.dart';
+import 'package:qfl/core/theme/app_spacing.dart';
+import 'package:qfl/core/theme/app_typography.dart';
+
+/// Сборка [ThemeData] приложения.
+///
+/// Светлой темы на неделе 3 нет: §8 требует тёмную по умолчанию, а вторая
+/// палитра без макетов — это придуманные цвета, которые всё равно переделают.
+/// Когда она понадобится, здесь появится `light` рядом с [dark], и виджеты
+/// менять не придётся — они уже читают `colorScheme`, а не константы.
+abstract final class AppTheme {
+  /// Тёмная тема — единственная на этой неделе.
+  static ThemeData get dark {
+    final colorScheme = const ColorScheme.dark().copyWith(
+      primary: AppColors.accent,
+      onPrimary: AppColors.onAccent,
+      secondary: AppColors.accent,
+      onSecondary: AppColors.onAccent,
+      surface: AppColors.surface,
+      onSurface: AppColors.textPrimary,
+      surfaceContainerHighest: AppColors.surfaceRaised,
+      onSurfaceVariant: AppColors.textSecondary,
+      outline: AppColors.outline,
+      outlineVariant: AppColors.outline,
+      error: AppColors.error,
+      onError: AppColors.onError,
+    );
+
+    return ThemeData(
+      brightness: Brightness.dark,
+      colorScheme: colorScheme,
+      scaffoldBackgroundColor: AppColors.background,
+      fontFamily: AppTypography.fontFamily,
+      textTheme: AppTypography.textTheme,
+      appBarTheme: AppBarTheme(
+        backgroundColor: AppColors.background,
+        foregroundColor: AppColors.textPrimary,
+        surfaceTintColor: Colors.transparent,
+        centerTitle: false,
+        titleTextStyle: AppTypography.textTheme.titleLarge,
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: AppColors.surface,
+        indicatorColor: AppColors.surfaceRaised,
+        surfaceTintColor: Colors.transparent,
+        // Подписи видны всегда: пять разделов недели 3 пользователю ещё
+        // незнакомы, и одни иконки читаются гаданием.
+        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+        labelTextStyle: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? AppTypography.textTheme.labelMedium
+              : AppTypography.textTheme.labelMedium
+                  ?.copyWith(color: AppColors.textSecondary),
+        ),
+        iconTheme: WidgetStateProperty.resolveWith(
+          (states) => IconThemeData(
+            color: states.contains(WidgetState.selected)
+                ? AppColors.accent
+                : AppColors.textSecondary,
+          ),
+        ),
+      ),
+      cardTheme: CardThemeData(
+        color: AppColors.surface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        margin: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+        ),
+      ),
+      dividerTheme: const DividerThemeData(
+        color: AppColors.outline,
+        thickness: 1,
+        space: 1,
+      ),
+      listTileTheme: const ListTileThemeData(
+        iconColor: AppColors.textSecondary,
+        textColor: AppColors.textPrimary,
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: AppColors.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(AppRadius.lg),
+          ),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: AppColors.accent,
+          foregroundColor: AppColors.onAccent,
+          textStyle: AppTypography.textTheme.labelLarge,
+          minimumSize: const Size.fromHeight(48),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+          ),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: AppColors.accent,
+          textStyle: AppTypography.textTheme.labelLarge,
+        ),
+      ),
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: SegmentedButton.styleFrom(
+          backgroundColor: AppColors.surface,
+          foregroundColor: AppColors.textSecondary,
+          selectedBackgroundColor: AppColors.accent,
+          selectedForegroundColor: AppColors.onAccent,
+          side: const BorderSide(color: AppColors.outline),
+          textStyle: AppTypography.textTheme.labelLarge,
+        ),
+      ),
+      tooltipTheme: TooltipThemeData(
+        // Material 3 берёт подложку подсказки из `inverseSurface`, а он в
+        // тёмной схеме светлый — подсказка выходила белой плашкой посреди
+        // тёмного интерфейса. Задаётся явно, а не подкруткой inverseSurface:
+        // тот участвует и в других ролях.
+        decoration: BoxDecoration(
+          color: AppColors.surfaceRaised,
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+        ),
+        textStyle: AppTypography.textTheme.bodySmall
+            ?.copyWith(color: AppColors.textPrimary),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: AppColors.surfaceRaised,
+        contentTextStyle: AppTypography.textTheme.bodyMedium,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+        ),
+      ),
+    );
+  }
+}

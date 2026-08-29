@@ -39,5 +39,12 @@ jobs:
       # build_runner отдельным шагом: его выход в репозиторий не коммитится,
       # но без него analyze и тесты не соберутся.
       - run: dart run build_runner build
+
+      # gen-l10n тоже отдельным шагом, и по той же причине: ARB — источник
+      # правды, класс AppL10n в репозиторий не коммитится. `flutter test` и
+      # `flutter run` генерируют его сами, а `flutter analyze` — нет, и на
+      # свежем клоне без этого шага он падает с `uri_does_not_exist`.
+      - run: flutter gen-l10n
+
       - run: flutter analyze
       - run: flutter test

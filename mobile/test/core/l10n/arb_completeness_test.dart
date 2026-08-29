@@ -1,0 +1,100 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:qfl/core/l10n/app_language.dart';
+
+/// Ключи локали без метаданных (`@ключ` и `@@locale`).
+Set<String> keysOf(AppLanguage language) {
+  final file = File('lib/l10n/arb/app_${language.code}.arb');
+  final json = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
+  return json.keys.where((key) => !key.startsWith('@')).toSet();
+}
+
+Map<String, String> stringsOf(AppLanguage language) {
+  final file = File('lib/l10n/arb/app_${language.code}.arb');
+  final json = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
+  return {
+    for (final entry in json.entries)
+      if (!entry.key.startsWith('@')) entry.key: entry.value as String,
+  };
+}
+
+void main() {
+  group('ARB', () {
+    test('у каждого языка приложения есть свой файл', () {
+      for (final language in AppLanguage.values) {
+        expect(
+          File('lib/l10n/arb/app_${language.code}.arb').existsSync(),
+          isTrue,
+          reason: 'нет локали ${language.code}',
+        );
+      }
+    });
+
+    test('состав ключей совпадает во всех локалях', () {
+      // Недостающий ключ `gen-l10n` молча заменяет строкой из шаблона, то есть
+      // казахской: русский интерфейс начинает говорить по-казахски местами,
+      // и заметно это только глазами на нужном экране.
+      final template = keysOf(AppLanguage.kk);
+
+      for (final language in AppLanguage.values) {
+        expect(
+          keysOf(language),
+          template,
+          reason: 'состав ключей ${language.code} разошёлся с шаблоном kk',
+        );
+      }
+    });
+
+    test('шаблонная локаль описывает каждый ключ', () {
+      // Описание — единственное, что объясняет переводчику и следующему
+      // разработчику, где строка появляется и почему звучит именно так.
+      final file = File('lib/l10n/arb/app_kk.arb');
+      final json = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
+
+      for (final key in keysOf(AppLanguage.kk)) {
+        final meta = json['@$key'] as Map<String, dynamic>?;
+        expect(
+          meta?['description'],
+          isNotNull,
+          reason: 'ключ $key без описания',
+        );
+      }
+    });
+
+    test('русская и английская локали переведены, а не скопированы', () {
+      final kk = stringsOf(AppLanguage.kk);
+
+      for (final language in [AppLanguage.ru, AppLanguage.en]) {
+        final strings = stringsOf(language);
+        final copied = strings.entries
+            .where((entry) => entry.value == kk[entry.key])
+            .map((entry) => entry.key)
+            .toSet();
+
+        // Часть строк совпадает с казахскими законно: бренд и названия языков
+        // на себе самих — а в русском ещё и заимствования, которые в обоих
+        // языках пишутся одинаково. Всё остальное совпадать не должно.
+        expect(
+          copied.difference({
+            'appTitle',
+            'languageNameKk',
+            'languageNameRu',
+            'languageNameEn',
+            if (language == AppLanguage.ru) ...{
+              'eventGoal', // гол
+              'navFantasy', // фэнтези
+              'navProfile', // профиль
+              'profileTitle',
+              'tournamentKindLeague', // лига
+              'tournamentKindCup', // кубок
+            },
+          }),
+          isEmpty,
+          reason: 'в ${language.code} остались казахские строки',
+        );
+      }
+    });
+  });
+}

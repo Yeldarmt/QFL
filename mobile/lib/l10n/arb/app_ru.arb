@@ -1,0 +1,57 @@
+{
+  "@@locale": "ru",
+
+  "appTitle": "QFL",
+
+  "navFantasy": "Фэнтези",
+  "navMatches": "Матчи",
+  "navStandings": "Таблица",
+  "navLeagues": "Лиги",
+  "navProfile": "Профиль",
+
+  "comingSoonTitle": "Скоро",
+  "comingSoonBody": "Этот раздел в разработке.",
+
+  "languageSectionTitle": "Язык",
+  "languageNameKk": "Қазақша",
+  "languageNameRu": "Русский",
+  "languageNameEn": "English",
+
+  "languagePromptTitle": "Выберите язык",
+  "languagePromptBody": "Приложение открывается на казахском. При желании переключите язык.",
+  "languagePromptConfirm": "Продолжить",
+
+  "profileTitle": "Профиль",
+  "glyphProbeTitle": "Проба шрифта",
+  "glyphProbeBody": "Если видны все буквы, шрифт подключён верно.",
+
+  "unknownCode": "Неизвестно",
+
+  "matchStatusScheduled": "Не начался",
+  "matchStatusLive": "Идёт",
+  "matchStatusHalftime": "Перерыв",
+  "matchStatusFinished": "Завершён",
+  "matchStatusPostponed": "Перенесён",
+  "matchStatusTechnicalDefeat": "Техническое поражение",
+
+  "positionGoalkeeper": "Вратарь",
+  "positionDefender": "Защитник",
+  "positionMidfielder": "Полузащитник",
+  "positionForward": "Нападающий",
+
+  "eventGoal": "Гол",
+  "eventPenaltyGoal": "Забитый пенальти",
+  "eventPenaltyMissed": "Незабитый пенальти",
+  "eventOwnGoal": "Автогол",
+  "eventYellowCard": "Жёлтая карточка",
+  "eventSecondYellow": "Вторая жёлтая карточка",
+  "eventRedCard": "Красная карточка",
+  "eventSubstitution": "Замена",
+
+  "fieldTypeNatural": "Естественный газон",
+  "fieldTypeArtificial": "Искусственный газон",
+  "fieldTypeHybrid": "Гибридный газон",
+
+  "tournamentKindLeague": "Лига",
+  "tournamentKindCup": "Кубок"
+}

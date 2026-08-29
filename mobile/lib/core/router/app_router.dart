@@ -1,0 +1,58 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:qfl/core/router/app_routes.dart';
+import 'package:qfl/core/router/app_shell.dart';
+import 'package:qfl/features/fantasy/fantasy_screen.dart';
+import 'package:qfl/features/leagues/leagues_screen.dart';
+import 'package:qfl/features/matches/matches_screen.dart';
+import 'package:qfl/features/profile/glyph_probe_screen.dart';
+import 'package:qfl/features/profile/profile_screen.dart';
+import 'package:qfl/features/standings/standings_screen.dart';
+
+/// Роутер приложения.
+///
+/// Собирается один раз и не пересоздаётся при смене языка: заголовки берут
+/// строки из `AppL10n` в своих `build`, а пересборка роутера сбросила бы
+/// открытые экраны.
+final routerProvider = Provider<GoRouter>((ref) {
+  return GoRouter(
+    // Фэнтези — первый таб (§8), но стартовый экран недели 3 — «Матчи»:
+    // до недели 6 в фэнтези заглушка, и открывать приложение в неё значит
+    // показывать «раздел в разработке» вместо содержимого.
+    initialLocation: AppRoutes.matches,
+    routes: [
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, navigationShell) =>
+            AppShell(navigationShell: navigationShell),
+        branches: [
+          _branch(AppRoutes.fantasy, const FantasyScreen()),
+          _branch(AppRoutes.matches, const MatchesScreen()),
+          _branch(AppRoutes.standings, const StandingsScreen()),
+          _branch(AppRoutes.leagues, const LeaguesScreen()),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.profile,
+                builder: (context, state) => const ProfileScreen(),
+                routes: [
+                  GoRoute(
+                    // Вложенный путь пишется относительным: `go_router`
+                    // склеит его с родительским в AppRoutes.glyphProbe.
+                    path: 'glyphs',
+                    builder: (context, state) => const GlyphProbeScreen(),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      ),
+    ],
+  );
+});
+
+/// Ветка нижней навигации из одного экрана.
+StatefulShellBranch _branch(String path, Widget screen) => StatefulShellBranch(
+      routes: [GoRoute(path: path, builder: (context, state) => screen)],
+    );

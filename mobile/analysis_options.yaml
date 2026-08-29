@@ -6,6 +6,8 @@ analyzer:
     # Сгенерированный код: источник правды — docs/openapi.yaml, править руками нечего,
     # а линтеру он не подчиняется by design.
     - lib/api/**
+    # Выход gen-l10n: источник правды — lib/l10n/arb/*.arb.
+    - lib/l10n/app_l10n*.dart
     - "**/*.g.dart"
     - "**/*.freezed.dart"
     - build/**

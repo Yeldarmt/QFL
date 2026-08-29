@@ -1,0 +1,183 @@
+{
+  "@@locale": "kk",
+
+  "appTitle": "QFL",
+  "@appTitle": {
+    "description": "Название приложения. Бренд, во всех локалях одинаков — но живёт в ARB, потому что попадает в заголовок окна и в системный переключатель задач."
+  },
+
+  "navFantasy": "Фэнтези",
+  "@navFantasy": {
+    "description": "Нижняя навигация: фэнтези — ядро продукта и первый таб (§8)."
+  },
+  "navMatches": "Матчтар",
+  "@navMatches": {
+    "description": "Нижняя навигация: матчи."
+  },
+  "navStandings": "Кесте",
+  "@navStandings": {
+    "description": "Нижняя навигация: турнирная таблица."
+  },
+  "navLeagues": "Лигалар",
+  "@navLeagues": {
+    "description": "Нижняя навигация: приватные лиги фэнтези."
+  },
+  "navProfile": "Профиль",
+  "@navProfile": {
+    "description": "Нижняя навигация: профиль пользователя."
+  },
+
+  "comingSoonTitle": "Жақында",
+  "@comingSoonTitle": {
+    "description": "Заголовок экрана-заглушки для разделов, которые появятся на неделях 5–6."
+  },
+  "comingSoonBody": "Бұл бөлім әзірленуде.",
+  "@comingSoonBody": {
+    "description": "Пояснение на экране-заглушке."
+  },
+
+  "languageSectionTitle": "Тіл",
+  "@languageSectionTitle": {
+    "description": "Заголовок блока выбора языка в профиле."
+  },
+  "languageNameKk": "Қазақша",
+  "@languageNameKk": {
+    "description": "Название казахского языка. Не переводится: язык в списке подписан на себе самом, иначе носитель не найдёт свой (§3.1)."
+  },
+  "languageNameRu": "Русский",
+  "@languageNameRu": {
+    "description": "Название русского языка, подписано на себе самом."
+  },
+  "languageNameEn": "English",
+  "@languageNameEn": {
+    "description": "Название английского языка, подписано на себе самом."
+  },
+
+  "languagePromptTitle": "Тілді таңдаңыз",
+  "@languagePromptTitle": {
+    "description": "Заголовок предложения сменить язык при первом запуске (§3.1)."
+  },
+  "languagePromptBody": "Қолданба қазақ тілінде ашылады. Қаласаңыз, басқа тілге ауысыңыз.",
+  "@languagePromptBody": {
+    "description": "Пояснение при первом запуске: интерфейс казахский независимо от языка системы, сменить можно сразу."
+  },
+  "languagePromptConfirm": "Жалғастыру",
+  "@languagePromptConfirm": {
+    "description": "Кнопка, подтверждающая выбор языка при первом запуске."
+  },
+
+  "profileTitle": "Профиль",
+  "@profileTitle": {
+    "description": "Заголовок экрана профиля."
+  },
+  "glyphProbeTitle": "Қаріп сынағы",
+  "@glyphProbeTitle": {
+    "description": "Заголовок экрана проверки казахских глифов — им пользуются на этапе 8 на живых устройствах."
+  },
+  "glyphProbeBody": "Барлық әріп көрініп тұрса, қаріп дұрыс қосылған.",
+  "@glyphProbeBody": {
+    "description": "Пояснение на экране проверки глифов: критерий успеха — ни одного прямоугольника."
+  },
+
+  "unknownCode": "Белгісіз",
+  "@unknownCode": {
+    "description": "Фолбэк для кода, которого нет в приложении. Сам код показать нечем: сгенерированный клиент сводит незнакомое значение к $unknown и теряет исходную строку."
+  },
+
+  "matchStatusScheduled": "Басталған жоқ",
+  "@matchStatusScheduled": {
+    "description": "Статус матча scheduled. Бэкенд отдаёт только код, подпись собирает клиент (apps/matches/serializers.py:1-5)."
+  },
+  "matchStatusLive": "Жүріп жатыр",
+  "@matchStatusLive": {
+    "description": "Статус матча live."
+  },
+  "matchStatusHalftime": "Үзіліс",
+  "@matchStatusHalftime": {
+    "description": "Статус матча halftime."
+  },
+  "matchStatusFinished": "Аяқталды",
+  "@matchStatusFinished": {
+    "description": "Статус матча finished."
+  },
+  "matchStatusPostponed": "Кейінге қалдырылды",
+  "@matchStatusPostponed": {
+    "description": "Статус матча postponed."
+  },
+  "matchStatusTechnicalDefeat": "Техникалық жеңіліс",
+  "@matchStatusTechnicalDefeat": {
+    "description": "Статус матча technical_defeat."
+  },
+
+  "positionGoalkeeper": "Қақпашы",
+  "@positionGoalkeeper": {
+    "description": "Амплуа GK."
+  },
+  "positionDefender": "Қорғаушы",
+  "@positionDefender": {
+    "description": "Амплуа DEF."
+  },
+  "positionMidfielder": "Жартылай қорғаушы",
+  "@positionMidfielder": {
+    "description": "Амплуа MID."
+  },
+  "positionForward": "Шабуылшы",
+  "@positionForward": {
+    "description": "Амплуа FWD."
+  },
+
+  "eventGoal": "Гол",
+  "@eventGoal": {
+    "description": "Событие матча goal."
+  },
+  "eventPenaltyGoal": "Пенальтиден гол",
+  "@eventPenaltyGoal": {
+    "description": "Событие матча penalty_goal."
+  },
+  "eventPenaltyMissed": "Пенальти соғылмады",
+  "@eventPenaltyMissed": {
+    "description": "Событие матча penalty_missed."
+  },
+  "eventOwnGoal": "Өз қақпасына гол",
+  "@eventOwnGoal": {
+    "description": "Событие матча own_goal."
+  },
+  "eventYellowCard": "Сары карточка",
+  "@eventYellowCard": {
+    "description": "Событие матча yellow_card."
+  },
+  "eventSecondYellow": "Екінші сары карточка",
+  "@eventSecondYellow": {
+    "description": "Событие матча second_yellow."
+  },
+  "eventRedCard": "Қызыл карточка",
+  "@eventRedCard": {
+    "description": "Событие матча red_card."
+  },
+  "eventSubstitution": "Ауыстыру",
+  "@eventSubstitution": {
+    "description": "Событие матча substitution."
+  },
+
+  "fieldTypeNatural": "Табиғи шөп",
+  "@fieldTypeNatural": {
+    "description": "Тип газона natural."
+  },
+  "fieldTypeArtificial": "Жасанды шөп",
+  "@fieldTypeArtificial": {
+    "description": "Тип газона artificial."
+  },
+  "fieldTypeHybrid": "Аралас шөп",
+  "@fieldTypeHybrid": {
+    "description": "Тип газона hybrid."
+  },
+
+  "tournamentKindLeague": "Лига",
+  "@tournamentKindLeague": {
+    "description": "Вид турнира league."
+  },
+  "tournamentKindCup": "Кубок",
+  "@tournamentKindCup": {
+    "description": "Вид турнира cup."
+  }
+}

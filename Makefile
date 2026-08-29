@@ -3,7 +3,7 @@ COMPOSE := docker compose
 BACKEND := $(COMPOSE) run --rm web
 
 help: ## Список команд
-	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
+	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
 
 up: ## Поднять окружение (web/worker/beat/postgres/redis)
 	$(COMPOSE) up -d --build
@@ -65,6 +65,9 @@ schema: ## Выгрузить OpenAPI-схему (источник правды 
 gen-api: schema gen-api-only ## Выгрузить схему и перегенерировать Dart-клиент
 
 # То же самое без похода в контейнер — для CI, где схема берётся из репозитория.
+gen-l10n: ## Сгенерировать класс локализации из mobile/lib/l10n/arb/*.arb
+	cd mobile && flutter gen-l10n
+
 gen-api-only: ## Перегенерировать Dart-клиент из docs/openapi.yaml
 	cd mobile && dart run tool/normalize_openapi.dart \
 		../docs/openapi.yaml build/openapi.normalized.yaml
@@ -74,4 +77,4 @@ gen-api-only: ## Перегенерировать Dart-клиент из docs/op
 landing-dev: ## Dev-сервер лендинга
 	cd landing && yarn dev
 
-.PHONY: help up down logs migrate makemigrations superuser seed-mock schedule zones backfill ingest-once shell lint fmt type test schema gen-api gen-api-only landing-dev
+.PHONY: help up down logs migrate makemigrations superuser seed-mock schedule zones backfill ingest-once shell lint fmt type test schema gen-api gen-api-only gen-l10n landing-dev
