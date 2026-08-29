@@ -1,23 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:qfl/api/export.dart';
+import 'package:qfl/core/football/positions.dart';
 import 'package:qfl/core/l10n/enum_labels.dart';
 import 'package:qfl/core/router/app_routes.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
 import 'package:qfl/l10n/app_l10n.dart';
-
-/// Порядок амплуа в составе — футбольный, от ворот к атаке (§2.3).
-///
-/// Бэкенд сортирует состав по коду амплуа, то есть по алфавиту: DEF, FWD, GK,
-/// MID. Читать состав в таком порядке невозможно, поэтому группировка — здесь;
-/// менять сортировку на бэкенде значило бы зашить в контракт представление
-/// одного экрана.
-const List<PositionEnum> _positionOrder = [
-  PositionEnum.gk,
-  PositionEnum.def,
-  PositionEnum.mid,
-  PositionEnum.fwd,
-];
 
 /// Состав клуба, сгруппированный по амплуа (§2.3).
 class SquadList extends StatelessWidget {
@@ -30,7 +18,7 @@ class SquadList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppL10n.of(context);
-    final groups = _groupByPosition(players);
+    final groups = groupByPosition(players, (player) => player.position);
 
     return ListView.builder(
       itemCount: groups.length,
@@ -42,26 +30,6 @@ class SquadList extends StatelessWidget {
         );
       },
     );
-  }
-
-  /// Группы в порядке [_positionOrder]; пустые амплуа заголовка не получают.
-  ///
-  /// Незнакомое клиенту амплуа не теряется: генератор сводит его к `$unknown`,
-  /// и такая группа встаёт в конец с общей подписью — молча спрятать игрока
-  /// хуже, чем показать его под непонятным заголовком.
-  static List<(PositionEnum, List<Player>)> _groupByPosition(
-    List<Player> players,
-  ) {
-    final byPosition = <PositionEnum, List<Player>>{};
-    for (final player in players) {
-      byPosition.putIfAbsent(player.position, () => []).add(player);
-    }
-
-    final known = _positionOrder
-        .where(byPosition.containsKey)
-        .map((position) => (position, byPosition.remove(position)!));
-    final rest = byPosition.entries.map((entry) => (entry.key, entry.value));
-    return [...known, ...rest];
   }
 }
 

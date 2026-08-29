@@ -4,12 +4,12 @@ import 'package:qfl/api/export.dart';
 import 'package:qfl/core/cache/cached.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
 import 'package:qfl/core/widgets/data_age_banner.dart';
+import 'package:qfl/core/widgets/fact_row.dart';
 import 'package:qfl/core/widgets/load_failure_view.dart';
 import 'package:qfl/core/widgets/scrollable_status.dart';
 import 'package:qfl/core/widgets/status_view.dart';
 import 'package:qfl/features/catalog/catalog_providers.dart';
 import 'package:qfl/features/catalog/widgets/club_logo.dart';
-import 'package:qfl/features/catalog/widgets/fact_row.dart';
 import 'package:qfl/features/catalog/widgets/squad_list.dart';
 import 'package:qfl/l10n/app_l10n.dart';
 

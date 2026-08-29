@@ -94,6 +94,10 @@ void main() {
             'formLetterWin',
             'formLetterDraw',
             'formLetterLoss',
+            // Счёт матча — две цифры и разделитель: переводить нечего, но
+            // строка живёт в ARB, чтобы разделитель не оказался склейкой
+            // в коде.
+            'matchScore',
             if (language == AppLanguage.en) ...{
               // Сокращения колонок таблицы: у лиги казахских нет, поэтому в
               // казахской локали стоят международные — те же, что в
@@ -118,6 +122,10 @@ void main() {
               'tournamentKindLeague', // лига
               'tournamentKindCup', // кубок
               'playerLegionnaire', // легионер
+              'matchTitle', // матч
+              'matchFactStadium', // стадион
+              'lineupFormation', // схема
+              'lineupCaptain', // капитан
             },
           }),
           isEmpty,

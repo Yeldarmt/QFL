@@ -7,6 +7,7 @@ import 'package:qfl/features/catalog/player_screen.dart';
 import 'package:qfl/features/catalog/team_screen.dart';
 import 'package:qfl/features/fantasy/fantasy_screen.dart';
 import 'package:qfl/features/leagues/leagues_screen.dart';
+import 'package:qfl/features/matches/match_screen.dart';
 import 'package:qfl/features/matches/matches_screen.dart';
 import 'package:qfl/features/profile/glyph_probe_screen.dart';
 import 'package:qfl/features/profile/profile_screen.dart';
@@ -57,6 +58,15 @@ final routerProvider = Provider<GoRouter>((ref) {
           // ручной ввод), а не сбой: показываем экран клуба, которого нет,
           // вместо падения роутера.
           teamId: int.tryParse(state.pathParameters['id'] ?? '') ?? 0,
+        ),
+      ),
+      GoRoute(
+        // Путь длиннее ветки нижней навигации (`/matches`), поэтому экран
+        // матча открывается поверх оболочки, а не внутри вкладки: `go_router`
+        // выбирает точное совпадение, и `/matches` остаётся за вкладкой.
+        path: AppRoutes.matchPattern,
+        builder: (context, state) => MatchScreen(
+          matchId: int.tryParse(state.pathParameters['id'] ?? '') ?? 0,
         ),
       ),
       GoRoute(

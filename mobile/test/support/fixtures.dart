@@ -223,3 +223,154 @@ Map<String, Object?> seasonStats({
       'goals_conceded': goalsConceded,
       'computed_at': '2026-08-29T10:00:00Z',
     };
+
+/// Стадион в детали матча.
+///
+/// `name_kk` пуст: живой источник не заполнил его ни у одного из
+/// восемнадцати стадионов, и фикстура «как хотелось бы» прятала бы ровно тот
+/// случай, который экран и обрабатывает.
+Map<String, Object?> stadium({
+  int id = 21,
+  String name = 'Оқжетпес',
+  String city = 'Көкшетау',
+}) =>
+    {
+      'id': id,
+      'name': name,
+      'name_kk': '',
+      'name_ru': name,
+      'name_en': name,
+      'city': city,
+      'city_kk': '',
+      'capacity': null,
+      'field_type': 'artificial',
+      'address': '',
+    };
+
+/// Игрок в справочнике участников матча.
+Map<String, Object?> matchPlayer({
+  required int id,
+  required String name,
+  String position = 'MID',
+}) =>
+    {
+      'id': id,
+      'name': name,
+      'name_kk': '',
+      'name_en': '',
+      'first_name': name.split(' ').first,
+      'last_name': name.split(' ').last,
+      'position': position,
+    };
+
+/// Событие матча.
+Map<String, Object?> matchEvent({
+  required int id,
+  required String type,
+  required int minute,
+  required int teamId,
+  required int playerId,
+  int? assistPlayerId,
+  int? relatedPlayerId,
+  int? half = 1,
+  bool isVoided = false,
+}) =>
+    {
+      'id': id,
+      'event_type': type,
+      'minute': minute,
+      'half': half,
+      'team': teamId,
+      'player': playerId,
+      'assist_player': assistPlayerId,
+      'related_player': relatedPlayerId,
+      'is_voided': isVoided,
+    };
+
+/// Заявка игрока на матч.
+Map<String, Object?> lineupSlot({
+  required int id,
+  required int teamId,
+  required int playerId,
+  required bool isStarter,
+  int jerseyNumber = 10,
+  String position = 'MID',
+  bool isCaptain = false,
+}) =>
+    {
+      'id': id,
+      'team': teamId,
+      'player': playerId,
+      'jersey_number': jerseyNumber,
+      'position': position,
+      'field_position': 'C',
+      'is_starter': isStarter,
+      'is_captain': isCaptain,
+    };
+
+/// Матч целиком, как его отдаёт `/matches/{id}/`.
+///
+/// По умолчанию — сыгранный матч без событий и составов: их добавляет тест,
+/// которому они нужны. Так фикстура не обещает экрану данных, которых у
+/// запланированного матча не бывает.
+Map<String, Object?> matchDetail({
+  required int id,
+  int round = 2,
+  String home = 'Оқжетпес',
+  String away = 'Елімай',
+  int homeId = 1,
+  int awayId = 2,
+  String status = 'finished',
+  bool isLive = false,
+  int? homeScore = 1,
+  int? awayScore = 1,
+  int? minute,
+  int? attendance = 1500,
+  String referee = 'Данияр Сахи',
+  String homeFormation = '3-4-3',
+  String awayFormation = '4-2-3-1',
+  String homeCoach = 'Ринат Әлиев',
+  String awayCoach = 'Андрей Карпович',
+  String ticketUrl = '',
+  String protocolUrl = '',
+  bool isFreeEntry = false,
+  String kickoffAt = '2026-03-07T14:00:00+05:00',
+  List<Map<String, Object?>> events = const [],
+  List<Map<String, Object?>> lineups = const [],
+  List<Map<String, Object?>> players = const [],
+}) =>
+    {
+      'id': id,
+      'tournament': 1,
+      'season': 2026,
+      'round': round,
+      'stage_name': '',
+      'home_team': team(homeId, home),
+      'away_team': team(awayId, away),
+      'kickoff_at': kickoffAt,
+      'is_schedule_tentative': false,
+      'status': status,
+      'is_live': isLive,
+      'minute': minute,
+      'half': null,
+      'live_phase': '',
+      'home_score': homeScore,
+      'away_score': awayScore,
+      'home_penalty_score': null,
+      'away_penalty_score': null,
+      'stadium': stadium(),
+      'attendance': attendance,
+      'referee': referee,
+      'protocol_url': protocolUrl,
+      'ticket_url': ticketUrl,
+      'is_free_entry': isFreeEntry,
+      'home_formation': homeFormation,
+      'away_formation': awayFormation,
+      'home_coach': homeCoach,
+      'away_coach': awayCoach,
+      'home_kit_color': '',
+      'away_kit_color': '',
+      'events': events,
+      'lineups': lineups,
+      'players': players,
+    };

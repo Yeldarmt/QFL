@@ -3,11 +3,13 @@ library;
 
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qfl/api/export.dart';
 import 'package:qfl/core/api/api_call.dart';
 import 'package:qfl/core/api/api_client.dart';
 import 'package:qfl/core/cache/cache_database.dart';
 import 'package:qfl/core/cache/response_cache.dart';
 import 'package:qfl/core/l10n/app_language.dart';
+import 'package:qfl/features/matches/data/match_view.dart';
 import 'package:qfl/features/matches/data/matches_repository.dart';
 
 /// Проверка сгенерированного клиента против живого бэкенда.
@@ -147,5 +149,56 @@ void main() {
       isNotEmpty,
     );
     expect(rows.first.position, 1);
+  });
+
+  test('сводка по событиям совпадает со счётом матча', () async {
+    // Правило «автогол засчитывается сопернику» выведено из данных, а не из
+    // общих соображений, и держится оно только пока источник отдаёт события
+    // так же. Фикстуры этого не поймают: они повторяют правило, а не данные.
+    final api = createApiClient(currentLanguage: () => AppLanguage.kk);
+
+    final page = await callApi(
+      () => api.v1.v1MatchesList(status: Status.finished),
+    );
+    final finished = page.results.where((m) => m.homeScore != null).take(10);
+    expect(finished, isNotEmpty);
+
+    for (final listed in finished) {
+      final match = await callApi(
+        () => api.v1.v1MatchesRetrieve(id: listed.id),
+      );
+      expect(
+        tallyFor(match, MatchSide.home).goals,
+        match.homeScore,
+        reason: 'матч ${match.id}: голы хозяев разошлись со счётом',
+      );
+      expect(
+        tallyFor(match, MatchSide.away).goals,
+        match.awayScore,
+        reason: 'матч ${match.id}: голы гостей разошлись со счётом',
+      );
+    }
+  });
+
+  test('таймлайн подписан именами, а не идентификаторами', () async {
+    // §2.1 требует имён в ленте. Справочник `players[]` обязан покрывать всех
+    // участников событий — включая тех, кого нет в заявке матча
+    // (`match_participants`, решение этапа 1).
+    final api = createApiClient(currentLanguage: () => AppLanguage.kk);
+
+    final page = await callApi(
+      () => api.v1.v1MatchesList(status: Status.finished),
+    );
+    final match = await callApi(
+      () => api.v1.v1MatchesRetrieve(id: page.results.first.id),
+    );
+
+    final timeline = matchTimeline(match);
+    expect(timeline, isNotEmpty);
+    expect(
+      timeline.where((entry) => entry.player == null),
+      isEmpty,
+      reason: 'событие без имени игрока — это §11 «молчаливый отказ»',
+    );
   });
 }

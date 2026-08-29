@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qfl/api/export.dart';
 import 'package:qfl/core/api/api_providers.dart';
@@ -121,6 +123,73 @@ class RoundMatchesController extends AsyncNotifier<Cached<List<MatchList>>>
   Future<Cached<List<MatchList>>> fetch() =>
       _repository.fetchRoundMatches(_round);
 }
+
+/// Матч целиком: таймлайн, составы и факты (§2.1).
+// Тип семейства (`AsyncNotifierProviderFamily`) из `flutter_riverpod` не
+// экспортируется, поэтому написать его слева нельзя — параметры заданы справа.
+// ignore: specify_nonobvious_property_types
+final matchProvider =
+    AsyncNotifierProvider.family<MatchController, Cached<MatchDetail>, int>(
+  MatchController.new,
+  retry: noAutomaticRetry,
+);
+
+/// Загрузка матча.
+class MatchController extends AsyncNotifier<Cached<MatchDetail>>
+    with CacheFirstLoad<MatchDetail> {
+  /// Создаёт загрузку матча [matchId].
+  MatchController(this.matchId);
+
+  /// Матч, который грузит этот экземпляр.
+  final int matchId;
+
+  late MatchesRepository _repository;
+
+  @override
+  Future<Cached<MatchDetail>> build() {
+    _repository = ref.watch(matchesRepositoryProvider);
+    return loadCacheFirst();
+  }
+
+  @override
+  Future<Cached<MatchDetail>?> readCache() => _repository.cachedMatch(matchId);
+
+  @override
+  Future<Cached<MatchDetail>> fetch() => _repository.fetchMatch(matchId);
+}
+
+/// Живое обновление открытого матча: перезапрос раз в 30 секунд (§2.1).
+///
+/// Перечитывается весь матч, а не счёт из `/matches/live/`, и это решение
+/// kickoff этапа 7: живой список отдаёт `MatchList` без событий, и гол
+/// появлялся бы в шапке, но не в ленте прямо под ней. Цена измерена — 17 КБ
+/// на запрос против 2 КБ.
+///
+/// Опрос заводится, только пока матч идёт: у сыгранного матча счёт больше не
+/// меняется, и опрашивать его — трата батареи и трафика на неизменный ответ.
+/// `isAutoDispose` и есть механизм «пока экран открыт»: без подписчика
+/// провайдер уничтожается, а с ним и тикер.
+// ignore: specify_nonobvious_property_types
+final liveMatchProvider = Provider.family<void, int>(
+  (ref, matchId) {
+    final isLive = ref.watch(
+      matchProvider(matchId).select(
+        (match) => match.value?.value.isLive ?? false,
+      ),
+    );
+    if (!isLive) return;
+
+    final ticker = LiveRefreshTicker();
+    final subscription = ticker.ticks.listen((_) {
+      unawaited(ref.read(matchProvider(matchId).notifier).refresh());
+    });
+    ref.onDispose(() {
+      unawaited(subscription.cancel());
+      ticker.dispose();
+    });
+  },
+  isAutoDispose: true,
+);
 
 /// Идущие матчи: опрос раз в 30 секунд, пока экран виден (§2.1).
 ///

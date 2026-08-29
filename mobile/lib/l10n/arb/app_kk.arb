@@ -403,7 +403,7 @@
   },
   "statGoals": "Голдар",
   "@statGoals": {
-    "description": "Показатель статистики: забитые мячи."
+    "description": "Показатель статистики игрока и сводки матча: забитые мячи."
   },
   "statAssists": "Голдық пастар",
   "@statAssists": {
@@ -415,11 +415,11 @@
   },
   "statYellowCards": "Сары карточкалар",
   "@statYellowCards": {
-    "description": "Показатель статистики: жёлтые карточки."
+    "description": "Показатель статистики игрока и сводки матча: жёлтые карточки."
   },
   "statRedCards": "Қызыл карточкалар",
   "@statRedCards": {
-    "description": "Показатель статистики: красные карточки."
+    "description": "Показатель статистики игрока и сводки матча: красные карточки."
   },
   "statCleanSheets": "Құрғақ матчтар",
   "@statCleanSheets": {
@@ -432,5 +432,122 @@
   "valueMissing": "—",
   "@valueMissing": {
     "description": "Значения нет вовсе — в отличие от нуля. Тире, а не слово: стоит в ячейке таблицы шириной в два символа, во всех локалях одинаково."
+  },
+
+  "matchScore": "{home}:{away}",
+  "@matchScore": {
+    "description": "Счёт матча в шапке экрана. Разделитель — часть строки локали, а не склейка в коде.",
+    "placeholders": {
+      "home": { "type": "int" },
+      "away": { "type": "int" }
+    }
+  },
+  "matchTitle": "Матч",
+  "@matchTitle": {
+    "description": "Заголовок экрана матча, пока матч ещё не загружен: тур в заголовке появится вместе с данными."
+  },
+  "matchSectionSummary": "Матч бойынша",
+  "@matchSectionSummary": {
+    "description": "Заголовок блока сводки по событиям матча. Владения и ударов источник не отдаёт — считаются только события."
+  },
+  "matchSectionTimeline": "Оқиғалар",
+  "@matchSectionTimeline": {
+    "description": "Заголовок таймлайна матча."
+  },
+  "matchSectionLineups": "Құрамдар",
+  "@matchSectionLineups": {
+    "description": "Заголовок блока составов обеих команд."
+  },
+  "matchFactStadium": "Стадион",
+  "@matchFactStadium": {
+    "description": "Факт матча: стадион. Название приходит на языке источника — поля name_kk у стадионов пусты."
+  },
+  "matchFactReferee": "Төреші",
+  "@matchFactReferee": {
+    "description": "Факт матча: главный судья."
+  },
+  "matchFactAttendance": "Көрермен саны",
+  "@matchFactAttendance": {
+    "description": "Факт матча: посещаемость (§3.5 — публичная метрика лиги)."
+  },
+  "matchFreeEntry": "Кіру тегін",
+  "@matchFreeEntry": {
+    "description": "Признак матча со свободным входом: на такой матч билетов не бывает."
+  },
+  "matchTickets": "Билеттер",
+  "@matchTickets": {
+    "description": "Кнопка внешней ссылки на билеты. Открывает сайт продажи вне приложения."
+  },
+  "matchProtocol": "Матч хаттамасы",
+  "@matchProtocol": {
+    "description": "Кнопка внешней ссылки на официальный протокол матча (PDF)."
+  },
+  "externalLinkFailed": "Сілтемені ашу мүмкін болмады",
+  "@externalLinkFailed": {
+    "description": "Сообщение, когда внешнюю ссылку открыть нечем: браузера нет или адрес битый."
+  },
+  "matchPenaltyShootout": "Пенальти сериясы: {home}:{away}",
+  "@matchPenaltyShootout": {
+    "description": "Счёт послематчевых пенальти. В лиге их не бывает, но контракт отдаёт поля, и в кубке счёт без серии был бы неполным.",
+    "placeholders": {
+      "home": { "type": "int" },
+      "away": { "type": "int" }
+    }
+  },
+  "timelineEmptyTitle": "Оқиғалар жоқ",
+  "@timelineEmptyTitle": {
+    "description": "Пустой таймлайн: матч ещё не начался или источник событий не прислал."
+  },
+  "timelineEmptyBody": "Матч басталған соң оқиғалар осында шығады.",
+  "@timelineEmptyBody": {
+    "description": "Пояснение к пустому таймлайну."
+  },
+  "eventVoided": "VAR жойды",
+  "@eventVoided": {
+    "description": "Пометка отменённого после VAR события. Событие остаётся в ленте (§4.3), а не исчезает."
+  },
+  "eventAssist": "Голдық пас: {name}",
+  "@eventAssist": {
+    "description": "Автор голевой передачи под строкой гола."
+  },
+  "lineupsEmptyTitle": "Құрамдар жарияланбаған",
+  "@lineupsEmptyTitle": {
+    "description": "Составов ещё нет: у запланированного матча заявки приходят ближе к началу."
+  },
+  "lineupsEmptyBody": "Құрамдар матч басталуға жақын жарияланады.",
+  "@lineupsEmptyBody": {
+    "description": "Пояснение к отсутствующим составам."
+  },
+  "lineupStarters": "Бастапқы құрам",
+  "@lineupStarters": {
+    "description": "Заголовок стартового состава команды."
+  },
+  "lineupSubstitutes": "Ауыстырушылар",
+  "@lineupSubstitutes": {
+    "description": "Заголовок списка запасных."
+  },
+  "lineupFormation": "Схема",
+  "@lineupFormation": {
+    "description": "Схема команды вида «4-2-3-1». Показывается текстом: линию игрока данные не дают (field_position — только C/L/R/LC/RC)."
+  },
+  "lineupCoach": "Бас бапкер",
+  "@lineupCoach": {
+    "description": "Главный тренер команды в матче."
+  },
+  "lineupCaptain": "Капитан",
+  "@lineupCaptain": {
+    "description": "Подпись значка капитана — значок без подписи ничего не сообщает скринридеру."
+  },
+  "substitutionIn": "Ойынға шықты",
+  "@substitutionIn": {
+    "description": "Подпись стрелки замены в составе: игрок вышел на поле."
+  },
+  "substitutionOut": "Ойыннан шықты",
+  "@substitutionOut": {
+    "description": "Подпись стрелки замены в составе: игрок ушёл с поля."
+  },
+  "statSubstitutions": "Ауыстырулар",
+  "@statSubstitutions": {
+    "description": "Показатель сводки матча: сделанные замены."
   }
 }

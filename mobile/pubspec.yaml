@@ -28,6 +28,11 @@ environment:
 #   go_router — адресуемые роуты под нижнюю навигацию (§8) и диплинки из пушей (неделя 7);
 #   shared_preferences — выбор языка переживает перезапуск; своими силами это не 20 строк,
 #     потому что web и мобильные платформы хранят настройки по-разному.
+#
+# Этап 7 добавил url_launcher: экран матча ведёт на билеты и на протокол матча (решение
+# kickoff этапа 7). Двадцатью строками это не решается — открыть внешний адрес на
+# iOS и Android можно только через платформенный канал, а его несёт плагин. Пакет
+# издаёт flutter.dev, то есть команда Flutter.
 dependencies:
   dio: ^5.11.0
   drift: ^2.34.3
@@ -43,6 +48,7 @@ dependencies:
   json_annotation: ^4.12.0
   retrofit: ^4.10.0
   shared_preferences: ^2.5.5
+  url_launcher: ^6.3.2
 
 # build_runner + freezed + json_serializable + retrofit_generator доводят до .g.dart
 # то, что написал swagger_parser. yaml/yaml_edit нужны tool/normalize_openapi.dart.

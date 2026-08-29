@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:qfl/api/export.dart';
 import 'package:qfl/core/l10n/enum_labels.dart';
+import 'package:qfl/core/router/app_routes.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
 import 'package:qfl/core/time/time_providers.dart';
 import 'package:qfl/core/widgets/club_monogram.dart';
@@ -23,21 +25,25 @@ class MatchCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
 
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
+    return Material(
+      color: theme.colorScheme.surface,
+      borderRadius: BorderRadius.circular(AppRadius.md),
+      child: InkWell(
+        onTap: () => context.push(AppRoutes.match(match.id)),
         borderRadius: BorderRadius.circular(AppRadius.md),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _TeamRow(team: match.homeTeam, score: match.homeScore),
-          const SizedBox(height: AppSpacing.sm),
-          _TeamRow(team: match.awayTeam, score: match.awayScore),
-          const SizedBox(height: AppSpacing.md),
-          _MatchFooter(match: match),
-        ],
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _TeamRow(team: match.homeTeam, score: match.homeScore),
+              const SizedBox(height: AppSpacing.sm),
+              _TeamRow(team: match.awayTeam, score: match.awayScore),
+              const SizedBox(height: AppSpacing.md),
+              _MatchFooter(match: match),
+            ],
+          ),
+        ),
       ),
     );
   }

@@ -6,9 +6,10 @@ import 'package:qfl/core/cache/response_cache.dart';
 /// Матчи и туры: сеть пополняет кеш, экран рисуется из кеша (§3.4).
 ///
 /// Репозиторий не решает, что показать: он умеет достать сохранённое
-/// ([cachedRounds], [cachedRoundMatches]) и сходить в сеть ([fetchRounds],
-/// [fetchRoundMatches]). Порядок «сначала кеш, потом сеть» задают провайдеры
-/// экрана — так его видно одним куском, а не размазанным по слоям.
+/// ([cachedRounds], [cachedRoundMatches], [cachedMatch]) и сходить в сеть
+/// ([fetchRounds], [fetchRoundMatches], [fetchMatch]). Порядок «сначала кеш,
+/// потом сеть» задают провайдеры экрана — так его видно одним куском, а не
+/// размазанным по слоям.
 class MatchesRepository {
   /// Создаёт репозиторий.
   ///
@@ -79,6 +80,20 @@ class MatchesRepository {
     );
   }
 
+  /// Сохранённая деталь матча или `null`, если матч ещё не открывали.
+  Future<Cached<MatchDetail>?> cachedMatch(int matchId) =>
+      _cache.read(_matchKey(matchId), _decodeMatchDetail);
+
+  /// Деталь матча из сети; ответ попадает в кеш.
+  ///
+  /// Кешируется вместе с событиями и составами: §3.4 требует, чтобы открытый
+  /// однажды матч открывался и без сети, а таймлайн без имён — это экран с
+  /// идентификаторами вместо игроков.
+  Future<Cached<MatchDetail>> fetchMatch(int matchId) async {
+    final match = await callApi(() => _api.v1.v1MatchesRetrieve(id: matchId));
+    return _store(_matchKey(matchId), match, match.toJson());
+  }
+
   /// Идущие матчи (§2.1).
   ///
   /// В кеш не попадают намеренно: к следующему опросу счёт устаревает, а
@@ -90,6 +105,8 @@ class MatchesRepository {
   String get _roundsKey => 'rounds|lang=$_language';
 
   String _matchesKey(int round) => 'matches?round=$round|lang=$_language';
+
+  String _matchKey(int matchId) => 'match=$matchId|lang=$_language';
 
   Future<Cached<T>> _store<T>(String key, T value, Object? json) async {
     final fetchedAt = _now();
@@ -108,6 +125,9 @@ class MatchesRepository {
 
   static MatchList _decodeMatch(Object? json) =>
       MatchList.fromJson(json! as Map<String, Object?>);
+
+  static MatchDetail _decodeMatchDetail(Object? json) =>
+      MatchDetail.fromJson(json! as Map<String, Object?>);
 
   /// Курсор следующей страницы из ссылки `next`.
   ///
