@@ -16,3 +16,12 @@ Duration? retryNetworkFailures(int retryCount, Object error) {
 
   return Duration(seconds: 1 << retryCount);
 }
+
+/// Не повторять автоматически.
+///
+/// Для экранов, у которых состояние «нет данных» показывает кнопку повтора:
+/// молчаливые повторы Riverpod держат экран в загрузке (упавший провайдер
+/// остаётся `AsyncLoading` с прикреплённой ошибкой), и вместо состояния
+/// «нет сети» пользователь полминуты смотрит на спиннер — ровно то, что
+/// §3.4 запрещает. Решение о повторе принимает он сам.
+Duration? noAutomaticRetry(int retryCount, Object error) => null;

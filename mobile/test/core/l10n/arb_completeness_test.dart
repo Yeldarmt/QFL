@@ -82,6 +82,9 @@ void main() {
             'languageNameKk',
             'languageNameRu',
             'languageNameEn',
+            // Минута матча — это число со штрихом: обозначение международное,
+            // переводить в нём нечего.
+            'matchMinute',
             if (language == AppLanguage.ru) ...{
               'eventGoal', // гол
               'navFantasy', // фэнтези

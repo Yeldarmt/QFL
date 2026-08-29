@@ -13,6 +13,14 @@ environment:
 # json_annotation. Ни модели, ни клиент не пишутся руками — только `make gen-api`
 # из docs/openapi.yaml. Порядок алфавитный: sort_pub_dependencies.
 #
+# Этап 4 добавил офлайн-кеш (§3.4, ТЗ §10): drift — SQLite с типизированными
+# запросами, drift_flutter — открытие базы на iOS/Android (каталог приложения) и в
+# браузере (sqlite3.wasm рядом с index.html). Своими 20 строками это не решается:
+# нужен персистентный носитель на трёх платформах сразу.
+# В pubspec.lock от них приезжают sqlite3_flutter_libs и sqlcipher_flutter_libs
+# с суффиксом `+eol`: это пустые заглушки, нативную библиотеку с версии 3 собирает
+# сам пакет sqlite3 — не устаревшая зависимость, а ожидаемый хвост.
+#
 # Этап 3 добавил четыре пакета сверх этого:
 #   flutter_localizations + intl — ARB kk/ru/en и форматирование дат по локали (§3.1);
 #   flutter_riverpod — состояние вне виджетов (CLAUDE.md: бизнес-логики в виджетах нет),
@@ -22,6 +30,8 @@ environment:
 #     потому что web и мобильные платформы хранят настройки по-разному.
 dependencies:
   dio: ^5.11.0
+  drift: ^2.34.3
+  drift_flutter: ^0.3.1
   flutter:
     sdk: flutter
   flutter_localizations:
@@ -38,6 +48,7 @@ dependencies:
 # то, что написал swagger_parser. yaml/yaml_edit нужны tool/normalize_openapi.dart.
 dev_dependencies:
   build_runner: ^2.16.0
+  drift_dev: ^2.34.5
   flutter_test:
     sdk: flutter
   freezed: ^4.0.0

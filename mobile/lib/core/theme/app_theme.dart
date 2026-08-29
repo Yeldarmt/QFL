@@ -115,6 +115,25 @@ abstract final class AppTheme {
           textStyle: AppTypography.textTheme.labelLarge,
         ),
       ),
+      chipTheme: ChipThemeData(
+        backgroundColor: AppColors.surface,
+        // Material 3 берёт цвет выбранного чипа из `secondaryContainer`, а он
+        // в дефолтной тёмной схеме зелёный — тот самый диапазон, который на
+        // экране «Таблица» занят зонами (решение по палитре от 2026-08-29).
+        // Выбранный тур поэтому красится акцентом явно.
+        selectedColor: AppColors.accent,
+        side: const BorderSide(color: AppColors.outline),
+        labelStyle: AppTypography.textTheme.labelLarge
+            ?.copyWith(color: AppColors.textSecondary),
+        secondaryLabelStyle: AppTypography.textTheme.labelLarge
+            ?.copyWith(color: AppColors.onAccent),
+        // Галочка в чипе тура лишняя: выбран ровно один, и его видно цветом,
+        // а из-за галочки чипы прыгают по ширине при переключении.
+        showCheckmark: false,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+        ),
+      ),
       tooltipTheme: TooltipThemeData(
         // Material 3 берёт подложку подсказки из `inverseSurface`, а он в
         // тёмной схеме светлый — подсказка выходила белой плашкой посреди

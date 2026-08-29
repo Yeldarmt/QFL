@@ -179,5 +179,69 @@
   "tournamentKindCup": "Кубок",
   "@tournamentKindCup": {
     "description": "Вид турнира cup."
+  },
+
+  "roundLabel": "{round}-тур",
+  "@roundLabel": {
+    "description": "Подпись тура в ленте: номер тура приходит числом, слово — из локали.",
+    "placeholders": {
+      "round": { "type": "int" }
+    }
+  },
+  "matchMinute": "{minute}′",
+  "@matchMinute": {
+    "description": "Минута идущего матча. Штрих — принятое обозначение минуты, во всех локалях одинаково.",
+    "placeholders": {
+      "minute": { "type": "int" }
+    }
+  },
+  "matchTimeTbd": "Уақыты нақтыланбаған",
+  "@matchTimeTbd": {
+    "description": "У матча нет времени начала или расписание помечено предварительным (is_schedule_tentative)."
+  },
+
+  "dataAsOf": "Деректер {time} жағдайы бойынша",
+  "@dataAsOf": {
+    "description": "Плашка возраста данных (§3.4): показан кеш, обновить его не удалось. Время — момент удачного ответа по часам клиента, в часовом поясе лиги.",
+    "placeholders": {
+      "time": { "type": "String" }
+    }
+  },
+  "offlineTitle": "Байланыс жоқ",
+  "@offlineTitle": {
+    "description": "Нет сети и нет кеша: показывать нечего."
+  },
+  "offlineBody": "Интернет байланысын тексеріп, қайталап көріңіз.",
+  "@offlineBody": {
+    "description": "Пояснение к состоянию «нет сети»: помочь может сам пользователь."
+  },
+  "loadErrorTitle": "Деректер жүктелмеді",
+  "@loadErrorTitle": {
+    "description": "Бэкенд ответил ошибкой — в отличие от отсутствия сети, пользователь тут ничего не исправит."
+  },
+  "loadErrorBody": "Сервер жауап бермеді. Сәлден соң қайталап көріңіз.",
+  "@loadErrorBody": {
+    "description": "Пояснение к ошибке бэкенда."
+  },
+  "retry": "Қайталау",
+  "@retry": {
+    "description": "Кнопка повтора запроса."
+  },
+
+  "calendarEmptyTitle": "Күнтізбе әзірге жоқ",
+  "@calendarEmptyTitle": {
+    "description": "Бэкенд ответил, но туров в сезоне нет вовсе."
+  },
+  "calendarEmptyBody": "Маусым кестесі әлі жарияланбаған.",
+  "@calendarEmptyBody": {
+    "description": "Пояснение к пустому календарю сезона."
+  },
+  "scheduleTbdTitle": "Кесте нақтыланып жатыр",
+  "@scheduleTbdTitle": {
+    "description": "Тур в календаре есть, а его матчи ещё не опубликованы (решение kickoff этапа 4: такой тур показываем, а не прячем)."
+  },
+  "scheduleTbdBody": "Бұл турдың матчтары әлі жарияланбаған.",
+  "@scheduleTbdBody": {
+    "description": "Пояснение к туру без матчей."
   }
 }

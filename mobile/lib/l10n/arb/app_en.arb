@@ -53,5 +53,21 @@
   "fieldTypeHybrid": "Hybrid turf",
 
   "tournamentKindLeague": "League",
-  "tournamentKindCup": "Cup"
+  "tournamentKindCup": "Cup",
+
+  "roundLabel": "Round {round}",
+  "matchMinute": "{minute}′",
+  "matchTimeTbd": "Time to be confirmed",
+
+  "dataAsOf": "Data as of {time}",
+  "offlineTitle": "No connection",
+  "offlineBody": "Check your internet connection and try again.",
+  "loadErrorTitle": "Couldn’t load data",
+  "loadErrorBody": "The server did not respond. Try again later.",
+  "retry": "Retry",
+
+  "calendarEmptyTitle": "No calendar yet",
+  "calendarEmptyBody": "The season schedule has not been published yet.",
+  "scheduleTbdTitle": "Schedule to be confirmed",
+  "scheduleTbdBody": "Matches of this round have not been published yet."
 }

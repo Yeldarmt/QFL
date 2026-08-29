@@ -53,5 +53,21 @@
   "fieldTypeHybrid": "Гибридный газон",
 
   "tournamentKindLeague": "Лига",
-  "tournamentKindCup": "Кубок"
+  "tournamentKindCup": "Кубок",
+
+  "roundLabel": "{round} тур",
+  "matchMinute": "{minute}′",
+  "matchTimeTbd": "Время уточняется",
+
+  "dataAsOf": "Данные от {time}",
+  "offlineTitle": "Нет соединения",
+  "offlineBody": "Проверьте интернет и повторите попытку.",
+  "loadErrorTitle": "Не удалось загрузить данные",
+  "loadErrorBody": "Сервер не ответил. Попробуйте позже.",
+  "retry": "Повторить",
+
+  "calendarEmptyTitle": "Календаря пока нет",
+  "calendarEmptyBody": "Расписание сезона ещё не опубликовано.",
+  "scheduleTbdTitle": "Расписание уточняется",
+  "scheduleTbdBody": "Матчи этого тура ещё не опубликованы."
 }

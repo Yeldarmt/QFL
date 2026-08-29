@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:qfl/core/theme/app_spacing.dart';
+import 'package:qfl/core/widgets/status_view.dart';
 import 'package:qfl/l10n/app_l10n.dart';
 
 /// Экран раздела, который появится позже.
@@ -15,27 +15,12 @@ class ComingSoonView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final l10n = AppL10n.of(context);
 
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.xxl),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 48, color: theme.colorScheme.onSurfaceVariant),
-            const SizedBox(height: AppSpacing.lg),
-            Text(l10n.comingSoonTitle, style: theme.textTheme.titleMedium),
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              l10n.comingSoonBody,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodySmall,
-            ),
-          ],
-        ),
-      ),
+    return StatusView(
+      icon: icon,
+      title: l10n.comingSoonTitle,
+      body: l10n.comingSoonBody,
     );
   }
 }

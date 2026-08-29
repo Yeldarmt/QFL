@@ -1,10 +1,14 @@
 @Tags(['live'])
 library;
 
+import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qfl/core/api/api_call.dart';
 import 'package:qfl/core/api/api_client.dart';
+import 'package:qfl/core/cache/cache_database.dart';
+import 'package:qfl/core/cache/response_cache.dart';
 import 'package:qfl/core/l10n/app_language.dart';
+import 'package:qfl/features/matches/data/matches_repository.dart';
 
 /// Проверка сгенерированного клиента против живого бэкенда.
 ///
@@ -59,5 +63,47 @@ void main() {
     // до правки контракта на этапе 1.
     expect(page.next, isNull);
     expect(pages, greaterThan(1));
+  });
+
+  test('ровно один тур помечен текущим', () async {
+    // На этом признаке стоит выбор тура при открытии экрана: клиент не
+    // считает текущий тур сам, а два «текущих» тура сделали бы выбор
+    // зависящим от порядка в ответе.
+    final api = createApiClient(currentLanguage: () => AppLanguage.kk);
+
+    final rounds = await callApi(() => api.v1.v1MatchesRoundsList());
+
+    expect(rounds, isNotEmpty);
+    expect(rounds.where((round) => round.isCurrent), hasLength(1));
+  });
+
+  test('репозиторий кладёт живой ответ в кеш и читает его обратно', () async {
+    // Юнит-тесты держат кеш на фикстурах; здесь проверяется, что через кеш
+    // проходят настоящие ответы бэкенда — с датами, `null` в счёте и
+    // казахскими названиями.
+    final database = CacheDatabase(NativeDatabase.memory());
+    addTearDown(database.close);
+    final api = createApiClient(currentLanguage: () => AppLanguage.kk);
+    final repository = MatchesRepository(
+      api: api,
+      cache: ResponseCache(database),
+      languageCode: AppLanguage.kk.code,
+    );
+    final config = await callApi(() => api.v1.v1ConfigRetrieve());
+
+    final fresh = await repository.fetchRoundMatches(config.currentRound!);
+    final cached = await repository.cachedRoundMatches(config.currentRound!);
+
+    expect(fresh.value, isNotEmpty);
+    expect(fresh.isStale, isFalse);
+    expect(
+      cached!.value.map((match) => match.id),
+      fresh.value.map((match) => match.id),
+    );
+    // Из кеша приходят те же значения, а не строки: дата разобрана обратно в
+    // DateTime, названия остались казахскими.
+    expect(cached.value.first.kickoffAt, fresh.value.first.kickoffAt);
+    expect(cached.value.first.homeTeam.name, fresh.value.first.homeTeam.name);
+    expect(cached.isStale, isTrue);
   });
 }

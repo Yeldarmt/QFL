@@ -1,29 +1,45 @@
+import 'package:drift/drift.dart';
+import 'package:drift/native.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qfl/api/qfl_api.dart';
 import 'package:qfl/app.dart';
+import 'package:qfl/core/api/api_client.dart';
+import 'package:qfl/core/api/api_providers.dart';
+import 'package:qfl/core/cache/cache_database.dart';
+import 'package:qfl/core/cache/cache_providers.dart';
 import 'package:qfl/core/settings/settings_providers.dart';
 import 'package:qfl/core/settings/settings_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'fake_backend.dart';
 
 /// Поднимает приложение целиком — с роутером, темой и локализацией.
 ///
 /// Настройки задаются значениями, а не мокой: тесты проверяют поведение
 /// первого запуска и переживание перезапуска, а это и есть содержимое
 /// хранилища.
+///
+/// [backend] и [database] подменяют сеть и базу кеша. Подменяются они всегда,
+/// даже когда тест проверяет не данные: стартовый экран приложения — «Матчи»,
+/// и с первого кадра он ходит в API и в кеш. Без подмены такой тест стучался
+/// бы на `localhost:8000` и вис на анимации спиннера, а `pumpAndSettle`
+/// падал бы по таймауту. По умолчанию сети нет — экран сразу приходит в
+/// состояние «нет соединения» и перестаёт что-либо ждать.
 Future<SettingsStore> pumpApp(
   WidgetTester tester, {
   String? language,
   bool languagePromptSeen = true,
+  FakeBackend? backend,
+  CacheDatabase? database,
 }) async {
   final store = await _store(
     language: language,
     languagePromptSeen: languagePromptSeen,
   );
   await tester.pumpWidget(
-    ProviderScope(
-      overrides: [settingsStoreProvider.overrideWithValue(store)],
-      child: const QflApp(),
-    ),
+    _app(store, backend: backend, database: database),
   );
   await tester.pumpAndSettle();
   return store;
@@ -33,14 +49,56 @@ Future<SettingsStore> pumpApp(
 ///
 /// Так проверяется, что выбор языка пережил закрытие приложения: состояние
 /// Riverpod создаётся заново, а настройки остаются те же.
-Future<void> restartApp(WidgetTester tester, SettingsStore store) async {
+///
+/// Дерево сначала сносится пустым виджетом, и это не формальность: если
+/// пересобрать `ProviderScope` того же типа на том же месте, Flutter
+/// переиспользует его элемент вместе с контейнером провайдеров — «перезапуск»
+/// тогда проверял бы только то, что значение осталось в памяти.
+Future<void> restartApp(
+  WidgetTester tester,
+  SettingsStore store, {
+  FakeBackend? backend,
+  CacheDatabase? database,
+}) async {
+  await tester.pumpWidget(const SizedBox.shrink());
   await tester.pumpWidget(
-    ProviderScope(
-      overrides: [settingsStoreProvider.overrideWithValue(store)],
-      child: const QflApp(),
-    ),
+    _app(store, backend: backend, database: database),
   );
   await tester.pumpAndSettle();
+}
+
+Widget _app(
+  SettingsStore store, {
+  required FakeBackend? backend,
+  required CacheDatabase? database,
+}) {
+  final api = backend ?? (FakeBackend(const {})..offline = true);
+  final cache = database ?? _memoryDatabase();
+
+  return ProviderScope(
+    overrides: [
+      settingsStoreProvider.overrideWithValue(store),
+      apiProvider.overrideWith(
+        (ref) => QflApi(
+          createDio(currentLanguage: () => ref.read(languageProvider))
+            ..httpClientAdapter = api,
+        ),
+      ),
+      cacheDatabaseProvider.overrideWithValue(cache),
+    ],
+    child: const QflApp(),
+  );
+}
+
+/// База кеша в памяти — она живёт ровно один тест.
+CacheDatabase _memoryDatabase() {
+  // Drift предупреждает о втором экземпляре базы в процессе: он защищает от
+  // двух подключений к одному файлу. Здесь у каждого теста своя база в
+  // памяти, гонки невозможны, а предупреждение забивает вывод.
+  driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+  final database = CacheDatabase(NativeDatabase.memory());
+  addTearDown(database.close);
+  return database;
 }
 
 Future<SettingsStore> _store({
