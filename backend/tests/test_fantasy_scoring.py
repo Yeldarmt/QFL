@@ -180,6 +180,40 @@ def test_second_yellow_costs_as_much_as_red(
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("event_type", "rule_code", "points"),
+    [
+        (MatchEvent.EventType.PENALTY_MISSED, RuleCode.PENALTY_MISSED, -2),
+        (MatchEvent.EventType.OWN_GOAL, RuleCode.OWN_GOAL, -2),
+        (MatchEvent.EventType.YELLOW_CARD, RuleCode.YELLOW_CARD, -1),
+        (MatchEvent.EventType.RED_CARD, RuleCode.RED_CARD, -3),
+    ],
+)
+def test_punitive_rules_cost_what_the_table_promises(
+    match: Match,
+    series: FantasySeries,
+    squad: Squad,
+    home_team: Team,
+    event_type: str,
+    rule_code: str,
+    points: int,
+) -> None:
+    """Каждое штрафное правило §4.2 — своей строкой, как того требует CLAUDE.md.
+
+    Путь «событие → правило» у всех четырёх общий с уже проверенной второй жёлтой, и
+    соблазн считать их покрытыми заодно с ней велик. Но пользователь читает не путь, а
+    число: цена автогола и цена красной — два разных обещания, и перепутать их местами
+    можно, не сломав ни одного другого теста.
+    """
+    punished = squad.add(home_team, Player.Position.MIDFIELDER)
+    MatchEvent.objects.create(
+        match=match, team=home_team, player=punished, event_type=event_type, minute=70
+    )
+
+    assert _points(_awards(match, series, squad), punished, rule_code) == points
+
+
+@pytest.mark.django_db
 def test_assist_goes_to_the_assistant_not_the_scorer(
     match: Match, series: FantasySeries, squad: Squad, home_team: Team
 ) -> None:
