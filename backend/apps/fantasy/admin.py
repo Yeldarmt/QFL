@@ -145,7 +145,14 @@ class ReadOnlyAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
 
 @admin.register(FantasyTeam)
 class FantasyTeamAdmin(ReadOnlyAdmin):
-    list_display = ("name", "user", "series", "budget_left", "free_transfers")
+    """Команда пользователя. `free_transfers` — снимок для показа, а не источник правды.
+
+    Остаток бесплатных трансферов выводится проходом по турам серии
+    (`transfers.free_transfers_for`); поле обновляется заморозкой и нужно экрану «Моя
+    команда» (§8). Разойдись оно с расчётом — врёт поле, а не расчёт.
+    """
+
+    list_display = ("name", "user", "series", "budget_left", "free_transfers", "chips_used")
     list_filter = ("series",)
 
 

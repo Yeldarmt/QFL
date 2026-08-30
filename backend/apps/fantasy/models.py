@@ -9,10 +9,15 @@ from typing import Any
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
+from django.utils import timezone
 
 from apps.catalog.models import Player
 from apps.fantasy.rules import ScoringRulesError, validate_rules
 from apps.models_base import LocalizedNameModel, TimestampedModel
+
+
+class RoundLockedError(ValidationError):
+    """Тур заморожен: дедлайн прошёл, правки закрыты (§4.1)."""
 
 
 class FantasySeries(LocalizedNameModel, TimestampedModel):
@@ -132,6 +137,39 @@ class FantasyRound(TimestampedModel):
     def __str__(self) -> str:
         return f"Тур {self.round} серии {self.series_id}"
 
+    def assert_open(self) -> None:
+        """Бросить `RoundLockedError`, если состав тура уже заморожен (§4.1).
+
+        Проверяются оба признака — статус и время. Статус ставит задача заморозки раз в
+        минуту (§6.4), и между наступлением дедлайна и её запуском есть окно, в которое
+        правка не должна пройти: пользователь, отправивший состав за секунду до первого
+        матча, иначе менял бы его, уже зная стартовые протоколы.
+
+        Живёт на модели, а не в сервисе, потому что спрашивают об этом из трёх мест —
+        состав, фишки и всё, что неделя 5 подключит к эндпоинтам, — и ответ обязан быть
+        один. Инвариант жизненного цикла строки принадлежит строке.
+        """
+        if self.status != FantasyRound.Status.UPCOMING:
+            raise RoundLockedError(f"Тур {self.round}: состав заморожен, правки закрыты.")
+        if self.deadline_at <= timezone.now():
+            raise RoundLockedError(
+                f"Тур {self.round}: дедлайн прошёл {self.deadline_at:%d.%m %H:%M}."
+            )
+
+    def previous_in_series(self) -> "FantasyRound | None":
+        """Тур, сыгранный перед этим, — по дедлайну, а не по номеру.
+
+        Номера врут: в сезоне-2026 тур 23 играется 16 октября, между турами 28 и 29
+        (решение kickoff этапа 4). «Предыдущий по номеру» вернул бы тур, который ещё не
+        состоялся, и перенос состава взял бы несуществующий состав, а дифф трансферов
+        насчитал бы пятнадцать приходов.
+        """
+        return (
+            FantasyRound.objects.filter(series_id=self.series_id, deadline_at__lt=self.deadline_at)
+            .order_by("-deadline_at")
+            .first()
+        )
+
 
 class FantasyRoundMatch(TimestampedModel):
     """Какие матчи приносят очки в этом туре серии.
@@ -228,7 +266,11 @@ class FantasyTeam(TimestampedModel):
     series = models.ForeignKey(FantasySeries, on_delete=models.CASCADE, related_name="teams")
     name = models.CharField(max_length=64)
     budget_left = models.DecimalField(max_digits=6, decimal_places=1, default=0)
-    free_transfers = models.PositiveSmallIntegerField(default=1)
+    # Снимок расчёта `transfers.free_transfers_for`, а не счётчик: остаток выводится
+    # проходом по турам серии. Ноль по умолчанию, потому что в первом туре серии команда
+    # собирается, а не делает трансферы, — единица обещала бы бесплатный трансфер, которого
+    # в этом туре не существует.
+    free_transfers = models.PositiveSmallIntegerField(default=0)
     chips_used = models.JSONField(default=dict, blank=True)
 
     class Meta:
@@ -291,7 +333,14 @@ class FantasySquad(TimestampedModel):
 
 
 class FantasyTransfer(TimestampedModel):
-    """Трансфер: один бесплатный в тур, каждый сверх лимита стоит очков (§4.1)."""
+    """Трансфер: один бесплатный в тур, каждый сверх лимита стоит очков (§4.1).
+
+    Строки тура переписываются целиком при каждой правке состава (`transfers.record_transfers`),
+    а не дописываются — трансфер выводится диффом, а не накапливается событиями. Уникальность
+    ниже это охраняет: без неё повторная отправка того же состава дописала бы вторую копию
+    тех же трансферов и удвоила штраф, а пользователь потерял бы очки за действие, которого
+    не совершал. Игрок за тур уходит один раз и приходит один раз — двух смыслов у этого нет.
+    """
 
     team = models.ForeignKey(FantasyTeam, on_delete=models.CASCADE, related_name="transfers")
     round = models.ForeignKey(FantasyRound, on_delete=models.CASCADE, related_name="transfers")
@@ -311,7 +360,13 @@ class FantasyTransfer(TimestampedModel):
             models.CheckConstraint(
                 condition=~models.Q(player_in=models.F("player_out")),
                 name="fantasytransfer_players_differ",
-            )
+            ),
+            models.UniqueConstraint(
+                fields=["team", "round", "player_out"], name="fantasytransfer_unique_out"
+            ),
+            models.UniqueConstraint(
+                fields=["team", "round", "player_in"], name="fantasytransfer_unique_in"
+            ),
         ]
 
     def __str__(self) -> str:

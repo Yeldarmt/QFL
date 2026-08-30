@@ -25,6 +25,7 @@ from django.utils import timezone
 from apps.fantasy.lineup import carry_over_squads
 from apps.fantasy.models import FantasyRound, FantasyRoundMatch, FantasySeries
 from apps.fantasy.recalculation import postponed_gap
+from apps.fantasy.transfers import refresh_free_transfers
 from apps.matches.models import Match
 
 # За сколько до первого матча закрывается состав (§4.1). Константа, а не настройка: это
@@ -150,15 +151,27 @@ def lock_due_rounds(now: datetime | None = None) -> list[RoundLock]:
 
 @transaction.atomic
 def _lock_round(fantasy_round: FantasyRound) -> RoundLock:
-    """Перенести составы и закрыть тур — одним решением, под блокировкой строки.
+    """Перенести составы, закрыть тур и обновить остаток трансферов — одним решением.
 
     Перенос и смена статуса обязаны быть неделимы: между ними тур выглядит открытым и без
     составов, и пересчёт, попавший в это окно, записал бы командам нули.
+
+    Снимок остатка бесплатных трансферов обновляется здесь же и под следующий тур: остаток
+    меняется у всех команд серии одновременно, в том числе у тех, кто в приложение не
+    заходил, — а экран «Моя команда» показывает его всегда (§8).
     """
     locked = FantasyRound.objects.select_for_update().get(pk=fantasy_round.pk)
     carried = carry_over_squads(locked)
     locked.status = FantasyRound.Status.LOCKED
     locked.save(update_fields=["status", "updated_at"])
+
+    following = (
+        FantasyRound.objects.filter(series_id=locked.series_id, deadline_at__gt=locked.deadline_at)
+        .order_by("deadline_at")
+        .first()
+    )
+    if following is not None:
+        refresh_free_transfers(following)
     return RoundLock(locked.pk, locked.deadline_at, locked=True, carried_over=carried)
 
 

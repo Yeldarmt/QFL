@@ -28,6 +28,7 @@ from apps.fantasy.models import (
     FantasySquad,
 )
 from apps.fantasy.scoring import award_round_points, series_positions
+from apps.fantasy.transfers import chips_of_round, transfer_costs
 from apps.matches.models import Match
 
 # Матч, после которого в туре уже нечего ждать.
@@ -143,8 +144,9 @@ def _write_scores(
     """Записать итог каждой команды за тур и вернуть его.
 
     Итог собирается из трёх слоёв. `points` — то, что заработали игроки эффективного
-    состава: одиннадцать стартовых с учётом автозамен (§4.1). `total` — то, что видит
-    пользователь: плюс вторые очки капитана. Штраф за трансферы ляжет туда же на этапе 5.
+    состава: одиннадцать стартовых с учётом автозамен, а с фишкой «скамейка в дело» — все
+    пятнадцать (§4.1). `total` — то, что видит пользователь: плюс лишние очки капитана
+    (×2, с тройным капитаном ×3) и минус штраф за трансферы сверх бесплатных.
 
     Строки команд, у которых начислений не осталось, удаляются: команда без единого очка
     и команда, чей состав распался, — разные вещи, и нулевая строка, оставшаяся от
@@ -162,13 +164,14 @@ def _write_scores(
                 team_id=team_id,
                 round=fantasy_round,
                 points=score.points,
+                transfer_cost=score.transfer_cost,
                 total=score.total,
             )
             for team_id, score in scored.items()
         ],
         update_conflicts=True,
         unique_fields=["team", "round"],
-        update_fields=["points", "total", "updated_at"],
+        update_fields=["points", "transfer_cost", "total", "updated_at"],
     )
     FantasyRoundScore.objects.filter(round=fantasy_round).exclude(
         team_id__in=scored.keys()
@@ -184,6 +187,7 @@ class TeamScore:
     """Итог одной команды за тур: заработанное игроками и то, что идёт в таблицу."""
 
     points: int
+    transfer_cost: int
     total: int
     substitutions: int
 
@@ -193,9 +197,10 @@ def _team_scores(
 ) -> dict[int, TeamScore]:
     """Итоги всех команд тура — по эффективному составу каждой (§4.1).
 
-    Читается тремя запросами независимо от числа команд: начисления по игрокам, составы,
-    позиции серии. Развернуть это в один join не выйдет — кто попал в зачёт, решают
-    автозамены, а они зависят от схемы всей одиннадцатки, а не от отдельной строки.
+    Читается пятью запросами независимо от числа команд: начисления по игрокам, составы,
+    позиции серии, фишки тура и штрафы за трансферы. Развернуть это в один join не выйдет —
+    кто попал в зачёт, решают автозамены, а они зависят от схемы всей одиннадцатки, а не от
+    отдельной строки.
 
     Кто выходил на поле, приходит готовым из записи начислений: там матчи тура уже
     загружены с заявками и событиями.
@@ -205,21 +210,36 @@ def _team_scores(
     squads: dict[int, list[FantasySquad]] = {}
     for row in FantasySquad.objects.filter(round=fantasy_round):
         squads.setdefault(row.team_id, []).append(row)
+    chips = chips_of_round(fantasy_round, list(squads.keys()))
+    costs = transfer_costs(fantasy_round)
 
     scores: dict[int, TeamScore] = {}
     for team_id, rows in squads.items():
         points_of = per_player.get(team_id)
-        if points_of is None:
+        cost = costs.get(team_id, 0)
+        if points_of is None and not cost:
             # Ни одного начисления у команды — строки итога быть не должно. Ноль очков и
             # отсутствие очков различаются: первое означает сыгранный тур, второе — что
             # играть ещё нечему, и нулевая строка соврала бы про первое.
+            #
+            # Штраф за трансферы — исключение: он списан решением пользователя, а не игрой,
+            # и виден до первого свистка. Спрятать его до появления начислений значило бы
+            # показать «−4» задним числом, когда очки уже пошли.
             continue
-        squad = effective_squad(rows, appeared, positions, settled=settled)
+        points_of = points_of or {}
+        squad = effective_squad(rows, appeared, positions, settled=settled, chip=chips.get(team_id))
         points = sum(points_of.get(player_id, 0) for player_id in squad.counted)
-        captain_bonus = points_of.get(squad.captain_id, 0) if squad.captain_id else 0
+        # Капитан уже посчитан один раз в составе, поэтому добавляется разница множителя:
+        # ×2 даёт одни лишние очки, тройной капитан — двое.
+        captain_bonus = (
+            points_of.get(squad.captain_id, 0) * (squad.captain_multiplier - 1)
+            if squad.captain_id
+            else 0
+        )
         scores[team_id] = TeamScore(
             points=points,
-            total=points + captain_bonus,
+            transfer_cost=cost,
+            total=points + captain_bonus - cost,
             substitutions=len(squad.substitutions),
         )
     return scores

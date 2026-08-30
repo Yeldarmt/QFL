@@ -13,6 +13,10 @@
 пользователь видит свой состав таким, каким выставил (решение kickoff этапа 4). Иначе
 игрока, который выйдет на замену на 70-й минуте, пришлось бы объявлять несыгравшим на 20-й,
 а потом откатывать замену обратно.
+
+Фишки тура (§4.1) меняют ровно то, что решает этот слой, и потому входят в него параметром:
+«скамейка в дело» расширяет зачёт до пятнадцати, тройной капитан поднимает множитель до
+трёх. Сами фишки живут в `transfers`.
 """
 
 from collections import Counter
@@ -20,11 +24,11 @@ from dataclasses import dataclass
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.utils import timezone
 
 from apps.catalog.models import Player
 from apps.fantasy.models import FantasyRound, FantasySquad, FantasyTeam
 from apps.fantasy.scoring import series_positions
+from apps.fantasy.transfers import Chip, TransferOutcome, record_transfers
 
 # Схема стартовой одиннадцатки (§4.1): 11 игроков, ровно один вратарь, минимум три
 # защитника, минимум один нападающий. Верхних границ по линиям ТЗ не ставит — их держит
@@ -34,9 +38,9 @@ GOALKEEPERS_ON_PITCH = 1
 MIN_DEFENDERS = 3
 MIN_FORWARDS = 1
 
-
-class RoundLockedError(ValidationError):
-    """Состав тура заморожен: дедлайн прошёл (§4.1)."""
+# Во сколько раз считаются очки капитана: ×2 обычно, ×3 с фишкой тройного капитана (§4.1).
+CAPTAIN_MULTIPLIER = 2
+TRIPLE_CAPTAIN_MULTIPLIER = 3
 
 
 class FormationError(ValidationError):
@@ -56,13 +60,15 @@ class EffectiveSquad:
     """Кто из состава приносит команде очки за тур и чьи очки удваиваются.
 
     `counted` — те одиннадцать, чьи начисления идут в итог: стартовые, кроме заменённых,
-    плюс вышедшие им на смену со скамейки. `captain_id` пуст, когда ни капитан, ни
-    вице-капитан на поле не появились: удваивать в этом случае нечего.
+    плюс вышедшие им на смену со скамейки. С фишкой «скамейка в дело» их пятнадцать.
+    `captain_id` пуст, когда ни капитан, ни вице-капитан на поле не появились: удваивать в
+    этом случае нечего.
     """
 
     counted: frozenset[int]
     captain_id: int | None
     substitutions: tuple[Substitution, ...]
+    captain_multiplier: int = CAPTAIN_MULTIPLIER
 
 
 def formation_is_valid(player_ids: frozenset[int], positions: dict[int, str]) -> bool:
@@ -87,8 +93,26 @@ def effective_squad(
     positions: dict[int, str],
     *,
     settled: bool,
+    chip: str | None = None,
 ) -> EffectiveSquad:
-    """Состав, который идёт в зачёт, с учётом автозамен и капитана (§4.1)."""
+    """Состав, который идёт в зачёт, с учётом автозамен, капитана и фишки тура (§4.1).
+
+    Фишки входят сюда параметром, а не вторым расчётом поверх результата: и «скамейка в
+    дело», и тройной капитан меняют ровно то, что эта функция и решает, — кто попал в зачёт
+    и во сколько раз считается капитан. Посчитанный дважды состав разошёлся бы на первой же
+    автозамене.
+    """
+    if chip == Chip.BENCH_BOOST:
+        # Очки всех пятнадцати идут в зачёт (§4.1), поэтому заменять некого: игрок, не
+        # вышедший на поле, и так приносит свой ноль, а скамейка — свои очки.
+        counted = frozenset(row.player_id for row in rows)
+        return EffectiveSquad(
+            counted=counted,
+            captain_id=_captain(rows, counted, appeared, settled=settled),
+            substitutions=(),
+            captain_multiplier=CAPTAIN_MULTIPLIER,
+        )
+
     starters = [row for row in rows if row.is_starter]
     counted = frozenset(row.player_id for row in starters)
     substitutions: tuple[Substitution, ...] = ()
@@ -100,6 +124,9 @@ def effective_squad(
         counted=counted,
         captain_id=_captain(rows, counted, appeared, settled=settled),
         substitutions=substitutions,
+        captain_multiplier=(
+            TRIPLE_CAPTAIN_MULTIPLIER if chip == Chip.TRIPLE_CAPTAIN else CAPTAIN_MULTIPLIER
+        ),
     )
 
 
@@ -162,22 +189,6 @@ def _captain(
     return None
 
 
-def assert_round_open(fantasy_round: FantasyRound) -> None:
-    """Бросить `RoundLockedError`, если состав тура уже заморожен (§4.1).
-
-    Проверяются оба признака — статус и время. Статус ставит задача заморозки раз в минуту
-    (§6.4), и между наступлением дедлайна и её запуском есть окно, в которое правка не
-    должна пройти: пользователь, отправивший состав за секунду до первого матча, иначе
-    менял бы его, уже зная стартовые протоколы.
-    """
-    if fantasy_round.status != FantasyRound.Status.UPCOMING:
-        raise RoundLockedError(f"Тур {fantasy_round.round}: состав заморожен, правки закрыты.")
-    if fantasy_round.deadline_at <= timezone.now():
-        raise RoundLockedError(
-            f"Тур {fantasy_round.round}: дедлайн прошёл {fantasy_round.deadline_at:%d.%m %H:%M}."
-        )
-
-
 @transaction.atomic
 def set_squad(
     team: FantasyTeam,
@@ -187,16 +198,20 @@ def set_squad(
     bench: list[int],
     captain_id: int,
     vice_captain_id: int,
-) -> None:
-    """Записать состав команды на тур, если тур ещё открыт.
+) -> TransferOutcome:
+    """Записать состав команды на тур, если тур ещё открыт; вернуть цену трансферов.
 
     Единственная точка изменения состава: заморозка обязана быть проверена ровно один раз и
     ровно здесь, иначе следующий вызывающий про неё забудет. Неделя 5 подключает к этой
     функции эндпоинт и добавляет свою часть валидации — бюджет, пятнадцать игроков и не
     больше трёх из клуба (§10, неделя 5); здесь проверяется то, чем распоряжается этот
     этап: схема стартовой одиннадцатки, порядок скамейки и повязки.
+
+    Трансферы считаются здесь же и по той же причине: трансфер — это разница между новым
+    составом и составом прошлого тура (решение kickoff этапа 5), и посчитать её где-то ещё
+    значило бы прочитать состав второй раз, уже не зная, что именно изменил пользователь.
     """
-    assert_round_open(fantasy_round)
+    fantasy_round.assert_open()
 
     positions = series_positions(fantasy_round.series_id)
     if not formation_is_valid(frozenset(starters), positions):
@@ -233,6 +248,7 @@ def set_squad(
             for order, player_id in enumerate(bench, start=1)
         ]
     )
+    return record_transfers(team, fantasy_round, frozenset(starters) | frozenset(bench))
 
 
 def carry_over_squads(fantasy_round: FantasyRound) -> int:
@@ -243,17 +259,11 @@ def carry_over_squads(fantasy_round: FantasyRound) -> int:
     очков. Перенос делается в момент заморозки — до неё состав следующего тура ещё может
     быть выставлен вручную, и копия затёрла бы его.
 
-    Прошлый тур ищется по дедлайну, а не по номеру: в сезоне-2026 тур 23 играется 16
-    октября, между турами 28 и 29, и «предыдущий по номеру» дал бы состав тура, который ещё
-    не состоялся.
+    Прошлый тур ищется по дедлайну, а не по номеру (`FantasyRound.previous_in_series`): в
+    сезоне-2026 тур 23 играется 16 октября, между турами 28 и 29, и «предыдущий по номеру»
+    дал бы состав тура, который ещё не состоялся.
     """
-    previous = (
-        FantasyRound.objects.filter(
-            series_id=fantasy_round.series_id, deadline_at__lt=fantasy_round.deadline_at
-        )
-        .order_by("-deadline_at")
-        .first()
-    )
+    previous = fantasy_round.previous_in_series()
     if previous is None:
         return 0
 

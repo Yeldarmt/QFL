@@ -14,18 +14,14 @@ import pytest
 from django.utils import timezone
 
 from apps.catalog.models import Player, Team
-from apps.fantasy.lineup import (
-    FormationError,
-    RoundLockedError,
-    assert_round_open,
-    set_squad,
-)
+from apps.fantasy.lineup import FormationError, set_squad
 from apps.fantasy.models import (
     FantasyRound,
     FantasyRoundMatch,
     FantasyRoundScore,
     FantasySeries,
     FantasySquad,
+    RoundLockedError,
 )
 from apps.fantasy.recalculation import recalculate_round
 from apps.matches.models import Match
@@ -294,7 +290,7 @@ def test_locked_round_rejects_edits_even_before_its_deadline(
     fantasy_round.save(update_fields=["deadline_at", "status"])
 
     with pytest.raises(RoundLockedError):
-        assert_round_open(fantasy_round)
+        fantasy_round.assert_open()
 
 
 @pytest.mark.django_db
