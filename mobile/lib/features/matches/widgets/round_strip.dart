@@ -7,6 +7,14 @@ import 'package:qfl/l10n/app_l10n.dart';
 /// Прокрутка к выбранному туру обязательна: в сезоне 26 туров, текущий —
 /// двадцатый с чем-то, и без неё пользователь каждый раз открывает экран на
 /// первом туре, то есть на матчах марта.
+///
+/// Чипы строятся все сразу, а не лениво, и это не расточительность, а условие
+/// работоспособности прокрутки: `Scrollable.ensureVisible` требует построенный
+/// элемент, а ленивый список чип двадцать пятого тура не строит — он далеко за
+/// экраном. Прокрутка тогда молча не срабатывала (найдено на живых данных
+/// 2026-08-30: экран открывался на первом туре, а список под ним показывал
+/// матчи двадцать пятого). Двадцать шесть коротких чипов дешевле любой схемы,
+/// которая возвращала бы ленивость.
 class RoundStrip extends StatefulWidget {
   /// Создаёт ленту туров.
   const RoundStrip({
@@ -50,23 +58,24 @@ class _RoundStripState extends State<RoundStrip> {
 
     return SizedBox(
       height: 48,
-      child: ListView.separated(
+      child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-        itemCount: widget.rounds.length,
-        separatorBuilder: (context, index) =>
-            const SizedBox(width: AppSpacing.sm),
-        itemBuilder: (context, index) {
-          final round = widget.rounds[index];
-          return Center(
-            key: _chipKeys.putIfAbsent(round, GlobalKey.new),
-            child: ChoiceChip(
-              label: Text(l10n.roundLabel(round)),
-              selected: round == widget.selected,
-              onSelected: (_) => widget.onSelected(round),
-            ),
-          );
-        },
+        child: Row(
+          children: [
+            for (final (index, round) in widget.rounds.indexed) ...[
+              if (index > 0) const SizedBox(width: AppSpacing.sm),
+              Center(
+                key: _chipKeys.putIfAbsent(round, GlobalKey.new),
+                child: ChoiceChip(
+                  label: Text(l10n.roundLabel(round)),
+                  selected: round == widget.selected,
+                  onSelected: (_) => widget.onSelected(round),
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

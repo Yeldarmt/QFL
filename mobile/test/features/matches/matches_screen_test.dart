@@ -112,6 +112,36 @@ void main() {
       expect(find.text('Не удалось загрузить данные'), findsOneWidget);
     });
 
+    testWidgets('лента прокручена к текущему туру, а не к первому',
+        (tester) async {
+      // Регресс на находку живого прогона 2026-08-30: до правки лента
+      // строилась ленивым списком, чип двадцать пятого тура не существовал, и
+      // `Scrollable.ensureVisible` молча не срабатывал — экран открывался на
+      // первом туре, показывая под ним матчи двадцать пятого. Прежние тесты
+      // этого не ловили: в них было два тура, оба помещались на экране.
+      backend.responses[_roundsPath] = [
+        for (var round = 1; round <= 26; round++)
+          fixtures.round(round, isCurrent: round == 25),
+      ];
+      backend.responses[_matchesPath] = fixtures.matchesPage([
+        fixtures.match(id: 1, round: 25, home: 'Қайрат', away: 'Астана'),
+      ]);
+
+      await pumpMatches(tester);
+
+      // Чип текущего тура существует и стоит в пределах экрана: обе половины
+      // важны, потому что ломались они по очереди — сначала не строился сам
+      // чип, а построенный мог остаться за правым краем.
+      final chip = find.text('25 тур');
+      expect(chip, findsOneWidget);
+      final left = tester.getTopLeft(chip).dx;
+      final right = tester.getBottomRight(chip).dx;
+      final width =
+          tester.view.physicalSize.width / tester.view.devicePixelRatio;
+      expect(left, greaterThanOrEqualTo(0));
+      expect(right, lessThanOrEqualTo(width));
+    });
+
     testWidgets('тур без матчей показан с подписью, а не спрятан',
         (tester) async {
       backend.responses[_matchesPath] = fixtures.matchesPage([]);
