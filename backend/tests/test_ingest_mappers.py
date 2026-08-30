@@ -10,6 +10,8 @@ from datetime import UTC, datetime
 import pytest
 
 from apps.catalog.models import Player, Team, Tournament
+from apps.ingest import mappers
+from apps.ingest.alerts import AlertKind
 from apps.ingest.mappers import (
     IngestError,
     UnknownTournamentError,
@@ -145,6 +147,53 @@ def test_event_resolves_by_number_when_source_omits_player_id(
     # Сырой номер и имя сохранены для разбора спорных начислений (§4.3).
     assert event.source_player_number == 13
     assert event.source_player_name == "Сағадат Тұрсынбай"
+
+
+@pytest.mark.django_db
+def test_two_indistinguishable_events_raise_an_alert(
+    tournament: Tournament, teams: tuple[Team, Team], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Две жёлтые одного игрока в одну минуту неразличимы — молчать об этом нельзя.
+
+    События дедуплицируются набором (матч, тип, минута, игрок), поэтому второе такое
+    событие затирает первое вместо того, чтобы добавиться, и пользователь недосчитывается
+    очков. Ключ не расширяется сознательно (решение kickoff этапа 3: за сезон таких
+    случаев ноль), но случиться он обязан громко — §11.
+    """
+    upsert_player(_player_dto("886", 13, "92"), SOURCE)
+    alerts: list[tuple[str, str]] = []
+
+    def record(kind: str, message: str, *, context: dict[str, object] | None = None) -> bool:
+        alerts.append((kind, message))
+        return True
+
+    monkeypatch.setattr(mappers, "send_alert", record)
+    same_minute = MatchEventDTO(
+        team_external_id="92",
+        event_type="yellow_card",
+        minute=45,
+        player_number=13,
+        player_external_id="886",
+    )
+    details = MatchDetailsDTO(
+        match=_match_dto(),
+        lineups=(
+            LineupSlotDTO(
+                team_external_id="92",
+                player_external_id="886",
+                jersey_number=13,
+                position="DEF",
+                is_starter=True,
+            ),
+        ),
+        events=(same_minute, same_minute),
+    )
+
+    match = apply_match_details(details, SOURCE)
+
+    assert MatchEvent.objects.filter(match=match).count() == 1
+    assert [kind for kind, _ in alerts] == [AlertKind.DUPLICATE_EVENT]
+    assert "45-й минуте" in alerts[0][1]
 
 
 @pytest.mark.django_db

@@ -335,6 +335,12 @@ class FantasyPointsEntry(TimestampedModel):
     rule_code = models.CharField(max_length=32)
     points = models.SmallIntegerField()
 
+    # Начисление за отменённое после VAR событие. Строка не удаляется и очки в ней
+    # остаются прежними — в итог тура она просто не входит (§4.3). Пользователь, у
+    # которого очки упали, должен увидеть зачёркнутый гол и причину, а не необъяснимо
+    # уменьшившееся число: расшифровка и есть то, на чём держится доверие к продукту.
+    is_voided = models.BooleanField(default=False)
+
     class Meta:
         verbose_name = "начисление очков"
         verbose_name_plural = "начисления очков"

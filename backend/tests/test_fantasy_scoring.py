@@ -5,14 +5,10 @@
 двух взаимно компенсирующих ошибок, эту метрику проходит, а пользователя теряет.
 """
 
-from datetime import UTC, datetime
-from decimal import Decimal
-
 import pytest
 from django.contrib.auth import get_user_model
 
-from apps.catalog.models import Player, Team, Tournament
-from apps.fantasy.management.commands.setup_scoring_rules import starting_rules
+from apps.catalog.models import Player, Team
 from apps.fantasy.models import (
     FantasyPointsEntry,
     FantasyRound,
@@ -20,100 +16,11 @@ from apps.fantasy.models import (
     FantasySeries,
     FantasySquad,
     FantasyTeam,
-    PlayerPrice,
-    ScoringRules,
 )
 from apps.fantasy.scoring import Award, award_round_points, match_awards
 from apps.matches.models import Lineup, Match, MatchEvent
 from apps.providers.capabilities import RuleCode
-
-
-@pytest.fixture
-def series(tournament: Tournament) -> FantasySeries:
-    series = FantasySeries.objects.create(
-        tournament=tournament,
-        name_kk="Күзгі сериясы",
-        name_ru="Осенняя серия",
-        name_en="Autumn series",
-        season=2026,
-        start_round=23,
-        end_round=30,
-        budget=Decimal("100.0"),
-    )
-    ScoringRules.objects.create(series=series, rules=starting_rules())
-    return series
-
-
-@pytest.fixture
-def fantasy_round(series: FantasySeries) -> FantasyRound:
-    return FantasyRound.objects.create(
-        series=series, round=23, deadline_at=datetime(2026, 8, 29, 12, 0, tzinfo=UTC)
-    )
-
-
-@pytest.fixture
-def match(tournament: Tournament, home_team: Team, away_team: Team) -> Match:
-    return Match.objects.create(
-        tournament=tournament,
-        season=2026,
-        round=23,
-        home_team=home_team,
-        away_team=away_team,
-        kickoff_at=datetime(2026, 8, 29, 13, 0, tzinfo=UTC),
-        status=Match.Status.FINISHED,
-        home_score=0,
-        away_score=0,
-    )
-
-
-class Squad:
-    """Хелпер: заводит игрока сразу с ценой, позицией серии и местом в заявке на матч.
-
-    Без него каждый тест повторял бы четыре создания подряд, и разница между «позицией в
-    серии» и «позицией в заявке» — то, ради чего половина этих тестов написана — тонула бы
-    в подготовке.
-    """
-
-    def __init__(self, series: FantasySeries, match: Match) -> None:
-        self.series = series
-        self.match = match
-        self.positions: dict[int, str] = {}
-        self._number = 0
-
-    def add(
-        self,
-        team: Team,
-        series_position: str,
-        *,
-        lineup_position: str | None = None,
-        starter: bool = True,
-    ) -> Player:
-        self._number += 1
-        player = Player.objects.create(
-            first_name="Игрок",
-            last_name=f"Номер{self._number}",
-            position=series_position,
-            jersey_number=self._number,
-            team=team,
-        )
-        PlayerPrice.objects.create(
-            series=self.series, player=player, price=Decimal("5.0"), position=series_position
-        )
-        Lineup.objects.create(
-            match=self.match,
-            team=team,
-            player=player,
-            jersey_number=self._number,
-            position=lineup_position or series_position,
-            is_starter=starter,
-        )
-        self.positions[player.pk] = series_position
-        return player
-
-
-@pytest.fixture
-def squad(series: FantasySeries, match: Match) -> Squad:
-    return Squad(series, match)
+from tests.conftest import Squad
 
 
 def _rules(series: FantasySeries) -> dict[str, object]:
@@ -335,10 +242,14 @@ def test_technically_awarded_match_brings_no_points(
 
 
 @pytest.mark.django_db
-def test_voided_event_brings_no_points(
+def test_voided_event_is_awarded_but_marked(
     match: Match, series: FantasySeries, squad: Squad, home_team: Team
 ) -> None:
-    """Отменённое после VAR событие не начисляется — движок берёт события `live_events`."""
+    """Отменённый гол даёт помеченную награду, а не исчезает (решение kickoff этапа 3).
+
+    В итог тура она не войдёт, но останется строкой расшифровки: пользователь должен
+    увидеть зачёркнутый гол, а не необъяснимо уменьшившееся число (§4.3).
+    """
     scorer = squad.add(home_team, Player.Position.FORWARD)
     MatchEvent.objects.create(
         match=match,
@@ -350,7 +261,12 @@ def test_voided_event_brings_no_points(
         voided_reason="офсайд по VAR",
     )
 
-    assert RuleCode.GOAL not in _codes(_awards(match, series, squad), scorer)
+    awards = _awards(match, series, squad)
+    goal = next(a for a in awards if a.rule_code == RuleCode.GOAL and a.player_id == scorer.pk)
+
+    assert goal.is_voided is True
+    assert goal.points == 4
+    assert all(not a.is_voided for a in awards if a.rule_code == RuleCode.PLAYED_60)
 
 
 @pytest.mark.django_db

@@ -28,6 +28,7 @@ from apps.fantasy.models import (
     PlayerPrice,
     ScoringRules,
 )
+from apps.fantasy.tasks import recalculate_round_points
 
 
 # Классы админки Django в рантайме не параметризуются: `ModelAdmin[Model]` — синтаксис
@@ -37,6 +38,7 @@ class FantasyRoundInline(admin.TabularInline):  # type: ignore[type-arg]
     model = FantasyRound
     extra = 0
     fields = ("round", "deadline_at", "status")
+    show_change_link = True
 
 
 @admin.register(FantasySeries)
@@ -75,6 +77,42 @@ class PlayerPriceAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
 
     def get_queryset(self, request: HttpRequest) -> QuerySet[PlayerPrice]:
         return super().get_queryset(request).select_related("player", "series")
+
+
+@admin.register(FantasyRound)
+class FantasyRoundAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
+    """Фиксация очков тура — единственный переход статуса, который делает человек (§4.3).
+
+    Остальные (`live`, `provisional`) пересчёт выводит из состояния матчей сам. `final`
+    вывести из данных нельзя в принципе: он означает не «матчи кончились», а «мы больше не
+    ждём правок от источника», и ТЗ отводит на это ожидание примерно сутки.
+
+    После фиксации пересчёт тур не трогает: поздняя правка протокола не перепишет очки,
+    на которых уже построена таблица лиги.
+    """
+
+    list_display = ("series", "round", "deadline_at", "status")
+    list_filter = ("series", "status")
+    actions = ("recalculate_rounds", "finalize_rounds")
+
+    @admin.action(description="Пересчитать очки тура")
+    def recalculate_rounds(self, request: HttpRequest, queryset: QuerySet[FantasyRound]) -> None:
+        """Внеочередной пересчёт — то, чем администратор пользуется после правки протокола.
+
+        Регулярная задача и так ходит по незафиксированным турам, но отметив событие
+        отменённым, человек хочет увидеть результат сразу, а не через пять минут.
+        """
+        queued = [fantasy_round.pk for fantasy_round in queryset]
+        for round_id in queued:
+            recalculate_round_points.delay(round_id)
+        self.message_user(request, f"Поставлено в очередь пересчётов: {len(queued)}.")
+
+    @admin.action(description="Зафиксировать очки тура (final)")
+    def finalize_rounds(self, request: HttpRequest, queryset: QuerySet[FantasyRound]) -> None:
+        updated = queryset.exclude(status=FantasyRound.Status.FINAL).update(
+            status=FantasyRound.Status.FINAL
+        )
+        self.message_user(request, f"Зафиксировано туров: {updated}. Пересчёт их больше не тронет.")
 
 
 @admin.register(FantasyRoundMatch)
@@ -121,8 +159,8 @@ class FantasySquadAdmin(ReadOnlyAdmin):
 class FantasyPointsEntryAdmin(ReadOnlyAdmin):
     """Расшифровка начислений — то, чем разбирается спорный случай (§4.3)."""
 
-    list_display = ("team", "round", "player", "rule_code", "points", "event")
-    list_filter = ("round", "rule_code")
+    list_display = ("team", "round", "player", "rule_code", "points", "event", "is_voided")
+    list_filter = ("round", "rule_code", "is_voided")
 
 
 @admin.register(FantasyRoundScore)

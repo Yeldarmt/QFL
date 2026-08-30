@@ -83,11 +83,18 @@ def live_events(match: Match) -> list[MatchEvent]:
     return [event for event in match.events.all() if not event.is_voided]
 
 
-def on_pitch_intervals(match: Match, events: list[MatchEvent] | None = None) -> dict[int, OnPitch]:
+def on_pitch_intervals(
+    match: Match, events: list[MatchEvent] | None = None, until: int = FULL_TIME_MINUTE
+) -> dict[int, OnPitch]:
     """Кто и с какой по какую минуту был на поле.
 
     Игрок, попавший в заявку, но не вышедший на поле, в результат не попадает: по §4.2
     «вышел на поле» — отдельное событие, и ноль минут не должен выглядеть как участие.
+
+    [until] — минута, до которой матч отыгран. По умолчанию это финальный свисток, и для
+    сезонной статистики иначе не бывает: она считается по завершённым матчам. Живому матчу
+    движок фэнтези передаёт текущую минуту, иначе на 20-й минуте каждый стартовый выглядел
+    бы отыгравшим все девяносто и получал бы «60+» и сухой матч, которые потом исчезли бы.
     """
     ordered = sorted(
         events if events is not None else live_events(match), key=lambda e: (e.minute, e.pk)
@@ -111,7 +118,7 @@ def on_pitch_intervals(match: Match, events: list[MatchEvent] | None = None) -> 
             start = entered[slot.player_id]
         else:
             continue  # остался на скамейке
-        intervals[slot.player_id] = OnPitch(start, left.get(slot.player_id, FULL_TIME_MINUTE))
+        intervals[slot.player_id] = OnPitch(start, min(left.get(slot.player_id, until), until))
     return intervals
 
 

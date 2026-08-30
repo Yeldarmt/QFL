@@ -31,6 +31,7 @@ from apps.fantasy.models import (
 from apps.fantasy.rules import points_for
 from apps.ingest.aggregation import (
     CLEAN_SHEET_MINUTES,
+    FULL_TIME_MINUTE,
     GOAL_TYPES,
     OnPitch,
     conceded_while_on_pitch,
@@ -62,12 +63,20 @@ class Award:
     `event_id` пуст у правил, которые считаются не по событию, а по времени на поле —
     «вышел на поле», «60+», сухой матч, пропущенные. События для них не существует, и
     подставить туда чужое означало бы соврать пользователю в расшифровке (§4.3).
+
+    `is_voided` — награда за отменённое после VAR событие. Очки в ней прежние, но в итог
+    тура она не входит: строка остаётся, чтобы пользователь видел зачёркнутый гол, а не
+    молча уменьшившееся число. Такая награда **вычисляется наравне с остальными**, а не
+    сохраняется от прошлого пересчёта: иначе пересчёт был бы обязан беречь строки,
+    которых движок больше не производит, и идемпотентность держалась бы на аккуратности
+    кода, а не на том, что результат — функция от данных.
     """
 
     player_id: int
     rule_code: str
     points: int
     event_id: int | None = None
+    is_voided: bool = False
 
 
 def match_awards(
@@ -86,6 +95,13 @@ def match_awards(
     Награды с нулём очков не возвращаются: строка «сухой матч нападающего: 0» ничего не
     объясняет, а таблицу начислений удваивает (решение kickoff этапа 2).
     """
+    until = played_until(match)
+    if until is None:
+        # Матч ещё не начинался. Заявку источник публикует до свистка, а `on_pitch_intervals`
+        # без этой проверки выдал бы каждому стартовому полный матч: пользователь увидел бы
+        # очки за игру, которая не состоялась, и они исчезли бы при следующем пересчёте.
+        return []
+
     if match.status == Match.Status.TECHNICAL_DEFEAT:
         # Результат присуждён решением, а не сыгран. События в базе при этом настоящие
         # (матч 195: четыре гола у обеих команд при счёте 3:0), но заявок нет, и минуты,
@@ -95,7 +111,7 @@ def match_awards(
         return []
 
     events = live_events(match)
-    intervals = on_pitch_intervals(match, events)
+    intervals = on_pitch_intervals(match, events, until=until)
     slots = {slot.player_id: slot for slot in match.lineups.all()}
 
     awards: list[Award] = []
@@ -105,10 +121,36 @@ def match_awards(
             continue
         awards += _time_awards(events, slots[player_id], interval, rules, position)
 
-    for event in events:
+    # Событийные награды идут по всем событиям матча, включая отменённые: за отменённое
+    # начисляется помеченная награда, которая в итог не войдёт, но останется строкой
+    # расшифровки. Награды за время на поле выше считаются только по живым событиям —
+    # отменённый гол не должен отнимать у вратаря сухой матч, а отменённая замена не
+    # должна укорачивать игроку минуты.
+    for event in match.events.all():
         awards += _event_awards(event, rules, positions)
 
     return [award for award in awards if award.points]
+
+
+def played_until(match: Match) -> int | None:
+    """До какой минуты матч отыгран; `None` — очков он пока не приносит.
+
+    Завершённый матч отыгран целиком, идущий — до минуты, которую отдаёт источник
+    (`Match.minute`). Всё остальное — назначенный, перенесённый — очков не приносит вовсе:
+    там нечему начисляться, а заявка на такой матч уже может существовать.
+
+    Живой матч без минуты у источника считается отыгранным на ноль: игрок на поле, значит
+    «вышел на поле» ему причитается, а «60+» и сухой матч — ещё нет. Из двух ошибок это
+    более безопасная: очки, появившиеся и исчезнувшие, §4.3 стоят дороже, чем очки,
+    приехавшие пятью минутами позже.
+    """
+    if match.status == Match.Status.FINISHED:
+        return FULL_TIME_MINUTE
+    if match.status in Match.LIVE_STATUSES:
+        return match.minute or 0
+    if match.status == Match.Status.TECHNICAL_DEFEAT:
+        return FULL_TIME_MINUTE
+    return None
 
 
 def _time_awards(
@@ -157,7 +199,11 @@ def _event_awards(
     rules: dict[str, Any],
     positions: dict[int, str],
 ) -> list[Award]:
-    """Начисления по одному событию матча — автору и, если он есть, ассистенту."""
+    """Начисления по одному событию матча — автору и, если он есть, ассистенту.
+
+    Отменённое после VAR событие даёт те же награды, помеченные `is_voided`: и автор, и
+    ассистент должны увидеть в расшифровке, что именно у них забрали.
+    """
     awards: list[Award] = []
     position = positions.get(event.player_id)
 
@@ -169,6 +215,7 @@ def _event_awards(
                     RuleCode.GOAL,
                     points_for(rules, RuleCode.GOAL, position),
                     event.pk,
+                    event.is_voided,
                 )
             )
         # Ассистент известен у 53 % голов, а у пенальти его нет вовсе — источник их не
@@ -183,6 +230,7 @@ def _event_awards(
                     RuleCode.ASSIST,
                     points_for(rules, RuleCode.ASSIST, assist_position),
                     event.pk,
+                    event.is_voided,
                 )
             )
         return awards
@@ -191,7 +239,13 @@ def _event_awards(
     if rule_code is None or position is None:
         return awards
     awards.append(
-        Award(event.player_id, rule_code, points_for(rules, rule_code, position), event.pk)
+        Award(
+            event.player_id,
+            rule_code,
+            points_for(rules, rule_code, position),
+            event.pk,
+            event.is_voided,
+        )
     )
     return awards
 
@@ -224,8 +278,12 @@ def award_round_points(fantasy_round: FantasyRound) -> int:
     старта, автозамен и капитана, и это отдельный слой.
 
     Прошлые начисления тура удаляются перед записью: иначе повторный вызов упёрся бы в
-    ограничение уникальности. Полноценный пересчёт со статусами тура и обработкой отмен
-    после VAR — этап 3; здесь ровно столько, чтобы движок переживал второй запуск.
+    ограничение уникальности. Удаление безопасно именно потому, что отменённые начисления
+    вычисляются заново вместе с остальными (см. `Award.is_voided`) — беречь от удаления
+    нечего, и результат остаётся функцией от данных при любом числе запусков.
+
+    Статусы тура и итог команды считает `recalculation.recalculate_round`: здесь только
+    начисления, чтобы слой «награды → строки» оставался проверяемым отдельно.
     """
     awards = round_awards(fantasy_round)
     owners: dict[int, list[int]] = {}
@@ -242,6 +300,7 @@ def award_round_points(fantasy_round: FantasyRound) -> int:
             event_id=award.event_id,
             rule_code=award.rule_code,
             points=award.points,
+            is_voided=award.is_voided,
         )
         for award in awards
         for team_id in owners.get(award.player_id, ())
