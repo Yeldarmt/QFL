@@ -1,0 +1,141 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:qfl/core/l10n/app_language.dart';
+
+/// Ключи локали без метаданных (`@ключ` и `@@locale`).
+Set<String> keysOf(AppLanguage language) {
+  final file = File('lib/l10n/arb/app_${language.code}.arb');
+  final json = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
+  return json.keys.where((key) => !key.startsWith('@')).toSet();
+}
+
+Map<String, String> stringsOf(AppLanguage language) {
+  final file = File('lib/l10n/arb/app_${language.code}.arb');
+  final json = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
+  return {
+    for (final entry in json.entries)
+      if (!entry.key.startsWith('@')) entry.key: entry.value as String,
+  };
+}
+
+void main() {
+  group('ARB', () {
+    test('у каждого языка приложения есть свой файл', () {
+      for (final language in AppLanguage.values) {
+        expect(
+          File('lib/l10n/arb/app_${language.code}.arb').existsSync(),
+          isTrue,
+          reason: 'нет локали ${language.code}',
+        );
+      }
+    });
+
+    test('состав ключей совпадает во всех локалях', () {
+      // Недостающий ключ `gen-l10n` молча заменяет строкой из шаблона, то есть
+      // казахской: русский интерфейс начинает говорить по-казахски местами,
+      // и заметно это только глазами на нужном экране.
+      final template = keysOf(AppLanguage.kk);
+
+      for (final language in AppLanguage.values) {
+        expect(
+          keysOf(language),
+          template,
+          reason: 'состав ключей ${language.code} разошёлся с шаблоном kk',
+        );
+      }
+    });
+
+    test('шаблонная локаль описывает каждый ключ', () {
+      // Описание — единственное, что объясняет переводчику и следующему
+      // разработчику, где строка появляется и почему звучит именно так.
+      final file = File('lib/l10n/arb/app_kk.arb');
+      final json = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
+
+      for (final key in keysOf(AppLanguage.kk)) {
+        final meta = json['@$key'] as Map<String, dynamic>?;
+        expect(
+          meta?['description'],
+          isNotNull,
+          reason: 'ключ $key без описания',
+        );
+      }
+    });
+
+    test('русская и английская локали переведены, а не скопированы', () {
+      final kk = stringsOf(AppLanguage.kk);
+
+      for (final language in [AppLanguage.ru, AppLanguage.en]) {
+        final strings = stringsOf(language);
+        final copied = strings.entries
+            .where((entry) => entry.value == kk[entry.key])
+            .map((entry) => entry.key)
+            .toSet();
+
+        // Часть строк совпадает с казахскими законно: бренд и названия языков
+        // на себе самих — а в русском ещё и заимствования, которые в обоих
+        // языках пишутся одинаково. Всё остальное совпадать не должно.
+        expect(
+          copied.difference({
+            'appTitle',
+            'languageNameKk',
+            'languageNameRu',
+            'languageNameEn',
+            // Минута матча — это число со штрихом: обозначение международное,
+            // переводить в нём нечего.
+            'matchMinute',
+            // Тире вместо отсутствующего значения — типографика, не текст.
+            'valueMissing',
+            // Буквы формы последних матчей: международная запись, одинаковая
+            // во всех локалях (решение kickoff этапа 5 — в казахском «жеңіс»
+            // и «жеңіліс» начинаются одинаково, однобуквенное сокращение
+            // получилось бы неоднозначным).
+            'formLetterWin',
+            'formLetterDraw',
+            'formLetterLoss',
+            // Счёт матча — две цифры и разделитель: переводить нечего, но
+            // строка живёт в ARB, чтобы разделитель не оказался склейкой
+            // в коде.
+            'matchScore',
+            // Лига и сезон в подвале профиля — по той же причине: оба значения
+            // приходят готовыми (название бэкенд уже локализовал), в строке
+            // локали живёт только разделитель.
+            'leagueSeasonSummary',
+            if (language == AppLanguage.en) ...{
+              // Сокращения колонок таблицы: у лиги казахских нет, поэтому в
+              // казахской локали стоят международные — те же, что в
+              // английской (решение kickoff этапа 5).
+              'standingsColumnPlayed',
+              'standingsColumnWins',
+              'standingsColumnDraws',
+              'standingsColumnLosses',
+              'standingsColumnGoalsFor',
+              'standingsColumnGoalsAgainst',
+              'standingsColumnGoalDifference',
+              'standingsColumnPoints',
+            },
+            if (language == AppLanguage.ru) ...{
+              'standingsColumnClub', // клуб
+              'standingsColumnForm', // форма
+              'teamTitle', // клуб
+              'eventGoal', // гол
+              'navFantasy', // фэнтези
+              'navProfile', // профиль
+              'profileTitle',
+              'tournamentKindLeague', // лига
+              'tournamentKindCup', // кубок
+              'playerLegionnaire', // легионер
+              'matchTitle', // матч
+              'matchFactStadium', // стадион
+              'lineupFormation', // схема
+              'lineupCaptain', // капитан
+            },
+          }),
+          isEmpty,
+          reason: 'в ${language.code} остались казахские строки',
+        );
+      }
+    });
+  });
+}

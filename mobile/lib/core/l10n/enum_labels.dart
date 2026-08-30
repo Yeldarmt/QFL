@@ -1,0 +1,77 @@
+import 'package:qfl/api/export.dart';
+import 'package:qfl/l10n/app_l10n.dart';
+
+/// Подписи к кодам, которые бэкенд отдаёт без человекочитаемых названий.
+///
+/// Так и задумано: `apps/matches/serializers.py:1-5` отдаёт коды намеренно,
+/// иначе русские `get_*_display()` попали бы в казахский интерфейс.
+///
+/// Каждый перевод кода в подпись — явный `switch`. Ключ локали НЕ собирается
+/// из значения (`'matchStatus_${status.name}'`): такой ключ не проверяется ни
+/// компилятором, ни `gen-l10n`, и опечатка всплывает у пользователя, а не на
+/// сборке.
+///
+/// Незнакомый код сводится генератором к `$unknown`, и **исходная строка при
+/// этом теряется** (`json == null`), поэтому фолбэк — общая подпись из ARB,
+/// а не сам код: показать его физически нечем.
+extension MatchStatusLabel on StatusEnum {
+  /// Подпись статуса матча на текущем языке.
+  String label(AppL10n l10n) => switch (this) {
+        StatusEnum.scheduled => l10n.matchStatusScheduled,
+        StatusEnum.live => l10n.matchStatusLive,
+        StatusEnum.halftime => l10n.matchStatusHalftime,
+        StatusEnum.finished => l10n.matchStatusFinished,
+        StatusEnum.postponed => l10n.matchStatusPostponed,
+        StatusEnum.technicalDefeat => l10n.matchStatusTechnicalDefeat,
+        StatusEnum.$unknown => l10n.unknownCode,
+      };
+}
+
+/// Подпись амплуа игрока.
+extension PlayerPositionLabel on PositionEnum {
+  /// Подпись амплуа на текущем языке.
+  String label(AppL10n l10n) => switch (this) {
+        PositionEnum.gk => l10n.positionGoalkeeper,
+        PositionEnum.def => l10n.positionDefender,
+        PositionEnum.mid => l10n.positionMidfielder,
+        PositionEnum.fwd => l10n.positionForward,
+        PositionEnum.$unknown => l10n.unknownCode,
+      };
+}
+
+/// Подпись события матча.
+extension MatchEventLabel on EventTypeEnum {
+  /// Подпись типа события на текущем языке.
+  String label(AppL10n l10n) => switch (this) {
+        EventTypeEnum.goal => l10n.eventGoal,
+        EventTypeEnum.penaltyGoal => l10n.eventPenaltyGoal,
+        EventTypeEnum.penaltyMissed => l10n.eventPenaltyMissed,
+        EventTypeEnum.ownGoal => l10n.eventOwnGoal,
+        EventTypeEnum.yellowCard => l10n.eventYellowCard,
+        EventTypeEnum.secondYellow => l10n.eventSecondYellow,
+        EventTypeEnum.redCard => l10n.eventRedCard,
+        EventTypeEnum.substitution => l10n.eventSubstitution,
+        EventTypeEnum.$unknown => l10n.unknownCode,
+      };
+}
+
+/// Подпись типа газона.
+extension FieldTypeLabel on FieldTypeEnum {
+  /// Подпись покрытия поля на текущем языке.
+  String label(AppL10n l10n) => switch (this) {
+        FieldTypeEnum.natural => l10n.fieldTypeNatural,
+        FieldTypeEnum.artificial => l10n.fieldTypeArtificial,
+        FieldTypeEnum.hybrid => l10n.fieldTypeHybrid,
+        FieldTypeEnum.$unknown => l10n.unknownCode,
+      };
+}
+
+/// Подпись вида турнира.
+extension TournamentKindLabel on KindEnum {
+  /// Подпись вида турнира на текущем языке.
+  String label(AppL10n l10n) => switch (this) {
+        KindEnum.league => l10n.tournamentKindLeague,
+        KindEnum.cup => l10n.tournamentKindCup,
+        KindEnum.$unknown => l10n.unknownCode,
+      };
+}

@@ -13,6 +13,7 @@ from typing import Any, TypedDict
 from django.db.models import Count, Max, Min, Q, QuerySet
 from django.utils import timezone
 
+from apps.catalog.models import Player
 from apps.matches.models import Match
 
 # Тур считается начавшимся, если его первые матчи уже стартовали или стартуют в этом окне.
@@ -38,6 +39,29 @@ def live_matches() -> QuerySet[Match]:
     забирает (dedup-pass W2).
     """
     return Match.objects.filter(status__in=Match.LIVE_STATUSES).order_by("kickoff_at")
+
+
+def match_participants(match: Match) -> QuerySet[Player]:
+    """Игроки, которых упоминает матч: заявки обеих команд плюс участники событий.
+
+    Событие ссылается на игрока идентификатором, и подписать таймлайн именами клиенту
+    иначе нечем. Составом здесь ограничиться нельзя: `resolve_event_player`
+    (`apps/ingest/mappers.py`) ищет игрока сначала по идентификатору источника во всём
+    справочнике и только потом в заявке матча, поэтому «игрок события всегда в заявке» —
+    наблюдаемое совпадение (на сверке тура 22 нарушений не было), а не гарантия. Матч,
+    где оно однажды не сработает, покажет событие без имени — ровно тот молчаливый отказ,
+    который §11 запрещает.
+    """
+    return (
+        Player.objects.filter(
+            Q(lineups__match=match)
+            | Q(events__match=match)
+            | Q(assists__match=match)
+            | Q(related_events__match=match)
+        )
+        .distinct()
+        .order_by("pk")
+    )
 
 
 def current_season() -> int | None:

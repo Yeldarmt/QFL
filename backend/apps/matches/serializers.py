@@ -4,9 +4,13 @@
 иначе русские `get_*_display()` попадут в казахский интерфейс (§6.1, §3.1).
 """
 
+from typing import Any
+
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
-from apps.catalog.serializers import StadiumSerializer, TeamShortSerializer
+from apps.catalog.serializers import PlayerShortSerializer, StadiumSerializer, TeamShortSerializer
+from apps.matches import services
 from apps.matches.models import Lineup, Match, MatchEvent
 
 
@@ -80,14 +84,26 @@ class MatchListSerializer(serializers.ModelSerializer[Match]):
 
 
 class MatchDetailSerializer(serializers.ModelSerializer[Match]):
-    """Экран матча §2.1: таймлайн событий, составы, стадион, посещаемость."""
+    """Экран матча §2.1: таймлайн событий, составы, стадион, посещаемость.
+
+    `players` — справочник участников матча: события и заявки ссылаются на игрока
+    идентификатором, а имя отдаётся один раз на игрока. Вложить имя в само событие значило
+    бы прислать автора трёх голов трижды (на матч приходится порядка 17 событий при 14
+    уникальных игроках и 44 заявках), а дозапрашивать имена поимённо — сорок запросов,
+    ни один из которых не работает в офлайне (§3.4).
+    """
 
     home_team = TeamShortSerializer(read_only=True)
     away_team = TeamShortSerializer(read_only=True)
     stadium = StadiumSerializer(read_only=True)
     events = MatchEventSerializer(many=True, read_only=True)
     lineups = LineupSlotSerializer(many=True, read_only=True)
+    players = serializers.SerializerMethodField()
     is_live = serializers.BooleanField(read_only=True)
+
+    @extend_schema_field(PlayerShortSerializer(many=True))
+    def get_players(self, obj: Match) -> Any:
+        return PlayerShortSerializer(services.match_participants(obj), many=True).data
 
     class Meta:
         model = Match
@@ -124,6 +140,7 @@ class MatchDetailSerializer(serializers.ModelSerializer[Match]):
             "away_kit_color",
             "events",
             "lineups",
+            "players",
         )
 
 

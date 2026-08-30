@@ -1,0 +1,177 @@
+import 'package:drift/native.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:qfl/core/cache/cache_database.dart';
+import 'package:qfl/core/widgets/data_age_banner.dart';
+import 'package:qfl/features/standings/widgets/form_badges.dart';
+import 'package:qfl/features/standings/widgets/standings_table.dart';
+
+import '../../support/app_harness.dart';
+import '../../support/fake_backend.dart';
+import '../../support/fixtures.dart' as fixtures;
+
+const _configPath = '/api/v1/config/';
+const _standingsPath = '/api/v1/standings/';
+const _roundsPath = '/api/v1/matches/rounds/';
+const _teamPath = '/api/v1/teams/4/';
+const _squadPath = '/api/v1/teams/4/squad/';
+
+/// Цвет зоны Лиги чемпионов из `/config/` — им проверяется, что таблица
+/// красится по справочнику, а не по коду из строки.
+const _championsLeagueColor = Color(0xFF1B7F5A);
+
+void main() {
+  late FakeBackend backend;
+  late CacheDatabase database;
+
+  Future<void> pumpStandings(WidgetTester tester) async {
+    await pumpApp(
+      tester,
+      language: 'ru',
+      backend: backend,
+      database: database,
+    );
+    await tester.tap(find.text('Таблица'));
+    await tester.pumpAndSettle();
+  }
+
+  setUp(() {
+    backend = FakeBackend({
+      _configPath: fixtures.config(
+        zones: [
+          fixtures.standingZone(
+            code: 'champion',
+            name: 'Чемпион',
+            color: '#0B7A3B',
+            from: 1,
+            to: 1,
+          ),
+          fixtures.standingZone(
+            code: 'champions_league',
+            name: 'Лига чемпионов',
+            color: '#1B7F5A',
+            from: 2,
+            to: 2,
+          ),
+        ],
+      ),
+      _roundsPath: [fixtures.round(1, isCurrent: true)],
+      _standingsPath: [
+        fixtures.standing(position: 1, teamId: 1, teamName: 'Ордабасы'),
+        // Строка отдаёт код, которого в справочнике зон нет вовсе — ровно как
+        // на живых данных.
+        fixtures.standing(
+          position: 2,
+          teamId: 4,
+          teamName: 'Қайрат',
+          zone: 'euro_cups',
+          form: 'WWWWW',
+        ),
+        fixtures.standing(position: 3, teamId: 2, teamName: 'Астана'),
+      ],
+      _teamPath: fixtures.fullTeam(
+        4,
+        'Қайрат',
+        city: 'Алматы',
+        foundedYear: 1954,
+      ),
+      _squadPath: [
+        fixtures.player(id: 7, name: 'Сағадат Тұрсынбай', teamId: 4),
+      ],
+    });
+    database = CacheDatabase(NativeDatabase.memory());
+    addTearDown(database.close);
+  });
+
+  group('экран таблицы', () {
+    testWidgets('строки идут в порядке, который прислал бэкенд',
+        (tester) async {
+      await pumpStandings(tester);
+
+      expect(find.byType(StandingsTable), findsOneWidget);
+      final positions = tester
+          .widgetList<Text>(find.descendant(
+            of: find.byType(StandingsTable),
+            matching: find.byType(Text),
+          ))
+          .map((text) => text.data)
+          .toList();
+      expect(
+        positions.indexOf('Ордабасы') < positions.indexOf('Қайрат'),
+        isTrue,
+      );
+      expect(find.text('Астана'), findsOneWidget);
+    });
+
+    testWidgets('зона красится по месту, а не по коду из строки',
+        (tester) async {
+      // Второе место в справочнике — Лига чемпионов, а строка отдаёт
+      // `euro_cups`, которого в справочнике нет: по коду место осталось бы
+      // без цвета.
+      await pumpStandings(tester);
+
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is Container && widget.color == _championsLeagueColor,
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('подписи зон приходят из конфига, а не из кода',
+        (tester) async {
+      await pumpStandings(tester);
+
+      expect(find.text('Лига чемпионов'), findsOneWidget);
+      expect(find.text('Чемпион'), findsOneWidget);
+    });
+
+    testWidgets('форма последних матчей показана бейджами', (tester) async {
+      await pumpStandings(tester);
+
+      expect(find.byType(FormBadges), findsNWidgets(3));
+      // Пять матчей формы — пять букв.
+      expect(find.text('W'), findsWidgets);
+    });
+
+    testWidgets('тап по строке открывает клуб', (tester) async {
+      await pumpStandings(tester);
+
+      await tester.tap(find.text('Қайрат'));
+      await tester.pumpAndSettle();
+
+      // Заголовок экрана клуба — название самого клуба, а не слово «Клуб»,
+      // и состав того клуба, по которому нажали.
+      expect(find.text('Қайрат'), findsWidgets);
+      expect(find.text('Сағадат Тұрсынбай'), findsOneWidget);
+    });
+
+    testWidgets('без сети таблица показана из кеша с плашкой времени',
+        (tester) async {
+      await pumpStandings(tester);
+      expect(find.byType(DataAgeBanner), findsNothing);
+
+      // Холодный старт на той же базе — как после перезапуска приложения.
+      await tester.pumpWidget(const SizedBox.shrink());
+      backend.offline = true;
+      await pumpStandings(tester);
+
+      expect(find.byType(StandingsTable), findsOneWidget);
+      expect(find.byType(DataAgeBanner), findsOneWidget);
+      expect(find.textContaining('Данные от'), findsOneWidget);
+    });
+
+    testWidgets('без сети и без кеша показано состояние с повтором',
+        (tester) async {
+      backend.offline = true;
+
+      await pumpStandings(tester);
+
+      expect(find.byType(StandingsTable), findsNothing);
+      expect(find.text('Нет соединения'), findsOneWidget);
+      expect(find.text('Повторить'), findsOneWidget);
+      expect(backend.requestsTo(_standingsPath), 1);
+    });
+  });
+}

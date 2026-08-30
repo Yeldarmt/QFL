@@ -1,0 +1,55 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:qfl/core/l10n/app_language.dart';
+import 'package:qfl/core/settings/settings_store.dart';
+
+/// Хранилище настроек.
+///
+/// Значения нет до старта: `SharedPreferences` открываются асинхронно, и
+/// провайдер переопределяется в `main` готовым экземпляром. Так экраны читают
+/// настройки синхронно и не показывают спиннер ради локального чтения.
+final settingsStoreProvider = Provider<SettingsStore>(
+  (ref) => throw StateError(
+    'settingsStoreProvider переопределяется в main() (lib/main.dart)',
+  ),
+);
+
+/// Текущий язык интерфейса.
+final languageProvider =
+    NotifierProvider<LanguageController, AppLanguage>(LanguageController.new);
+
+/// Язык интерфейса и его сохранение.
+class LanguageController extends Notifier<AppLanguage> {
+  @override
+  AppLanguage build() =>
+      // Выбора не было — казахский, независимо от языка системы (§3.1).
+      ref.read(settingsStoreProvider).language ?? AppLanguage.fallback;
+
+  /// Переключает язык и запоминает выбор.
+  ///
+  /// Интерфейс меняется сразу: локаль читается из этого же провайдера, а не
+  /// из системы, поэтому перезапуск не нужен.
+  Future<void> change(AppLanguage language) async {
+    final store = ref.read(settingsStoreProvider);
+    state = language;
+    await store.setLanguage(language);
+  }
+}
+
+/// Нужно ли предложить сменить язык — то есть первый ли это запуск (§3.1).
+final languagePromptPendingProvider =
+    NotifierProvider<LanguagePromptController, bool>(
+  LanguagePromptController.new,
+);
+
+/// Показ предложения сменить язык при первом запуске.
+class LanguagePromptController extends Notifier<bool> {
+  @override
+  bool build() => !ref.read(settingsStoreProvider).languagePromptSeen;
+
+  /// Отмечает предложение показанным — больше оно не появится.
+  Future<void> markSeen() async {
+    final store = ref.read(settingsStoreProvider);
+    state = false;
+    await store.markLanguagePromptSeen();
+  }
+}

@@ -12,6 +12,7 @@ from apps.providers.base import (
     PREMIER_LEAGUE_SLUG,
     DataProvider,
     NotSupportedByProviderError,
+    ProviderPageMissingError,
 )
 from apps.providers.capabilities import (
     ALL_CAPABILITIES,
@@ -77,6 +78,23 @@ def test_scraper_reports_missing_season_stats_instead_of_empty_list() -> None:
     """Пустой список неотличим от «данных нет» и даёт молча неверные цены игроков."""
     with pytest.raises(NotSupportedByProviderError):
         ScraperProvider().get_player_stats(2026)
+
+
+def test_mock_reports_missing_page_instead_of_key_error() -> None:
+    """Обход сезона отличает «страницы нет» от сбоя — но только по типу исключения.
+
+    `backfill_season` ловит `ProviderPageMissingError` и пропускает такой матч
+    (`backfill_season.py:47-49`), а голый `KeyError` ронял команду целиком на первом же
+    матче без деталей. Фикстуры содержат протоколы только сыгранных туров, поэтому на
+    моке команда не работала вообще.
+    """
+    provider = MockProvider()
+
+    with pytest.raises(ProviderPageMissingError):
+        provider.get_match_details("нет такого матча")
+
+    with pytest.raises(ProviderPageMissingError):
+        provider.get_team("нет такого клуба")
 
 
 def test_rules_unsupported_by_source_are_inactive() -> None:

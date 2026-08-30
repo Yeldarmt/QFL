@@ -2,7 +2,8 @@
 
 from rest_framework import serializers
 
-from apps.catalog.serializers import TeamShortSerializer
+from apps.catalog.models import Player
+from apps.catalog.serializers import PlayerSerializer, TeamShortSerializer
 from apps.standings.models import PlayerSeasonStats, Standing, StandingZone
 
 
@@ -77,3 +78,19 @@ class PlayerSeasonStatsSerializer(serializers.ModelSerializer[PlayerSeasonStats]
             "goals_conceded",
             "computed_at",
         )
+
+
+class PlayerWithSeasonStatsSerializer(PlayerSerializer):
+    """Карточка игрока §2.3: профиль плюс статистика сезона.
+
+    Живёт здесь, а не рядом с `PlayerSerializer`: справочник о таблице ничего не знает,
+    и обратный импорт замкнул бы приложения кольцом. Раньше статистику подмешивала вьюха
+    руками, поэтому её не было ни в схеме, ни, значит, в сгенерированном клиенте —
+    карточка игрока молча теряла бы то, ради чего её открывают.
+    """
+
+    season_stats = PlayerSeasonStatsSerializer(many=True, read_only=True)
+
+    class Meta(PlayerSerializer.Meta):
+        model = Player
+        fields = (*PlayerSerializer.Meta.fields, "season_stats")

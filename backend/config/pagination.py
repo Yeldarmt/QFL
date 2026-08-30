@@ -8,17 +8,41 @@ DRF по умолчанию сортирует курсор по полю `creat
 записи с одинаковым значением поля могут повторяться или пропадать между страницами.
 """
 
+from typing import Any
+
 from rest_framework.pagination import CursorPagination
 
 
-class CreatedAtCursorPagination(CursorPagination):
+class NullAwareSchemaMixin:
+    """Схема страницы, в которой `null` выражен средствами OpenAPI 3.1.
+
+    DRF описывает `next`/`previous` ключевым словом `nullable: true` — это синтаксис
+    OpenAPI 3.0. Схема проекта объявлена версией 3.1 (§6.1), где такого ключевого слова
+    нет вовсе и оно молча игнорируется: генератор Dart-клиента видел бы обязательную
+    строку, а последняя страница списка приходит с `"next": null` — то есть клиент падал
+    бы на разборе штатного ответа. Тип-объединение из JSON Schema описывает то же самое
+    так, как эту версию читают инструменты.
+    """
+
+    def get_paginated_response_schema(self, schema: dict[str, Any]) -> dict[str, Any]:
+        response_schema: dict[str, Any] = super().get_paginated_response_schema(schema)  # type: ignore[misc]
+        for field in ("next", "previous"):
+            description = response_schema["properties"].get(field)
+            if description is None:
+                continue
+            description.pop("nullable", None)
+            description["type"] = ["string", "null"]
+        return response_schema
+
+
+class CreatedAtCursorPagination(NullAwareSchemaMixin, CursorPagination):
     """Дефолт: свежие записи первыми."""
 
     ordering = ("-created_at", "-pk")
     page_size = 20
 
 
-class KickoffCursorPagination(CursorPagination):
+class KickoffCursorPagination(NullAwareSchemaMixin, CursorPagination):
     """Матчи листаются по календарю, а не по времени записи в базу."""
 
     ordering = ("kickoff_at", "pk")

@@ -1,6 +1,7 @@
 """Вьюха таблицы. Логики нет (§11) — выборка и сериализация."""
 
 from django.db.models import QuerySet
+from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework import viewsets
 
 from apps.matches import services
@@ -9,6 +10,14 @@ from apps.standings.serializers import StandingSerializer
 from config.query_params import int_param
 
 
+# Параметр читался вьюхой, но в схеме объявлен не был: клиент, сгенерированный по
+# контракту, не мог запросить прошлый сезон — расхождение того же рода, что схема
+# обещает поведение, которого нет в коде.
+@extend_schema_view(
+    list=extend_schema(
+        parameters=[OpenApiParameter("season", int, description="Сезон, по умолчанию текущий")]
+    )
+)
 class StandingViewSet(viewsets.ReadOnlyModelViewSet[Standing]):
     # Модель объявлена атрибутом, а не только в `get_queryset()`: генерация схемы не
     # должна зависеть от доступной БД. `get_queryset()` подставляет текущий сезон и

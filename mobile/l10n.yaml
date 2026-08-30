@@ -1,0 +1,16 @@
+# ARB → Dart. Шаблон — казахский: он язык по умолчанию (§3.1), и новые строки
+# появляются сначала в нём, а неполнота остальных локалей всплывает предупреждением.
+arb-dir: lib/l10n/arb
+template-arb-file: app_kk.arb
+output-dir: lib/l10n
+output-localization-file: app_l10n.dart
+output-class: AppL10n
+nullable-getter: false
+# Недостающий в локали ключ — ошибка сборки, а не молчаливый откат на казахский:
+# полнота kk/ru/en проверяется здесь, а не глазами на ревью.
+untranslated-messages-file: l10n_untranslated.json
+
+# Сгенерированное в git не идёт: `flutter run/build/test` при `generate: true`
+# гоняет gen-l10n сам, и коммит дал бы вторую копию, расходящуюся с ARB.
+# Клиент API — противоположный случай (он коммитится): там на этом стоит
+# CI-сверка, а здесь сверять нечего, генерация идёт в каждой сборке.

@@ -1,0 +1,50 @@
+name: mobile
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.47.2
+          channel: stable
+          cache: true
+      - run: flutter pub get
+
+      # Правило CLAUDE.md: изменил сериализатор — перегенерировал клиент в том же
+      # PR. Проверяется в два звена: backend.yml следит, что docs/openapi.yaml не
+      # отстал от сериализаторов, а этот шаг — что клиент не отстал от схемы.
+      # Бэкенд здесь не поднимается: схема берётся из репозитория.
+      - name: Dart-клиент не разошёлся со схемой
+        run: |
+          dart run tool/normalize_openapi.dart \
+            ../docs/openapi.yaml build/openapi.normalized.yaml
+          dart run swagger_parser
+          git diff --exit-code -- lib/api \
+            || { echo '::error::Dart-клиент устарел — выполните make gen-api'; exit 1; }
+          # Файл мог не только измениться, но и появиться: новый эндпоинт даёт
+          # новую модель, а её git diff по отслеживаемым файлам не показывает.
+          test -z "$(git ls-files --others --exclude-standard lib/api)" \
+            || { echo '::error::В lib/api есть несохранённые файлы — выполните make gen-api'; exit 1; }
+
+      # build_runner отдельным шагом: его выход в репозиторий не коммитится,
+      # но без него analyze и тесты не соберутся.
+      - run: dart run build_runner build
+
+      # gen-l10n тоже отдельным шагом, и по той же причине: ARB — источник
+      # правды, класс AppL10n в репозиторий не коммитится. `flutter test` и
+      # `flutter run` генерируют его сами, а `flutter analyze` — нет, и на
+      # свежем клоне без этого шага он падает с `uri_does_not_exist`.
+      - run: flutter gen-l10n
+
+      - run: flutter analyze
+      - run: flutter test

@@ -1,0 +1,41 @@
+import 'package:dio/dio.dart';
+import 'package:qfl/api/qfl_api.dart';
+import 'package:qfl/core/api/interceptors/language_interceptor.dart';
+import 'package:qfl/core/config/app_config.dart';
+import 'package:qfl/core/l10n/app_language.dart';
+
+/// Собирает клиент API: настроенный [Dio] плюс сгенерированный [QflApi].
+///
+/// Сам [QflApi] генерируется `make gen-api` и ничего не знает ни про адрес
+/// бэкенда, ни про язык — всё, что добавляется к запросам, живёт здесь.
+QflApi createApiClient({
+  String baseUrl = AppConfig.apiBaseUrl,
+  AppLanguage Function()? currentLanguage,
+}) =>
+    QflApi(
+      createDio(baseUrl: baseUrl, currentLanguage: currentLanguage),
+      baseUrl: baseUrl,
+    );
+
+/// Транспорт для [createApiClient]; отдельно — чтобы подменять в тестах.
+Dio createDio({
+  String baseUrl = AppConfig.apiBaseUrl,
+  AppLanguage Function()? currentLanguage,
+}) =>
+    Dio(
+      BaseOptions(
+        baseUrl: baseUrl,
+        connectTimeout: AppConfig.connectTimeout,
+        receiveTimeout: AppConfig.receiveTimeout,
+        // Ответы разбираются сгенерированными моделями, а не вручную:
+        // JSON запрашиваем явно, чтобы бэкенд не отдал HTML-страницу DRF.
+        headers: {'Accept': 'application/json'},
+      ),
+    )..interceptors.add(
+        // Дефолт — казахский, а НЕ язык системы (§2.3): на устройстве с
+        // русской локалью приложение остаётся казахским и лишь предлагает
+        // переключиться.
+        // Само предложение и переключатель — этап 3, там же сюда придёт выбор
+        // пользователя.
+        LanguageInterceptor(currentLanguage ?? () => AppLanguage.fallback),
+      );

@@ -1,8 +1,6 @@
 """Вьюхи справочника. Бизнес-логики здесь нет (§11) — выборка и сериализация."""
 
-from typing import Any
-
-from django.db.models import QuerySet
+from django.db.models import Prefetch, QuerySet
 from drf_spectacular.utils import extend_schema
 from rest_framework import viewsets
 from rest_framework.decorators import action
@@ -12,7 +10,8 @@ from rest_framework.response import Response
 from apps.catalog.models import Player, Team
 from apps.catalog.serializers import PlayerSerializer, TeamSerializer
 from apps.models_base import localized_name_order
-from apps.standings.serializers import PlayerSeasonStatsSerializer
+from apps.standings.models import PlayerSeasonStats
+from apps.standings.serializers import PlayerWithSeasonStatsSerializer
 
 
 class TeamViewSet(viewsets.ReadOnlyModelViewSet[Team]):
@@ -45,14 +44,23 @@ class PlayerViewSet(viewsets.ReadOnlyModelViewSet[Player]):
     queryset = Player.objects.select_related("team")
     serializer_class = PlayerSerializer
 
-    def get_queryset(self) -> QuerySet[Player]:
-        return Player.objects.select_related("team")
+    def get_serializer_class(self) -> type[PlayerSerializer]:
+        """Карточка игрока (§2.3) отдаёт статистику сезона, список — нет.
 
-    def retrieve(self, request: Request, *args: Any, **kwargs: Any) -> Response:
-        """Карточка игрока: профиль плюс статистика сезона (§2.3)."""
-        player = self.get_object()
-        data = dict(self.get_serializer(player).data)
-        data["season_stats"] = PlayerSeasonStatsSerializer(
-            player.season_stats.order_by("-season"), many=True
-        ).data
-        return Response(data)
+        Статистика раньше подмешивалась в ответ прямо во вьюхе, мимо сериализатора: схема
+        о ней не знала, и клиент, сгенерированный по контракту, её терял.
+        """
+        return PlayerWithSeasonStatsSerializer if self.action == "retrieve" else PlayerSerializer
+
+    def get_queryset(self) -> QuerySet[Player]:
+        queryset = Player.objects.select_related("team")
+        if self.action == "retrieve":
+            # Свежий сезон первым: порядок задаётся выборкой, а не сериализатором,
+            # иначе он зависел бы от порядка вставки строк в таблицу.
+            queryset = queryset.prefetch_related(
+                Prefetch(
+                    "season_stats",
+                    queryset=PlayerSeasonStats.objects.order_by("-season"),
+                )
+            )
+        return queryset
