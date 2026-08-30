@@ -34,6 +34,11 @@ class RuleCode:
     PENALTY_MISSED = "penalty_missed"
     YELLOW_CARD = "yellow_card"
     RED_CARD = "red_card"
+    # Вторая жёлтая приходит от источника отдельным событием, а не парой «жёлтая +
+    # красная» (14 случаев за сезон, аудит недели 2). Свой код нужен, чтобы правило
+    # оценивалось отдельно: заказчик приравнял её к красной (−3), но это решение в
+    # `ScoringRules`, и завтра оно может стать другим.
+    SECOND_YELLOW = "second_yellow"
     OWN_GOAL = "own_goal"
 
 
@@ -51,6 +56,7 @@ RULE_REQUIREMENTS: dict[str, tuple[str, ...]] = {
     RuleCode.PENALTY_MISSED: ("has_missed_penalties",),
     RuleCode.YELLOW_CARD: (),
     RuleCode.RED_CARD: (),
+    RuleCode.SECOND_YELLOW: (),
     RuleCode.OWN_GOAL: ("has_own_goals",),
 }
 

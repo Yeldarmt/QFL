@@ -27,6 +27,7 @@ class AlertKind:
     EMPTY_DATA = "источник вернул пустые данные"
     SLOW_RESPONSE = "источник отвечает медленнее обычного"
     INGEST_FAILED = "ошибка обработки данных"
+    DUPLICATE_EVENT = "два неразличимых события матча"
 
 
 def send_alert(kind: str, message: str, *, context: dict[str, object] | None = None) -> bool:

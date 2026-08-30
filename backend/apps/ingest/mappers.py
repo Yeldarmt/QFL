@@ -13,6 +13,7 @@ from urllib.parse import urlparse
 from django.db import IntegrityError, models, transaction
 
 from apps.catalog.models import Player, Stadium, Team, Tournament
+from apps.ingest.alerts import AlertKind, send_alert
 from apps.matches.models import Lineup, Match, MatchEvent
 from apps.providers.dto import (
     LineupSlotDTO,
@@ -353,6 +354,7 @@ def apply_match_details(dto: MatchDetailsDTO, source: str) -> Match:
     for slot in dto.lineups:
         _upsert_lineup_slot(match, slot, source)
 
+    seen: set[tuple[str, int, int]] = set()
     for event in dto.events:
         if event.event_type not in MatchEvent.EventType.values:
             raise IngestError(f"Неизвестный тип события {event.event_type!r}")
@@ -360,6 +362,12 @@ def apply_match_details(dto: MatchDetailsDTO, source: str) -> Match:
         if team is None:
             raise IngestError(f"Событие матча {match.pk}: клуб {event.team_external_id} не найден")
         player = resolve_event_player(match, team, event, source)
+
+        key = (event.event_type, event.minute, player.pk)
+        if key in seen:
+            _alert_indistinguishable_event(match, event, player)
+        seen.add(key)
+
         MatchEvent.objects.update_or_create(
             match=match,
             event_type=event.event_type,
@@ -383,6 +391,29 @@ def apply_match_details(dto: MatchDetailsDTO, source: str) -> Match:
             },
         )
     return match
+
+
+def _alert_indistinguishable_event(match: Match, dto: MatchEventDTO, player: Player) -> None:
+    """Второе событие с тем же ключом дедупликации — потерянное очко, а не дубликат.
+
+    События различаются набором (матч, тип, минута, игрок): это ограничение уровня БД, и
+    оно же ключ `update_or_create`. Два одинаковых события одного игрока в одну минуту —
+    скажем, две жёлтые на 45-й — неразличимы, и второе молча затрёт первое вместо того,
+    чтобы добавиться. Пользователь недосчитается очков и не узнает почему, а §11 требует
+    ровно обратного: парсер обязан падать громко.
+
+    Ключ не расширяется порядковым номером сознательно (решение kickoff этапа 3): за
+    сезон-2026 повтор одного типа у игрока в матче встречается 21 раз (19 голов, 2
+    пенальти) и ни разу с разницей меньше двух минут — миграция в `matches` и перепарс
+    сезона ради случая, которого не было, дороже алерта. Появится первый настоящий —
+    алерт покажет матч и минуту, и ключ можно будет менять по факту, а не по догадке.
+    """
+    send_alert(
+        AlertKind.DUPLICATE_EVENT,
+        f"Матч {match.pk}: два события {dto.event_type!r} игрока {player.pk} "
+        f"на {dto.minute}-й минуте неразличимы — второе затрёт первое, очки будут занижены",
+        context={"match": match.pk, "player": player.pk, "minute": dto.minute},
+    )
 
 
 @transaction.atomic

@@ -1,0 +1,526 @@
+"""Модели фэнтези (§6.2).
+
+Коэффициентов начисления здесь нет ни одного: они живут в `ScoringRules.rules` и
+правятся администратором без релиза (§4.2, §11). Модели знают только коды правил.
+"""
+
+from typing import Any
+
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.db import models
+from django.utils import timezone
+
+from apps.catalog.models import Player
+from apps.fantasy.rules import ScoringRulesError, validate_rules
+from apps.models_base import LocalizedNameModel, TimestampedModel
+
+
+class RoundLockedError(ValidationError):
+    """Тур заморожен: дедлайн прошёл, правки закрыты (§4.1)."""
+
+
+class FantasySeries(LocalizedNameModel, TimestampedModel):
+    """Серия — отрезок сезона, на котором идёт игра.
+
+    `start_round` — поле данных, а не константа: туры идут примерно раз в неделю, и к
+    моменту запуска первым незакрытым окажется не тот тур, что был им на момент
+    планирования (решение заказчика 2026-08-28, `.claude/memory/series-scope.md`).
+    """
+
+    class Status(models.TextChoices):
+        DRAFT = "draft", "Черновик"
+        ACTIVE = "active", "Идёт"
+        FINISHED = "finished", "Завершена"
+
+    tournament = models.ForeignKey(
+        "catalog.Tournament", on_delete=models.PROTECT, related_name="fantasy_series"
+    )
+    season = models.PositiveSmallIntegerField()
+    start_round = models.PositiveSmallIntegerField()
+    end_round = models.PositiveSmallIntegerField()
+    budget = models.DecimalField(max_digits=6, decimal_places=1)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.DRAFT)
+
+    class Meta:
+        verbose_name = "серия"
+        verbose_name_plural = "серии"
+        ordering = ["-season", "start_round"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tournament", "season", "start_round"],
+                name="fantasyseries_unique_start",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(end_round__gte=models.F("start_round")),
+                name="fantasyseries_rounds_ordered",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.name_ru} ({self.start_round}–{self.end_round})"
+
+
+class ScoringRules(TimestampedModel):
+    """Коэффициенты начисления §4.2 — данные, а не код (§11).
+
+    Связь односторонняя, хотя §6.2 рисует взаимные ссылки `FantasySeries.scoring_rules`
+    и `ScoringRules.series`. Пара взаимных внешних ключей — это цикл, который Django
+    выражает только нулевым полем с отложенным ограничением, и он допускает состояние
+    «серия A ссылается на правила серии B». Одного направления достаточно: правила
+    принадлежат серии, серия достаёт их через `series.scoring_rules`.
+
+    Связь обязательная в обе стороны: у серии без правил обращение к
+    `series.scoring_rules` бросает `DoesNotExist`, а не отдаёт `None`. Движок этапа 2
+    обязан это учитывать — серия заводится в админке раньше, чем к ней применят команду
+    заполнения.
+
+    `rules` — `JSONField`, как в §6.2: набор версионируется целиком и копируется в
+    следующую серию одним объектом (решение kickoff этапа 1). Цена — опечатку в админке
+    ловит валидатор набора, а не форма.
+    """
+
+    series = models.OneToOneField(
+        FantasySeries, on_delete=models.CASCADE, related_name="scoring_rules"
+    )
+    rules = models.JSONField(default=dict)
+
+    class Meta:
+        verbose_name = "правила начисления"
+        verbose_name_plural = "правила начисления"
+
+    def clean(self) -> None:
+        """Проверяет набор при сохранении через форму — то есть в админке.
+
+        Django не зовёт `clean()` на голом `save()`, и это осознанная граница: команда
+        заполнения проверяет набор сама, а код, которому правила уже пришли из БД,
+        доверяет им. Точка входа, где ошибается человек, — форма админки, и её мы
+        закрываем.
+        """
+        try:
+            validate_rules(self.rules)
+        except ScoringRulesError as error:
+            raise ValidationError({"rules": str(error)}) from error
+
+    def __str__(self) -> str:
+        return f"Правила серии {self.series_id}"
+
+
+class FantasyRound(TimestampedModel):
+    """Тур серии: дедлайн и жизненный цикл очков (§4.1, §4.3)."""
+
+    class Status(models.TextChoices):
+        UPCOMING = "upcoming", "Впереди"
+        LOCKED = "locked", "Составы заморожены"
+        LIVE = "live", "Идут матчи"
+        PROVISIONAL = "provisional", "Очки предварительные"
+        FINAL = "final", "Очки зафиксированы"
+
+    series = models.ForeignKey(FantasySeries, on_delete=models.CASCADE, related_name="rounds")
+    round = models.PositiveSmallIntegerField()
+    deadline_at = models.DateTimeField()
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.UPCOMING)
+
+    class Meta:
+        verbose_name = "тур серии"
+        verbose_name_plural = "туры серии"
+        ordering = ["series", "round"]
+        constraints = [
+            models.UniqueConstraint(fields=["series", "round"], name="fantasyround_unique_round")
+        ]
+
+    def __str__(self) -> str:
+        return f"Тур {self.round} серии {self.series_id}"
+
+    def assert_open(self) -> None:
+        """Бросить `RoundLockedError`, если состав тура уже заморожен (§4.1).
+
+        Проверяются оба признака — статус и время. Статус ставит задача заморозки раз в
+        минуту (§6.4), и между наступлением дедлайна и её запуском есть окно, в которое
+        правка не должна пройти: пользователь, отправивший состав за секунду до первого
+        матча, иначе менял бы его, уже зная стартовые протоколы.
+
+        Живёт на модели, а не в сервисе, потому что спрашивают об этом из трёх мест —
+        состав, фишки и всё, что неделя 5 подключит к эндпоинтам, — и ответ обязан быть
+        один. Инвариант жизненного цикла строки принадлежит строке.
+        """
+        if self.status != FantasyRound.Status.UPCOMING:
+            raise RoundLockedError(f"Тур {self.round}: состав заморожен, правки закрыты.")
+        if self.deadline_at <= timezone.now():
+            raise RoundLockedError(
+                f"Тур {self.round}: дедлайн прошёл {self.deadline_at:%d.%m %H:%M}."
+            )
+
+    def previous_in_series(self) -> "FantasyRound | None":
+        """Тур, сыгранный перед этим, — по дедлайну, а не по номеру.
+
+        Номера врут: в сезоне-2026 тур 23 играется 16 октября, между турами 28 и 29
+        (решение kickoff этапа 4). «Предыдущий по номеру» вернул бы тур, который ещё не
+        состоялся, и перенос состава взял бы несуществующий состав, а дифф трансферов
+        насчитал бы пятнадцать приходов.
+        """
+        return (
+            FantasyRound.objects.filter(series_id=self.series_id, deadline_at__lt=self.deadline_at)
+            .order_by("-deadline_at")
+            .first()
+        )
+
+
+class FantasyRoundMatch(TimestampedModel):
+    """Какие матчи приносят очки в этом туре серии.
+
+    Связь явная, а не «по номеру тура матча», и это решение по факту данных: четыре
+    перенесённых матча туров 6, 14, 18 и 21 сыграны внутри окна серии (проверено на
+    живом календаре 2026-08-30). По номеру тура они не принесли бы очков никому —
+    игрок забивает 5 сентября, а владелец не получает ничего. По дате администратор не
+    смог бы решить иначе, чем распорядилась лига. Дефолт проставляется по календарному
+    номеру, дальше правится в админке — так же устроены double и blank gameweek в FPL.
+    """
+
+    round = models.ForeignKey(FantasyRound, on_delete=models.CASCADE, related_name="matches")
+    match = models.ForeignKey(
+        "matches.Match", on_delete=models.CASCADE, related_name="fantasy_rounds"
+    )
+    # Серия продублирована из тура ради ограничения ниже: матч, привязанный к двум турам
+    # одной серии, принёс бы владельцу очки дважды, а уникальность пары «тур + матч» этого
+    # не ловит. Поле не редактируется руками — оно всегда серия своего тура.
+    series = models.ForeignKey(
+        FantasySeries, on_delete=models.CASCADE, related_name="round_matches", editable=False
+    )
+
+    class Meta:
+        verbose_name = "матч тура серии"
+        verbose_name_plural = "матчи тура серии"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["series", "match"], name="fantasyroundmatch_unique_match"
+            )
+        ]
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        """Серия берётся у тура, а не у того, кто сохраняет строку."""
+        self.series_id = FantasyRound.objects.values_list("series_id", flat=True).get(
+            pk=self.round_id
+        )
+        super().save(*args, **kwargs)
+
+    def __str__(self) -> str:
+        return f"Матч {self.match_id} → тур {self.round_id}"
+
+
+class PlayerPrice(TimestampedModel):
+    """Цена и фэнтези-позиция игрока в серии (§4.1).
+
+    Цены выставляет администратор по статистике сезона. Динамическое изменение по
+    популярности вне MVP, но `price_history` заведена заранее — так требует §4.1.
+
+    `position` — **фэнтези-позиция, замороженная на всю серию** (решение kickoff этапа 2).
+    Она живёт здесь, а не читается каждый раз из `Player` или из заявки на матч, по двум
+    причинам. Заявка позицию не хранит, а сообщает: 193 игрока из 513 за сезон-2026
+    появлялись в заявках больше чем с одной позицией, и начисление по ней считало бы очки
+    одного игрока по разным правилам от тура к туру, а состав «1 ВР, 3–5 ЗАЩ» терял бы
+    опору. Справочник же парсер вправе поправить посреди серии — и пересчёт выдал бы другие
+    очки за уже сыгранный матч, чего §4.3 не допускает. Позиция меняется только рукой
+    администратора: на ней стоят и цена игрока, и правила, по которым ему считают очки.
+    """
+
+    series = models.ForeignKey(FantasySeries, on_delete=models.CASCADE, related_name="prices")
+    player = models.ForeignKey(
+        "catalog.Player", on_delete=models.CASCADE, related_name="fantasy_prices"
+    )
+    price = models.DecimalField(max_digits=4, decimal_places=1)
+    position = models.CharField(max_length=3, choices=Player.Position.choices)
+    price_history = models.JSONField(default=list, blank=True)
+
+    class Meta:
+        verbose_name = "цена игрока"
+        verbose_name_plural = "цены игроков"
+        ordering = ["series", "-price"]
+        constraints = [
+            models.UniqueConstraint(fields=["series", "player"], name="playerprice_unique_player"),
+            models.CheckConstraint(condition=models.Q(price__gt=0), name="playerprice_positive"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.player_id}: {self.price}"
+
+
+class FantasyTeam(TimestampedModel):
+    """Команда пользователя в серии.
+
+    Владелец заводится сразу на `AUTH_USER_MODEL` (решение kickoff этапа 1): свою модель
+    пользователя неделя 5 подставит через ту же константу, и схему фэнтези править не
+    придётся.
+    """
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="fantasy_teams",
+    )
+    series = models.ForeignKey(FantasySeries, on_delete=models.CASCADE, related_name="teams")
+    name = models.CharField(max_length=64)
+    budget_left = models.DecimalField(max_digits=6, decimal_places=1, default=0)
+    # Снимок расчёта `transfers.free_transfers_for`, а не счётчик: остаток выводится
+    # проходом по турам серии. Ноль по умолчанию, потому что в первом туре серии команда
+    # собирается, а не делает трансферы, — единица обещала бы бесплатный трансфер, которого
+    # в этом туре не существует.
+    free_transfers = models.PositiveSmallIntegerField(default=0)
+    chips_used = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        verbose_name = "команда пользователя"
+        verbose_name_plural = "команды пользователей"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "series"], name="fantasyteam_unique_user_series"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(budget_left__gte=0), name="fantasyteam_budget_not_negative"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class FantasySquad(TimestampedModel):
+    """Состав команды на конкретный тур (§4.1).
+
+    Полнота состава — 15 игроков, лимиты по позициям и клубам — проверяется сервисом:
+    это правила о наборе строк, а не об одной, и `CheckConstraint` их выразить не может.
+    В БД остаётся то, что проверяемо построчно, и уникальность игрока в составе.
+    """
+
+    team = models.ForeignKey(FantasyTeam, on_delete=models.CASCADE, related_name="squads")
+    round = models.ForeignKey(FantasyRound, on_delete=models.CASCADE, related_name="squads")
+    player = models.ForeignKey(
+        "catalog.Player", on_delete=models.PROTECT, related_name="fantasy_squads"
+    )
+    is_starter = models.BooleanField()
+    # Порядок автозамены со скамейки задаёт пользователь (§4.1). У стартовых игроков
+    # порядка нет — поле пустое, а не нулевое: ноль читался бы как «первый на замену».
+    bench_order = models.PositiveSmallIntegerField(null=True, blank=True)
+    is_captain = models.BooleanField(default=False)
+    is_vice_captain = models.BooleanField(default=False)
+
+    class Meta:
+        verbose_name = "состав на тур"
+        verbose_name_plural = "составы на тур"
+        ordering = ["team", "round", "-is_starter", "bench_order"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["team", "round", "player"], name="fantasysquad_unique_player"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(is_starter=True, bench_order__isnull=True)
+                | models.Q(is_starter=False, bench_order__isnull=False),
+                name="fantasysquad_bench_order_for_bench_only",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(is_captain=True, is_vice_captain=True),
+                name="fantasysquad_captain_is_not_vice",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.player_id} в туре {self.round_id}"
+
+
+class FantasyTransfer(TimestampedModel):
+    """Трансфер: один бесплатный в тур, каждый сверх лимита стоит очков (§4.1).
+
+    Строки тура переписываются целиком при каждой правке состава (`transfers.record_transfers`),
+    а не дописываются — трансфер выводится диффом, а не накапливается событиями. Уникальность
+    ниже это охраняет: без неё повторная отправка того же состава дописала бы вторую копию
+    тех же трансферов и удвоила штраф, а пользователь потерял бы очки за действие, которого
+    не совершал. Игрок за тур уходит один раз и приходит один раз — двух смыслов у этого нет.
+    """
+
+    team = models.ForeignKey(FantasyTeam, on_delete=models.CASCADE, related_name="transfers")
+    round = models.ForeignKey(FantasyRound, on_delete=models.CASCADE, related_name="transfers")
+    player_in = models.ForeignKey(
+        "catalog.Player", on_delete=models.PROTECT, related_name="fantasy_transfers_in"
+    )
+    player_out = models.ForeignKey(
+        "catalog.Player", on_delete=models.PROTECT, related_name="fantasy_transfers_out"
+    )
+    cost = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        verbose_name = "трансфер"
+        verbose_name_plural = "трансферы"
+        ordering = ["team", "round", "created_at"]
+        constraints = [
+            models.CheckConstraint(
+                condition=~models.Q(player_in=models.F("player_out")),
+                name="fantasytransfer_players_differ",
+            ),
+            models.UniqueConstraint(
+                fields=["team", "round", "player_out"], name="fantasytransfer_unique_out"
+            ),
+            models.UniqueConstraint(
+                fields=["team", "round", "player_in"], name="fantasytransfer_unique_in"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.player_out_id} → {self.player_in_id}"
+
+
+class FantasyPointsEntry(TimestampedModel):
+    """Атомарное начисление: одна строка — одно правило по одному событию (§4.3).
+
+    Ссылка на конкретный `MatchEvent` — не украшение: без неё пользователь не увидит, за
+    что начислено, и при первом же спорном случае теряется доверие ко всему продукту
+    (§4.3). Правила, не привязанные к событию (минуты на поле, сухой матч, пропущенные),
+    хранят `event = NULL` — событие там и не существует.
+
+    Уникальность из §6.2 — защита от двойного начисления при повторном пересчёте — взята
+    с двумя поправками. Первая: `nulls_distinct=False`. Без неё ограничение не работает там,
+    где нужнее всего — в Postgres `NULL != NULL`, и две одинаковые строки с `event = NULL`
+    прошли бы обе. А без события живут именно минуты на поле, сухой матч и пропущенные мячи,
+    то есть правила, которые пересчёт начисляет каждому игроку состава. Ту же ловушку
+    репозиторий уже проходил на `MatchEvent.player` (см. его докстроку).
+
+    Вторая: в ключ входит **матч**. §6.2 его не называет, потому что молча считает, что клуб
+    играет в туре один раз, — а решение этапа 1 разрешает обратное: перенесённый матч
+    привязывается к туру серии явно, и в двойном туре (§4.1, как в FPL) игрок выходит на
+    поле дважды за один тур. Без матча в ключе второе «вышел на поле» упиралось бы в
+    ограничение, и пересчёт падал бы `IntegrityError` — на живых данных воспроизведено.
+    Роняло это не один тур: `recalculate_active_rounds` идёт по турам циклом, и первый же
+    сломанный останавливал начисление всем остальным.
+    """
+
+    team = models.ForeignKey(FantasyTeam, on_delete=models.CASCADE, related_name="points_entries")
+    round = models.ForeignKey(FantasyRound, on_delete=models.CASCADE, related_name="points_entries")
+    player = models.ForeignKey(
+        "catalog.Player", on_delete=models.PROTECT, related_name="fantasy_points"
+    )
+    # Матч известен у любого начисления, включая те, у которых нет события: в двойном туре
+    # он единственное, чем «вышел на поле» за первый матч отличается от такого же за второй.
+    match = models.ForeignKey(
+        "matches.Match", on_delete=models.CASCADE, related_name="fantasy_points"
+    )
+    event = models.ForeignKey(
+        "matches.MatchEvent",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="fantasy_points",
+    )
+    rule_code = models.CharField(max_length=32)
+    points = models.SmallIntegerField()
+
+    # Начисление за отменённое после VAR событие. Строка не удаляется и очки в ней
+    # остаются прежними — в итог тура она просто не входит (§4.3). Пользователь, у
+    # которого очки упали, должен увидеть зачёркнутый гол и причину, а не необъяснимо
+    # уменьшившееся число: расшифровка и есть то, на чём держится доверие к продукту.
+    is_voided = models.BooleanField(default=False)
+
+    class Meta:
+        verbose_name = "начисление очков"
+        verbose_name_plural = "начисления очков"
+        ordering = ["team", "round", "player"]
+        indexes = [models.Index(fields=["round", "team"])]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["team", "round", "player", "match", "event", "rule_code"],
+                name="fantasypointsentry_unique_award",
+                nulls_distinct=False,
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.rule_code}: {self.points}"
+
+
+class FantasyRoundScore(TimestampedModel):
+    """Итог команды за тур: очки, штраф за трансферы, место (§4.4)."""
+
+    team = models.ForeignKey(FantasyTeam, on_delete=models.CASCADE, related_name="round_scores")
+    round = models.ForeignKey(FantasyRound, on_delete=models.CASCADE, related_name="scores")
+    points = models.SmallIntegerField(default=0)
+    transfer_cost = models.PositiveSmallIntegerField(default=0)
+    total = models.SmallIntegerField(default=0)
+    rank = models.PositiveIntegerField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = "очки за тур"
+        verbose_name_plural = "очки за тур"
+        ordering = ["round", "rank"]
+        constraints = [
+            models.UniqueConstraint(fields=["team", "round"], name="fantasyroundscore_unique_round")
+        ]
+
+    def __str__(self) -> str:
+        return f"Команда {self.team_id}, тур {self.round_id}: {self.total}"
+
+
+class FantasyLeague(TimestampedModel):
+    """Лига: общая, мини или клубная (§4.4).
+
+    Наполнение таблиц и вступление по коду — неделя 5; модель заводится сейчас, чтобы
+    миграции не переписывались задним числом.
+    """
+
+    class Kind(models.TextChoices):
+        GLOBAL = "global", "Общая"
+        MINI = "mini", "Мини-лига"
+        CLUB = "club", "Клубная"
+
+    name = models.CharField(max_length=64)
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="fantasy_leagues",
+    )
+    series = models.ForeignKey(FantasySeries, on_delete=models.CASCADE, related_name="leagues")
+    kind = models.CharField(max_length=8, choices=Kind.choices)
+    invite_code = models.CharField(max_length=16, blank=True)
+    # Клубная лига привязана к клубу, остальные — нет.
+    team = models.ForeignKey(
+        "catalog.Team",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="fantasy_leagues",
+    )
+
+    class Meta:
+        verbose_name = "лига"
+        verbose_name_plural = "лиги"
+        ordering = ["series", "kind", "name"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["invite_code"],
+                condition=~models.Q(invite_code=""),
+                name="fantasyleague_unique_invite_code",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class FantasyLeagueEntry(TimestampedModel):
+    """Участие команды в лиге (§4.4)."""
+
+    league = models.ForeignKey(FantasyLeague, on_delete=models.CASCADE, related_name="entries")
+    team = models.ForeignKey(FantasyTeam, on_delete=models.CASCADE, related_name="league_entries")
+    joined_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "участие в лиге"
+        verbose_name_plural = "участия в лигах"
+        ordering = ["league", "joined_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["league", "team"], name="fantasyleagueentry_unique_team"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"Команда {self.team_id} в лиге {self.league_id}"

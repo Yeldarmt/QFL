@@ -32,8 +32,8 @@ ignore_missing_imports = true
 [[tool.mypy.overrides]]
 # У celery нет стабов, поэтому `shared_task` для mypy — нетипизированный декоратор, и
 # задачи под ним считаются нетипизированными целиком. Сами задачи аннотированы; отключаем
-# ровно одно правило и ровно здесь, чтобы не тянуть celery-types ради одного модуля (§11).
-module = ["apps.ingest.tasks"]
+# ровно одно правило и ровно в модулях задач, чтобы не тянуть celery-types ради них (§11).
+module = ["apps.ingest.tasks", "apps.fantasy.tasks"]
 disallow_untyped_decorators = false
 
 [tool.django-stubs]

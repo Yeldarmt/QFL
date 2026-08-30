@@ -176,7 +176,13 @@ def test_source_key_differs_from_code_for_scraper() -> None:
 
 
 def test_every_scoring_rule_of_the_spec_has_a_code() -> None:
-    """Все одиннадцать правил §4.2 должны быть выражены кодом, иначе о них забудут на W4."""
+    """Все правила §4.2 выражены кодом, иначе о них забудут при начислении.
+
+    Двенадцатый код — `SECOND_YELLOW`: §4.2 его не описывает, но источник отдаёт вторую
+    жёлтую отдельным типом события (14 случаев за сезон), и заказчик оценил её в −3
+    решением от 2026-08-30. Кода красной карточки для неё недостаточно: цена может
+    измениться, и тогда её надо будет отличать.
+    """
     expected = {
         RuleCode.APPEARANCE,
         RuleCode.PLAYED_60,
@@ -188,6 +194,7 @@ def test_every_scoring_rule_of_the_spec_has_a_code() -> None:
         RuleCode.PENALTY_SAVED,
         RuleCode.PENALTY_MISSED,
         RuleCode.YELLOW_CARD,
+        RuleCode.SECOND_YELLOW,
         RuleCode.RED_CARD,
         RuleCode.OWN_GOAL,
     }
