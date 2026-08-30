@@ -61,11 +61,15 @@ class ScoringRulesAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
 
 @admin.register(PlayerPrice)
 class PlayerPriceAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
-    """Цены на старте серии выставляет администратор (§4.1)."""
+    """Цены и фэнтези-позиции на старте серии выставляет администратор (§4.1).
 
-    list_display = ("player", "series", "price")
-    list_filter = ("series",)
-    list_editable = ("price",)
+    Позиция правится здесь же и списком: она заморожена на серию, и когда справочник
+    ошибается в амплуа игрока, единственное место, где это чинится, — этот экран.
+    """
+
+    list_display = ("player", "series", "position", "price")
+    list_filter = ("series", "position")
+    list_editable = ("position", "price")
     search_fields = ("player__last_name", "player__first_name")
     raw_id_fields = ("player", "series")
 

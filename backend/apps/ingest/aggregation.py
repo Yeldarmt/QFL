@@ -70,11 +70,15 @@ class OnPitch:
         return minute < self.end
 
 
-def _live_events(match: Match) -> list[MatchEvent]:
+def live_events(match: Match) -> list[MatchEvent]:
     """События матча без отменённых, одним запросом.
 
     Раньше каждый вызов дёргал `match.events.filter(...)` мимо prefetch-кеша, и на полном
     сезоне это давало запрос на каждого защитника в каждом матче.
+
+    Публичная, потому что движок начисления очков (`fantasy/scoring.py`) обязан отбрасывать
+    отменённые события ровно так же, как сезонная статистика: иначе после отмены гола по VAR
+    очки и статистика разошлись бы, а §4.3 ставит метрикой доверия ноль расхождений.
     """
     return [event for event in match.events.all() if not event.is_voided]
 
@@ -86,7 +90,7 @@ def on_pitch_intervals(match: Match, events: list[MatchEvent] | None = None) -> 
     «вышел на поле» — отдельное событие, и ноль минут не должен выглядеть как участие.
     """
     ordered = sorted(
-        events if events is not None else _live_events(match), key=lambda e: (e.minute, e.pk)
+        events if events is not None else live_events(match), key=lambda e: (e.minute, e.pk)
     )
     entered: dict[int, int] = {}
     left: dict[int, int] = {}
@@ -111,8 +115,13 @@ def on_pitch_intervals(match: Match, events: list[MatchEvent] | None = None) -> 
     return intervals
 
 
-def _conceded_while_on_pitch(events: list[MatchEvent], slot: Lineup, interval: OnPitch) -> int:
-    """Пропущенные мячи, пока игрок был на поле — считаются только соперничьи голы."""
+def conceded_while_on_pitch(events: list[MatchEvent], slot: Lineup, interval: OnPitch) -> int:
+    """Пропущенные мячи, пока игрок был на поле — считаются только соперничьи голы.
+
+    Публичная по той же причине, что и `live_events`: на этом числе стоят сразу два правила
+    §4.2 — сухой матч и «каждые два пропущенных», и считать его движок обязан той же
+    формулой, что и сезонная статистика.
+    """
     conceded = 0
     for event in events:
         if not interval.contains(event.minute):
@@ -146,7 +155,7 @@ def collect_season_totals(tournament_id: int, season: int) -> dict[int, PlayerTo
     )
 
     for match in matches:
-        events = _live_events(match)
+        events = live_events(match)
         intervals = on_pitch_intervals(match, events)
         slots = {slot.player_id: slot for slot in match.lineups.all()}
 
@@ -159,7 +168,7 @@ def collect_season_totals(tournament_id: int, season: int) -> dict[int, PlayerTo
             entry.teams.add(slot.team_id)
 
             if slot.position in DEFENSIVE_POSITIONS:
-                conceded = _conceded_while_on_pitch(events, slot, interval)
+                conceded = conceded_while_on_pitch(events, slot, interval)
                 entry.goals_conceded += conceded
                 if (
                     interval.minutes >= CLEAN_SHEET_MINUTES

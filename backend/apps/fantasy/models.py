@@ -8,6 +8,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
 
+from apps.catalog.models import Player
 from apps.fantasy.rules import ScoringRulesError, validate_rules
 from apps.models_base import LocalizedNameModel, TimestampedModel
 
@@ -160,10 +161,19 @@ class FantasyRoundMatch(TimestampedModel):
 
 
 class PlayerPrice(TimestampedModel):
-    """Цена игрока в серии (§4.1).
+    """Цена и фэнтези-позиция игрока в серии (§4.1).
 
     Цены выставляет администратор по статистике сезона. Динамическое изменение по
     популярности вне MVP, но `price_history` заведена заранее — так требует §4.1.
+
+    `position` — **фэнтези-позиция, замороженная на всю серию** (решение kickoff этапа 2).
+    Она живёт здесь, а не читается каждый раз из `Player` или из заявки на матч, по двум
+    причинам. Заявка позицию не хранит, а сообщает: 193 игрока из 513 за сезон-2026
+    появлялись в заявках больше чем с одной позицией, и начисление по ней считало бы очки
+    одного игрока по разным правилам от тура к туру, а состав «1 ВР, 3–5 ЗАЩ» терял бы
+    опору. Справочник же парсер вправе поправить посреди серии — и пересчёт выдал бы другие
+    очки за уже сыгранный матч, чего §4.3 не допускает. Позиция меняется только рукой
+    администратора: на ней стоят и цена игрока, и правила, по которым ему считают очки.
     """
 
     series = models.ForeignKey(FantasySeries, on_delete=models.CASCADE, related_name="prices")
@@ -171,6 +181,7 @@ class PlayerPrice(TimestampedModel):
         "catalog.Player", on_delete=models.CASCADE, related_name="fantasy_prices"
     )
     price = models.DecimalField(max_digits=4, decimal_places=1)
+    position = models.CharField(max_length=3, choices=Player.Position.choices)
     price_history = models.JSONField(default=list, blank=True)
 
     class Meta:
