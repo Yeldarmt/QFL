@@ -122,6 +122,7 @@
   "statGoalsConceded": "Пропущенные голы",
   "valueMissing": "—",
 
+  "leagueSeasonSummary": "{league} · {season}",
   "matchScore": "{home}:{away}",
   "matchTitle": "Матч",
   "matchSectionSummary": "По матчу",

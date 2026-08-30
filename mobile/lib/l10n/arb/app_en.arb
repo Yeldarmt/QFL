@@ -122,6 +122,7 @@
   "statGoalsConceded": "Conceded",
   "valueMissing": "—",
 
+  "leagueSeasonSummary": "{league} · {season}",
   "matchScore": "{home}:{away}",
   "matchTitle": "Match",
   "matchSectionSummary": "Match summary",

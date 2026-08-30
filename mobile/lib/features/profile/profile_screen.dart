@@ -70,7 +70,10 @@ class _ServerConfigLine extends ConsumerWidget {
         final title = data.value.tournament?.name;
         final season = data.value.currentSeason;
         if (title == null || season == null) return const SizedBox.shrink();
-        return Text('$title · $season', style: theme.textTheme.bodySmall);
+        return Text(
+          AppL10n.of(context).leagueSeasonSummary(title, season),
+          style: theme.textTheme.bodySmall,
+        );
       },
       orElse: () => const SizedBox.shrink(),
     );
