@@ -60,9 +60,11 @@ EVENT_RULES: dict[str, str] = {
 class Award:
     """Одна награда: игроку начислено столько-то по такому-то правилу.
 
-    `event_id` пуст у правил, которые считаются не по событию, а по времени на поле —
-    «вышел на поле», «60+», сухой матч, пропущенные. События для них не существует, и
-    подставить туда чужое означало бы соврать пользователю в расшифровке (§4.3).
+    `match_id` есть у любой награды, `event_id` — только у тех, что считаются по событию.
+    За «вышел на поле», «60+», сухой матч и пропущенные события не существует, и подставить
+    туда чужое означало бы соврать пользователю в расшифровке (§4.3). Матч же известен
+    всегда, и знать его обязательно: в двойном туре (§4.1, решение этапа 1) клуб играет
+    дважды, и «вышел на поле» причитается игроку за каждый из матчей отдельно.
 
     `is_voided` — награда за отменённое после VAR событие. Очки в ней прежние, но в итог
     тура она не входит: строка остаётся, чтобы пользователь видел зачёркнутый гол, а не
@@ -72,6 +74,7 @@ class Award:
     кода, а не на том, что результат — функция от данных.
     """
 
+    match_id: int
     player_id: int
     rule_code: str
     points: int
@@ -119,7 +122,7 @@ def match_awards(
         position = positions.get(player_id)
         if position is None:
             continue
-        awards += _time_awards(events, slots[player_id], interval, rules, position)
+        awards += _time_awards(match, events, slots[player_id], interval, rules, position)
 
     # Событийные награды идут по всем событиям матча, включая отменённые: за отменённое
     # начисляется помеченная награда, которая в итог не войдёт, но останется строкой
@@ -127,7 +130,7 @@ def match_awards(
     # отменённый гол не должен отнимать у вратаря сухой матч, а отменённая замена не
     # должна укорачивать игроку минуты.
     for event in match.events.all():
-        awards += _event_awards(event, rules, positions)
+        awards += _event_awards(match, event, rules, positions)
 
     return [award for award in awards if award.points]
 
@@ -154,6 +157,7 @@ def played_until(match: Match) -> int | None:
 
 
 def _time_awards(
+    match: Match,
     events: list[MatchEvent],
     slot: Lineup,
     interval: OnPitch,
@@ -164,7 +168,7 @@ def _time_awards(
     played_60 = interval.minutes >= CLEAN_SHEET_MINUTES
     # Правила взаимоисключающие: §4.2 даёт 1 очко «до 60 мин» и 2 «за 60+», а не 1 + 2.
     appearance = RuleCode.PLAYED_60 if played_60 else RuleCode.APPEARANCE
-    awards = [Award(slot.player_id, appearance, points_for(rules, appearance, position))]
+    awards = [Award(match.pk, slot.player_id, appearance, points_for(rules, appearance, position))]
 
     conceded = conceded_while_on_pitch(events, slot, interval)
     if played_60 and conceded == 0:
@@ -176,6 +180,7 @@ def _time_awards(
         # всему матчу: это справочная статистика сезона, а не фэнтези-очки.
         awards.append(
             Award(
+                match.pk,
                 slot.player_id,
                 RuleCode.CLEAN_SHEET,
                 points_for(rules, RuleCode.CLEAN_SHEET, position),
@@ -186,6 +191,7 @@ def _time_awards(
     if pairs:
         awards.append(
             Award(
+                match.pk,
                 slot.player_id,
                 RuleCode.GOALS_CONCEDED,
                 points_for(rules, RuleCode.GOALS_CONCEDED, position) * pairs,
@@ -195,6 +201,7 @@ def _time_awards(
 
 
 def _event_awards(
+    match: Match,
     event: MatchEvent,
     rules: dict[str, Any],
     positions: dict[int, str],
@@ -211,6 +218,7 @@ def _event_awards(
         if position is not None:
             awards.append(
                 Award(
+                    match.pk,
                     event.player_id,
                     RuleCode.GOAL,
                     points_for(rules, RuleCode.GOAL, position),
@@ -226,6 +234,7 @@ def _event_awards(
         if assist_id is not None and assist_position is not None:
             awards.append(
                 Award(
+                    match.pk,
                     assist_id,
                     RuleCode.ASSIST,
                     points_for(rules, RuleCode.ASSIST, assist_position),
@@ -240,6 +249,7 @@ def _event_awards(
         return awards
     awards.append(
         Award(
+            match.pk,
             event.player_id,
             rule_code,
             points_for(rules, rule_code, position),
@@ -278,14 +288,17 @@ def series_positions(series_id: int) -> dict[int, str]:
     )
 
 
-def round_awards(fantasy_round: FantasyRound) -> RoundAwards:
+def round_awards(
+    fantasy_round: FantasyRound, positions: dict[int, str] | None = None
+) -> RoundAwards:
     """Начисления по всем матчам тура серии и появления игроков на поле.
 
     Матчи берутся из явной связи `FantasyRoundMatch`, а не по номеру тура: перенесённые
     матчи чужих туров, сыгранные внутри окна серии, очки приносят (решение этапа 1).
     """
     rules = fantasy_round.series.scoring_rules.rules
-    positions = series_positions(fantasy_round.series_id)
+    if positions is None:
+        positions = series_positions(fantasy_round.series_id)
     matches = Match.objects.filter(fantasy_rounds__round=fantasy_round).prefetch_related(
         "events", "lineups"
     )
@@ -324,7 +337,9 @@ class AwardedRound:
 
 
 @transaction.atomic
-def award_round_points(fantasy_round: FantasyRound) -> AwardedRound:
+def award_round_points(
+    fantasy_round: FantasyRound, positions: dict[int, str] | None = None
+) -> AwardedRound:
     """Записать начисления тура в `FantasyPointsEntry` и вернуть их число.
 
     Начисления получают все пятнадцать игроков состава, а не только стартовые: расшифровка
@@ -339,8 +354,11 @@ def award_round_points(fantasy_round: FantasyRound) -> AwardedRound:
 
     Статусы тура и итог команды считает `recalculation.recalculate_round`: здесь только
     начисления, чтобы слой «награды → строки» оставался проверяемым отдельно.
+
+    [positions] передаёт вызывающий, если позиции серии у него уже есть: за один пересчёт их
+    спрашивают дважды — здесь и в итоге команды, — а справочник на тик один и тот же.
     """
-    round_result = round_awards(fantasy_round)
+    round_result = round_awards(fantasy_round, positions)
     owners: dict[int, list[int]] = {}
     for player_id, team_id in FantasySquad.objects.filter(round=fantasy_round).values_list(
         "player_id", "team_id"
@@ -351,6 +369,7 @@ def award_round_points(fantasy_round: FantasyRound) -> AwardedRound:
         FantasyPointsEntry(
             team_id=team_id,
             round=fantasy_round,
+            match_id=award.match_id,
             player_id=award.player_id,
             event_id=award.event_id,
             rule_code=award.rule_code,

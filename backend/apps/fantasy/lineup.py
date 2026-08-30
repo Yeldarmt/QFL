@@ -151,7 +151,16 @@ def _autosubs(
         key=lambda row: (row.bench_order is None, row.bench_order or 0, row.player_id),
     )
     available = [row.player_id for row in bench if row.player_id in appeared]
-    missing = [row.player_id for row in rows if row.is_starter and row.player_id not in appeared]
+    # Несыгравшие перебираются в порядке идентификатора, а не в том, в каком их вернула БД.
+    # `Meta.ordering` состава стартовых между собой не различает — у всех пустой `bench_order`,
+    # — и Postgres волен отдать их в любом порядке, который к тому же меняется: `set_squad`
+    # переписывает состав целиком при каждой правке. А порядок решает исход: когда двое не
+    # вышли на поле, первый забирает подходящего запасного, и второму может не остаться
+    # никого, кто не ломает схему. Без сортировки один и тот же тур давал бы разные очки на
+    # разных прогонах — ровно то, чего §4.3 запрещает, требуя результат как функцию от данных.
+    missing = sorted(
+        row.player_id for row in rows if row.is_starter and row.player_id not in appeared
+    )
 
     substitutions: list[Substitution] = []
     for out_player_id in missing:
@@ -211,6 +220,11 @@ def set_squad(
     составом и составом прошлого тура (решение kickoff этапа 5), и посчитать её где-то ещё
     значило бы прочитать состав второй раз, уже не зная, что именно изменил пользователь.
     """
+    if fantasy_round.series_id != team.series_id:
+        # Команда живёт в одной серии, и состав в туре чужой обошёл бы всё, что серия
+        # определяет: свои цены, свои правила начисления, свой порядок туров и своё
+        # накопление трансферов. Дешевле не пустить, чем потом объяснять очки.
+        raise FormationError("Тур принадлежит другой серии.")
     fantasy_round.assert_open()
 
     positions = series_positions(fantasy_round.series_id)

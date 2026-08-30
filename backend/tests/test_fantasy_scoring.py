@@ -5,10 +5,13 @@
 двух взаимно компенсирующих ошибок, эту метрику проходит, а пользователя теряет.
 """
 
+from datetime import timedelta
+
 import pytest
 from django.contrib.auth import get_user_model
+from django.utils import timezone
 
-from apps.catalog.models import Player, Team
+from apps.catalog.models import Player, Team, Tournament
 from apps.fantasy.models import (
     FantasyPointsEntry,
     FantasyRound,
@@ -432,3 +435,60 @@ def test_round_takes_matches_from_the_explicit_link(
     FantasySquad.objects.create(team=team, round=fantasy_round, player=player, is_starter=True)
 
     assert award_round_points(fantasy_round).entries == 0
+
+
+@pytest.mark.django_db
+def test_double_round_awards_the_player_for_both_matches(
+    match: Match,
+    series: FantasySeries,
+    fantasy_round: FantasyRound,
+    squad: Squad,
+    home_team: Team,
+    away_team: Team,
+    tournament: Tournament,
+) -> None:
+    """Двойной тур: клуб играет дважды, и «вышел на поле» причитается за каждый матч.
+
+    Случай не гипотетический — ради него этап 1 и завёл явную привязку матча к туру серии:
+    перенесённый матч чужого календарного тура попадает в окно серии, и администратор
+    привязывает его руками. До появления матча в ключе уникальности второе начисление
+    упиралось в ограничение, пересчёт падал `IntegrityError`, а `recalculate_active_rounds`
+    идёт по турам циклом — вставший тур останавливал начисление всем остальным.
+    """
+    player = squad.add(home_team, Player.Position.DEFENDER)
+    postponed = Match.objects.create(
+        tournament=tournament,
+        season=2026,
+        round=14,
+        home_team=away_team,
+        away_team=home_team,
+        kickoff_at=timezone.now() - timedelta(days=1),
+        status=Match.Status.FINISHED,
+        home_score=0,
+        away_score=0,
+    )
+    Lineup.objects.create(
+        match=postponed,
+        team=home_team,
+        player=player,
+        jersey_number=1,
+        position=Player.Position.DEFENDER,
+        is_starter=True,
+    )
+    for played in (match, postponed):
+        FantasyRoundMatch.objects.create(round=fantasy_round, match=played, series=series)
+    team = FantasyTeam.objects.create(
+        user=get_user_model().objects.create_user(username="double", password="x"),
+        series=series,
+        name="Құрам",
+    )
+    FantasySquad.objects.create(team=team, round=fantasy_round, player=player, is_starter=True)
+
+    awarded = award_round_points(fantasy_round)
+
+    entries = FantasyPointsEntry.objects.filter(round=fantasy_round, player=player)
+    assert awarded.entries == entries.count()
+    # По два начисления с каждого матча — час на поле и сухой матч, и матчи различимы.
+    assert entries.filter(rule_code=RuleCode.PLAYED_60).count() == 2
+    assert {entry.match_id for entry in entries} == {match.pk, postponed.pk}
+    assert sum(entry.points for entry in entries) == 12

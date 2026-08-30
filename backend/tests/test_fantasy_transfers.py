@@ -10,13 +10,14 @@
 """
 
 from datetime import timedelta
+from decimal import Decimal
 from typing import Any
 
 import pytest
 from django.utils import timezone
 
-from apps.catalog.models import Player, Team
-from apps.fantasy.lineup import set_squad
+from apps.catalog.models import Player, Team, Tournament
+from apps.fantasy.lineup import FormationError, set_squad
 from apps.fantasy.models import (
     FantasyRound,
     FantasyRoundMatch,
@@ -574,3 +575,59 @@ def test_carried_over_squad_makes_no_transfers(
 
     assert outcome.transfers == 0
     assert outcome.free_left == 1
+
+
+@pytest.mark.django_db
+def test_squad_set_for_a_later_round_is_compared_with_the_last_one_the_team_has(
+    series: FantasySeries, squad: Squad, home_team: Team
+) -> None:
+    """Дифф считается против последнего состава команды, а не против предыдущего тура.
+
+    Составы правятся у любого открытого тура, поэтому пользователь может выставить состав
+    сразу на тур после следующего. Сравнение с «предыдущим туром» находило бы там пустоту,
+    а пустой прошлый состав движок читает как сбор команды — то есть пятнадцать замен
+    проходили бы бесплатно, и штраф за трансферы обходился бы без единой гонки.
+    """
+    first, _skipped, third = _rounds(series, (25, 26, 27))
+    players, bench = _fifteen(squad, home_team, extra=3)
+    team = _empty_team(series)
+    set_squad(team, first, **_picks(players[:11], bench))
+
+    # Трёх защитников старта меняем на трёх запасных защитников: схема остаётся законной.
+    # Трансферов три, а к третьему туру серии накоплено два бесплатных — значит один платный.
+    changed = [players[0], players[11], players[12], players[13], *players[4:11]]
+    outcome = set_squad(team, third, **_picks(changed, bench))
+
+    assert outcome.transfers == 3
+    assert outcome.cost == TRANSFER_PENALTY
+    assert FantasyTransfer.objects.filter(team=team, round=third).count() == 3
+
+
+@pytest.mark.django_db
+def test_squad_cannot_be_set_in_a_round_of_another_series(
+    series: FantasySeries, squad: Squad, home_team: Team, tournament: Tournament
+) -> None:
+    """Тур чужой серии обходил бы всё, чем серия распоряжается.
+
+    У серии свои цены, свои правила начисления, свой порядок туров и своё накопление
+    трансферов. Состав, попавший в чужой тур, считался бы по чужим правилам — и объяснить
+    пользователю получившиеся очки было бы нечем.
+    """
+    other = FantasySeries.objects.create(
+        tournament=tournament,
+        name_kk="Басқа",
+        name_ru="Другая",
+        name_en="Other",
+        season=2026,
+        start_round=1,
+        end_round=8,
+        budget=Decimal("100.0"),
+    )
+    alien = FantasyRound.objects.create(
+        series=other, round=1, deadline_at=timezone.now() + timedelta(hours=2)
+    )
+    players, bench = _fifteen(squad, home_team)
+    team = _empty_team(series)
+
+    with pytest.raises(FormationError):
+        set_squad(team, alien, **_picks(players[:11], bench))

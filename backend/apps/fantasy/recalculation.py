@@ -95,13 +95,17 @@ def recalculate_round(fantasy_round: FantasyRound) -> RoundRecalculation:
         )
 
     before = _totals(locked)
-    awarded = award_round_points(locked)
+    # Позиции серии спрашиваются один раз на пересчёт и передаются обоим слоям: начислению
+    # и итогу команды. Справочник на тик один и тот же, а лишний проход по нему стоил бы
+    # запроса на каждый тик регулярного пересчёта.
+    positions = series_positions(locked.series_id)
+    awarded = award_round_points(locked, positions)
     status = _apply_status(locked)
     # Итоги считаются после статуса, а не до: автозамены и подмена капитана применяются
     # только к доигранному туру (решение kickoff этапа 4), и `_write_scores` обязан знать,
     # доигран ли он, — иначе замена появлялась бы в живом туре на такт раньше.
     after, substitutions = _write_scores(
-        locked, awarded.appeared, settled=status in SETTLED_STATUSES
+        locked, awarded.appeared, settled=status in SETTLED_STATUSES, positions=positions
     )
 
     changed = {
@@ -139,7 +143,11 @@ def _totals(fantasy_round: FantasyRound) -> dict[int, int]:
 
 
 def _write_scores(
-    fantasy_round: FantasyRound, appeared: frozenset[int], *, settled: bool
+    fantasy_round: FantasyRound,
+    appeared: frozenset[int],
+    *,
+    settled: bool,
+    positions: dict[int, str],
 ) -> tuple[dict[int, int], int]:
     """Записать итог каждой команды за тур и вернуть его.
 
@@ -152,7 +160,7 @@ def _write_scores(
     и команда, чей состав распался, — разные вещи, и нулевая строка, оставшаяся от
     прошлого запуска, соврала бы про первую.
     """
-    scored = _team_scores(fantasy_round, appeared, settled=settled)
+    scored = _team_scores(fantasy_round, appeared, settled=settled, positions=positions)
     # Массовый апсерт, а не `update_or_create` в цикле: там выходило два запроса на каждую
     # команду тура, и регулярный пересчёт всех незафиксированных туров раз в пять минут
     # упирался бы в тысячи запросов на тик. Весь остальной пересчёт держится в единицах
@@ -193,20 +201,23 @@ class TeamScore:
 
 
 def _team_scores(
-    fantasy_round: FantasyRound, appeared: frozenset[int], *, settled: bool
+    fantasy_round: FantasyRound,
+    appeared: frozenset[int],
+    *,
+    settled: bool,
+    positions: dict[int, str],
 ) -> dict[int, TeamScore]:
     """Итоги всех команд тура — по эффективному составу каждой (§4.1).
 
-    Читается пятью запросами независимо от числа команд: начисления по игрокам, составы,
-    позиции серии, фишки тура и штрафы за трансферы. Развернуть это в один join не выйдет —
-    кто попал в зачёт, решают автозамены, а они зависят от схемы всей одиннадцатки, а не от
-    отдельной строки.
+    Читается четырьмя запросами независимо от числа команд: начисления по игрокам, составы,
+    фишки тура и штрафы за трансферы; позиции серии приходят готовыми от пересчёта.
+    Развернуть это в один join не выйдет — кто попал в зачёт, решают автозамены, а они
+    зависят от схемы всей одиннадцатки, а не от отдельной строки.
 
     Кто выходил на поле, приходит готовым из записи начислений: там матчи тура уже
     загружены с заявками и событиями.
     """
     per_player = _player_points(fantasy_round)
-    positions = series_positions(fantasy_round.series_id)
     squads: dict[int, list[FantasySquad]] = {}
     for row in FantasySquad.objects.filter(round=fantasy_round):
         squads.setdefault(row.team_id, []).append(row)

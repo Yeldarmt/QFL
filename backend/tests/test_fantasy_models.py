@@ -36,6 +36,7 @@ from apps.fantasy.rules import (
     required_rules,
     validate_rules,
 )
+from apps.matches.models import Match
 from apps.providers.capabilities import (
     ALL_CAPABILITIES,
     RuleCode,
@@ -93,12 +94,6 @@ def test_series_rounds_must_be_ordered(tournament: Tournament) -> None:
 
 
 @pytest.mark.django_db
-def test_series_knows_its_length(series: FantasySeries) -> None:
-    """От числа туров зависит доступность Wildcard (§4.1): 8 туров — не вводится."""
-    assert series.rounds_total == 8
-
-
-@pytest.mark.django_db
 def test_one_team_per_user_in_series(team: FantasyTeam) -> None:
     """§6.2: одна команда на серию — иначе пользователь играет сам с собой."""
     with pytest.raises(IntegrityError):
@@ -107,13 +102,14 @@ def test_one_team_per_user_in_series(team: FantasyTeam) -> None:
 
 @pytest.mark.django_db
 def test_points_entry_is_not_awarded_twice(
-    team: FantasyTeam, fantasy_round: FantasyRound, player: Player
+    team: FantasyTeam, fantasy_round: FantasyRound, player: Player, match: Match
 ) -> None:
     """§6.2: защита от двойного начисления при повторном пересчёте."""
     award: dict[str, Any] = {
         "team": team,
         "round": fantasy_round,
         "player": player,
+        "match": match,
         "event": None,
         "rule_code": RuleCode.APPEARANCE,
     }

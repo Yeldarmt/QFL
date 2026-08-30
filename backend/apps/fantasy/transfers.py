@@ -257,16 +257,7 @@ def record_transfers(
     Диффом считается **множество**, а не последовательность правок: пользователь, убравший
     игрока и вернувшего его обратно, трансфера не сделал.
     """
-    previous = fantasy_round.previous_in_series()
-    before = (
-        frozenset(
-            FantasySquad.objects.filter(team=team, round=previous).values_list(
-                "player_id", flat=True
-            )
-        )
-        if previous is not None
-        else frozenset()
-    )
+    before = frozenset(_last_squad_before(team, fantasy_round))
     FantasyTransfer.objects.filter(team=team, round=fantasy_round).delete()
     if not before:
         # Сбор команды, а не трансферы, — но остаток бесплатных всё равно считается общей
@@ -282,6 +273,35 @@ def record_transfers(
         for out_id, in_id in pairs
     )
     return price_transfers(team, fantasy_round)
+
+
+def _last_squad_before(team: FantasyTeam, fantasy_round: FantasyRound) -> list[int]:
+    """Последний состав команды до этого тура — тот, против которого считается дифф.
+
+    Ищется не «предыдущий тур серии», а **последний тур, в котором состав у команды есть**.
+    Разница видна на туре через один: составы правятся у любого открытого тура, и
+    пользователь, выставивший состав сразу на тур после следующего, сравнивался бы с
+    пустотой — а пустой прошлый состав движок читает как сбор команды, то есть пятнадцать
+    игроков бесплатно. Заморозка позже перенесла бы снимок в пропущенный тур, но цена
+    трансферов уже была бы посчитана и обнулена.
+    """
+    last_round_id = (
+        FantasySquad.objects.filter(
+            team=team,
+            round__series_id=fantasy_round.series_id,
+            round__deadline_at__lt=fantasy_round.deadline_at,
+        )
+        .order_by("-round__deadline_at", "-round__round")
+        .values_list("round_id", flat=True)
+        .first()
+    )
+    if last_round_id is None:
+        return []
+    return list(
+        FantasySquad.objects.filter(team=team, round_id=last_round_id).values_list(
+            "player_id", flat=True
+        )
+    )
 
 
 def price_transfers(team: FantasyTeam, fantasy_round: FantasyRound) -> TransferOutcome:

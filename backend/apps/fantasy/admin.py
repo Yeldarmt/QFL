@@ -11,6 +11,7 @@
 from typing import Any, ClassVar
 
 from django.contrib import admin
+from django.db import transaction
 from django.db.models import QuerySet
 from django.http import HttpRequest
 
@@ -28,6 +29,7 @@ from apps.fantasy.models import (
     PlayerPrice,
     ScoringRules,
 )
+from apps.fantasy.recalculation import SETTLED_STATUSES, recalculate_round
 from apps.fantasy.tasks import recalculate_round_points
 
 
@@ -107,12 +109,40 @@ class FantasyRoundAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
             recalculate_round_points.delay(round_id)
         self.message_user(request, f"Поставлено в очередь пересчётов: {len(queued)}.")
 
-    @admin.action(description="Зафиксировать очки тура (final)")
+    @admin.action(description="Пересчитать и зафиксировать очки тура (final)")
     def finalize_rounds(self, request: HttpRequest, queryset: QuerySet[FantasyRound]) -> None:
-        updated = queryset.exclude(status=FantasyRound.Status.FINAL).update(
-            status=FantasyRound.Status.FINAL
+        """Фиксация всегда идёт поверх свежего пересчёта, и в одной транзакции с ним.
+
+        Отдельной кнопкой она была ловушкой: `recalculate_rounds` рядом ставит пересчёт в
+        очередь, а не считает на месте, поэтому администратор, отметивший событие
+        отменённым и нажавший две кнопки подряд, успевал зафиксировать тур раньше, чем
+        задача из очереди до него доходила. Дальше `recalculate_round` видит `final` и
+        молча ничего не делает — устаревший счёт замерзал навсегда, и метрика §1.3 «ноль
+        расхождений с ручным расчётом» ломалась именно там, где человек старался её
+        соблюсти.
+
+        Тур, в котором ещё не всё доиграно, фиксируется, но называется отдельно: право
+        закрыть тур §4.3 оставляет человеку, а вот молчать о том, что он закрывает
+        незаконченное, нельзя (§11).
+        """
+        finalized: list[str] = []
+        unsettled: list[str] = []
+        for fantasy_round in queryset.exclude(status=FantasyRound.Status.FINAL):
+            with transaction.atomic():
+                result = recalculate_round(fantasy_round)
+                if result.status not in SETTLED_STATUSES:
+                    unsettled.append(str(fantasy_round))
+                FantasyRound.objects.filter(pk=fantasy_round.pk).update(
+                    status=FantasyRound.Status.FINAL
+                )
+                finalized.append(str(fantasy_round))
+
+        message = (
+            f"Пересчитано и зафиксировано туров: {len(finalized)}. Пересчёт их больше не тронет."
         )
-        self.message_user(request, f"Зафиксировано туров: {updated}. Пересчёт их больше не тронет.")
+        if unsettled:
+            message += " Не доиграны на момент фиксации: " + ", ".join(unsettled) + "."
+        self.message_user(request, message)
 
 
 @admin.register(FantasyRoundMatch)

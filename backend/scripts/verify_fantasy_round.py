@@ -1065,14 +1065,20 @@ def main() -> int:
 
     django.setup()
 
+    from django.contrib.auth import get_user_model
     from django.db import transaction
 
     from apps.fantasy.models import (
+        FantasyPointsEntry,
         FantasyRound,
+        FantasyRoundMatch,
+        FantasyRoundScore,
         FantasySeries,
         FantasySquad,
         FantasyTeam,
+        FantasyTransfer,
         PlayerPrice,
+        ScoringRules,
     )
     from apps.matches.models import MatchEvent
 
@@ -1083,11 +1089,22 @@ def main() -> int:
         уцелевший состав или тур сверка бы не заметила.
         """
         return (
-            FantasySeries.objects.count(),
-            FantasyRound.objects.count(),
-            FantasyTeam.objects.count(),
-            FantasySquad.objects.count(),
-            PlayerPrice.objects.count(),
+            *(
+                model.objects.count()
+                for model in (
+                    FantasySeries,
+                    ScoringRules,
+                    FantasyRound,
+                    FantasyRoundMatch,
+                    FantasyTeam,
+                    FantasySquad,
+                    FantasyTransfer,
+                    FantasyPointsEntry,
+                    FantasyRoundScore,
+                    PlayerPrice,
+                    get_user_model(),
+                )
+            ),
             MatchEvent.objects.filter(is_voided=True).count(),
         )
 

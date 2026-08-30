@@ -60,11 +60,6 @@ class FantasySeries(LocalizedNameModel, TimestampedModel):
     def __str__(self) -> str:
         return f"{self.name_ru} ({self.start_round}–{self.end_round})"
 
-    @property
-    def rounds_total(self) -> int:
-        """Сколько туров в серии. От этого зависит доступность Wildcard (§4.1)."""
-        return self.end_round - self.start_round + 1
-
 
 class ScoringRules(TimestampedModel):
     """Коэффициенты начисления §4.2 — данные, а не код (§11).
@@ -381,19 +376,31 @@ class FantasyPointsEntry(TimestampedModel):
     (§4.3). Правила, не привязанные к событию (минуты на поле, сухой матч, пропущенные),
     хранят `event = NULL` — событие там и не существует.
 
-    Уникальность `(team, round, player, event, rule_code)` — защита от двойного
-    начисления при повторном пересчёте (§6.2), но с поправкой: `nulls_distinct=False`.
-    Без неё ограничение не работает там, где нужнее всего — в Postgres `NULL != NULL`,
-    и две одинаковые строки с `event = NULL` прошли бы обе. А без события живут именно
-    минуты на поле, сухой матч и пропущенные мячи, то есть правила, которые пересчёт
-    начисляет каждому игроку состава. Ту же ловушку репозиторий уже проходил на
-    `MatchEvent.player` (см. его докстроку).
+    Уникальность из §6.2 — защита от двойного начисления при повторном пересчёте — взята
+    с двумя поправками. Первая: `nulls_distinct=False`. Без неё ограничение не работает там,
+    где нужнее всего — в Postgres `NULL != NULL`, и две одинаковые строки с `event = NULL`
+    прошли бы обе. А без события живут именно минуты на поле, сухой матч и пропущенные мячи,
+    то есть правила, которые пересчёт начисляет каждому игроку состава. Ту же ловушку
+    репозиторий уже проходил на `MatchEvent.player` (см. его докстроку).
+
+    Вторая: в ключ входит **матч**. §6.2 его не называет, потому что молча считает, что клуб
+    играет в туре один раз, — а решение этапа 1 разрешает обратное: перенесённый матч
+    привязывается к туру серии явно, и в двойном туре (§4.1, как в FPL) игрок выходит на
+    поле дважды за один тур. Без матча в ключе второе «вышел на поле» упиралось бы в
+    ограничение, и пересчёт падал бы `IntegrityError` — на живых данных воспроизведено.
+    Роняло это не один тур: `recalculate_active_rounds` идёт по турам циклом, и первый же
+    сломанный останавливал начисление всем остальным.
     """
 
     team = models.ForeignKey(FantasyTeam, on_delete=models.CASCADE, related_name="points_entries")
     round = models.ForeignKey(FantasyRound, on_delete=models.CASCADE, related_name="points_entries")
     player = models.ForeignKey(
         "catalog.Player", on_delete=models.PROTECT, related_name="fantasy_points"
+    )
+    # Матч известен у любого начисления, включая те, у которых нет события: в двойном туре
+    # он единственное, чем «вышел на поле» за первый матч отличается от такого же за второй.
+    match = models.ForeignKey(
+        "matches.Match", on_delete=models.CASCADE, related_name="fantasy_points"
     )
     event = models.ForeignKey(
         "matches.MatchEvent",
@@ -418,7 +425,7 @@ class FantasyPointsEntry(TimestampedModel):
         indexes = [models.Index(fields=["round", "team"])]
         constraints = [
             models.UniqueConstraint(
-                fields=["team", "round", "player", "event", "rule_code"],
+                fields=["team", "round", "player", "match", "event", "rule_code"],
                 name="fantasypointsentry_unique_award",
                 nulls_distinct=False,
             )
