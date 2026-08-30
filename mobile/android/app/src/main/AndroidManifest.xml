@@ -1,4 +1,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Доступ в сеть объявляется здесь, а не только в отладочном манифесте.
+         Шаблон Flutter кладёт INTERNET в android/app/src/debug: там он нужен
+         инструменту для hot reload. В релизе этого файла нет, и приложение
+         остаётся вообще без доступа к сети — в сторах оно не загрузило бы ни
+         одного экрана. Найдено прогоном DoD недели 3 на эмуляторе. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+
     <application
         android:label="qfl"
         android:name="${applicationName}"
