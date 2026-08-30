@@ -250,26 +250,81 @@ def _event_awards(
     return awards
 
 
-def round_awards(fantasy_round: FantasyRound) -> list[Award]:
-    """Начисления по всем матчам тура серии.
+@dataclass(frozen=True, slots=True)
+class RoundAwards:
+    """Начисления тура и те, кто в его матчах выходил на поле.
+
+    Появления возвращаются вместе с наградами, а не считаются вторым проходом по базе:
+    матчи тура с заявками и событиями уже загружены здесь, и второй такой проход стоил бы
+    трёх запросов на каждый тик регулярного пересчёта. Нужны они слою эффективного состава
+    (`lineup`): автозамена спрашивает не «сколько очков», а «выходил ли игрок вообще».
+    """
+
+    awards: list[Award]
+    appeared: frozenset[int]
+
+
+def series_positions(series_id: int) -> dict[int, str]:
+    """Фэнтези-позиции игроков серии — те, что заморожены ценой (решение этапа 2).
+
+    Одна формула на проект, а не запрос в каждом месте, где позиция нужна. Их три —
+    начисление очков, схема стартовой одиннадцатки и итог тура, — и они обязаны отвечать
+    одинаково: позиция решает и сколько игрок стоит, и по каким правилам ему считают очки,
+    и законен ли состав. Разойдись они однажды, состав был бы законным при выставлении и
+    незаконным при начислении.
+    """
+    return dict(
+        PlayerPrice.objects.filter(series_id=series_id).values_list("player_id", "position")
+    )
+
+
+def round_awards(fantasy_round: FantasyRound) -> RoundAwards:
+    """Начисления по всем матчам тура серии и появления игроков на поле.
 
     Матчи берутся из явной связи `FantasyRoundMatch`, а не по номеру тура: перенесённые
     матчи чужих туров, сыгранные внутри окна серии, очки приносят (решение этапа 1).
     """
     rules = fantasy_round.series.scoring_rules.rules
-    positions = dict(
-        PlayerPrice.objects.filter(series_id=fantasy_round.series_id).values_list(
-            "player_id", "position"
-        )
-    )
+    positions = series_positions(fantasy_round.series_id)
     matches = Match.objects.filter(fantasy_rounds__round=fantasy_round).prefetch_related(
         "events", "lineups"
     )
-    return [award for match in matches for award in match_awards(match, rules, positions)]
+
+    awards: list[Award] = []
+    appeared: set[int] = set()
+    for match in matches:
+        awards += match_awards(match, rules, positions)
+        appeared |= match_appearances(match)
+    return RoundAwards(awards=awards, appeared=frozenset(appeared))
+
+
+def match_appearances(match: Match) -> set[int]:
+    """Кто появился на поле в матче.
+
+    Появление, а не сыгранные минуты: §4.2 платит очко уже за выход, и игрок, вышедший на
+    90-й, его заработал. Считать такого несыгравшим значило бы автозаменой отобрать
+    начисленное — очко исчезло бы из итога, оставшись в расшифровке.
+
+    Матч, который не начинался, и матч, присуждённый технически, появлений не дают вовсе:
+    очков они не приносят никому (решения этапов 2 и 3), и объявлять их участников
+    вышедшими на поле нельзя.
+    """
+    until = played_until(match)
+    if until is None or match.status == Match.Status.TECHNICAL_DEFEAT:
+        return set()
+    return set(on_pitch_intervals(match, live_events(match), until=until))
+
+
+@dataclass(frozen=True, slots=True)
+class AwardedRound:
+    """Результат записи начислений: сколько строк записано и кто выходил на поле."""
+
+    entries: int
+    appeared: frozenset[int]
 
 
 @transaction.atomic
-def award_round_points(fantasy_round: FantasyRound) -> int:
+def award_round_points(fantasy_round: FantasyRound) -> AwardedRound:
     """Записать начисления тура в `FantasyPointsEntry` и вернуть их число.
 
     Начисления получают все пятнадцать игроков состава, а не только стартовые: расшифровка
@@ -285,7 +340,7 @@ def award_round_points(fantasy_round: FantasyRound) -> int:
     Статусы тура и итог команды считает `recalculation.recalculate_round`: здесь только
     начисления, чтобы слой «награды → строки» оставался проверяемым отдельно.
     """
-    awards = round_awards(fantasy_round)
+    round_result = round_awards(fantasy_round)
     owners: dict[int, list[int]] = {}
     for player_id, team_id in FantasySquad.objects.filter(round=fantasy_round).values_list(
         "player_id", "team_id"
@@ -302,9 +357,9 @@ def award_round_points(fantasy_round: FantasyRound) -> int:
             points=award.points,
             is_voided=award.is_voided,
         )
-        for award in awards
+        for award in round_result.awards
         for team_id in owners.get(award.player_id, ())
     ]
     FantasyPointsEntry.objects.filter(round=fantasy_round).delete()
     FantasyPointsEntry.objects.bulk_create(entries)
-    return len(entries)
+    return AwardedRound(entries=len(entries), appeared=round_result.appeared)

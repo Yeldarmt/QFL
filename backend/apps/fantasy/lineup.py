@@ -1,0 +1,276 @@
+"""Эффективный состав тура: автозамены, капитан, заморозка после дедлайна (§4.1).
+
+Слой между начислениями и итогом команды. Начисления пишутся всем пятнадцати игрокам
+(этап 2), а в зачёт идут очки одиннадцати — тех, кто вышел на поле сам или попал в старт
+автозаменой, — и очки капитана удваиваются.
+
+Эффективный состав **вычисляется каждый раз заново**, а не сохраняется решением одного
+прогона. Так же устроены отменённые начисления (этап 3), и по той же причине: поздняя
+правка заявки у источника меняет, кто вышел на поле, и сохранённая автозамена пережила бы
+эту правку — пересчёт перестал бы быть функцией от данных, а §4.3 требует ровно обратного.
+
+Когда автозамены применяются, решает вызывающий флагом `settled`: пока тур идёт,
+пользователь видит свой состав таким, каким выставил (решение kickoff этапа 4). Иначе
+игрока, который выйдет на замену на 70-й минуте, пришлось бы объявлять несыгравшим на 20-й,
+а потом откатывать замену обратно.
+"""
+
+from collections import Counter
+from dataclasses import dataclass
+
+from django.core.exceptions import ValidationError
+from django.db import transaction
+from django.utils import timezone
+
+from apps.catalog.models import Player
+from apps.fantasy.models import FantasyRound, FantasySquad, FantasyTeam
+from apps.fantasy.scoring import series_positions
+
+# Схема стартовой одиннадцатки (§4.1): 11 игроков, ровно один вратарь, минимум три
+# защитника, минимум один нападающий. Верхних границ по линиям ТЗ не ставит — их держит
+# сам состав из пятнадцати (2 вратаря, 5 защитников, 5 полузащитников, 3 нападающих).
+STARTING_SIZE = 11
+GOALKEEPERS_ON_PITCH = 1
+MIN_DEFENDERS = 3
+MIN_FORWARDS = 1
+
+
+class RoundLockedError(ValidationError):
+    """Состав тура заморожен: дедлайн прошёл (§4.1)."""
+
+
+class FormationError(ValidationError):
+    """Стартовая одиннадцатка не соответствует схеме §4.1."""
+
+
+@dataclass(frozen=True, slots=True)
+class Substitution:
+    """Автозамена: кто не вышел на поле и кто занял его место."""
+
+    out_player_id: int
+    in_player_id: int
+
+
+@dataclass(frozen=True, slots=True)
+class EffectiveSquad:
+    """Кто из состава приносит команде очки за тур и чьи очки удваиваются.
+
+    `counted` — те одиннадцать, чьи начисления идут в итог: стартовые, кроме заменённых,
+    плюс вышедшие им на смену со скамейки. `captain_id` пуст, когда ни капитан, ни
+    вице-капитан на поле не появились: удваивать в этом случае нечего.
+    """
+
+    counted: frozenset[int]
+    captain_id: int | None
+    substitutions: tuple[Substitution, ...]
+
+
+def formation_is_valid(player_ids: frozenset[int], positions: dict[int, str]) -> bool:
+    """Проходит ли одиннадцатка по схеме §4.1.
+
+    Игрок без цены в серии считается несуществующим и схему не наполняет: очки ему не
+    начисляются (`scoring.match_awards`), и заполнять им линию значило бы разрешить старт,
+    в котором место защитника занято пустотой.
+    """
+    counts = Counter(positions[pid] for pid in player_ids if pid in positions)
+    return (
+        sum(counts.values()) == STARTING_SIZE
+        and counts[Player.Position.GOALKEEPER] == GOALKEEPERS_ON_PITCH
+        and counts[Player.Position.DEFENDER] >= MIN_DEFENDERS
+        and counts[Player.Position.FORWARD] >= MIN_FORWARDS
+    )
+
+
+def effective_squad(
+    rows: list[FantasySquad],
+    appeared: frozenset[int],
+    positions: dict[int, str],
+    *,
+    settled: bool,
+) -> EffectiveSquad:
+    """Состав, который идёт в зачёт, с учётом автозамен и капитана (§4.1)."""
+    starters = [row for row in rows if row.is_starter]
+    counted = frozenset(row.player_id for row in starters)
+    substitutions: tuple[Substitution, ...] = ()
+
+    if settled:
+        counted, substitutions = _autosubs(rows, counted, appeared, positions)
+
+    return EffectiveSquad(
+        counted=counted,
+        captain_id=_captain(rows, counted, appeared, settled=settled),
+        substitutions=substitutions,
+    )
+
+
+def _autosubs(
+    rows: list[FantasySquad],
+    counted: frozenset[int],
+    appeared: frozenset[int],
+    positions: dict[int, str],
+) -> tuple[frozenset[int], tuple[Substitution, ...]]:
+    """Заменить не вышедших на поле первыми подходящими игроками скамейки (§4.1).
+
+    Скамейка перебирается в порядке, заданном пользователем, и первый, с кем одиннадцатка
+    остаётся законной по схеме, выходит. Замена, ломающая схему, не делается вовсе, и
+    несыгравший остаётся в составе с нулём очков — так пользователь, оставивший на скамейке
+    одних нападающих, не получает старт без вратаря.
+
+    Замена не делается и тогда, когда стартовая одиннадцатка неполна: подставлять игрока в
+    состав, который сам по себе схеме не соответствует, не во что.
+    """
+    bench = sorted(
+        (row for row in rows if not row.is_starter),
+        key=lambda row: (row.bench_order is None, row.bench_order or 0, row.player_id),
+    )
+    available = [row.player_id for row in bench if row.player_id in appeared]
+    missing = [row.player_id for row in rows if row.is_starter and row.player_id not in appeared]
+
+    substitutions: list[Substitution] = []
+    for out_player_id in missing:
+        for in_player_id in available:
+            candidate = (counted - {out_player_id}) | {in_player_id}
+            if formation_is_valid(candidate, positions):
+                counted = candidate
+                available.remove(in_player_id)
+                substitutions.append(Substitution(out_player_id, in_player_id))
+                break
+    return counted, tuple(substitutions)
+
+
+def _captain(
+    rows: list[FantasySquad],
+    counted: frozenset[int],
+    appeared: frozenset[int],
+    *,
+    settled: bool,
+) -> int | None:
+    """Чьи очки удваиваются: капитан, а если он не вышел на поле — вице-капитан (§4.1).
+
+    Пока тур идёт, подмены нет: капитан ещё может выйти на замену, и объявлять его
+    несыгравшим рано. Очков он в этот момент не заработал, поэтому удвоение ничего не
+    меняет, — но пользователь видит на своём капитане повязку, а не молча снятую.
+    """
+    captain_id = next((row.player_id for row in rows if row.is_captain), None)
+    if not settled:
+        return captain_id if captain_id in counted else None
+
+    vice_captain_id = next((row.player_id for row in rows if row.is_vice_captain), None)
+    for candidate in (captain_id, vice_captain_id):
+        if candidate is not None and candidate in counted and candidate in appeared:
+            return candidate
+    return None
+
+
+def assert_round_open(fantasy_round: FantasyRound) -> None:
+    """Бросить `RoundLockedError`, если состав тура уже заморожен (§4.1).
+
+    Проверяются оба признака — статус и время. Статус ставит задача заморозки раз в минуту
+    (§6.4), и между наступлением дедлайна и её запуском есть окно, в которое правка не
+    должна пройти: пользователь, отправивший состав за секунду до первого матча, иначе
+    менял бы его, уже зная стартовые протоколы.
+    """
+    if fantasy_round.status != FantasyRound.Status.UPCOMING:
+        raise RoundLockedError(f"Тур {fantasy_round.round}: состав заморожен, правки закрыты.")
+    if fantasy_round.deadline_at <= timezone.now():
+        raise RoundLockedError(
+            f"Тур {fantasy_round.round}: дедлайн прошёл {fantasy_round.deadline_at:%d.%m %H:%M}."
+        )
+
+
+@transaction.atomic
+def set_squad(
+    team: FantasyTeam,
+    fantasy_round: FantasyRound,
+    *,
+    starters: list[int],
+    bench: list[int],
+    captain_id: int,
+    vice_captain_id: int,
+) -> None:
+    """Записать состав команды на тур, если тур ещё открыт.
+
+    Единственная точка изменения состава: заморозка обязана быть проверена ровно один раз и
+    ровно здесь, иначе следующий вызывающий про неё забудет. Неделя 5 подключает к этой
+    функции эндпоинт и добавляет свою часть валидации — бюджет, пятнадцать игроков и не
+    больше трёх из клуба (§10, неделя 5); здесь проверяется то, чем распоряжается этот
+    этап: схема стартовой одиннадцатки, порядок скамейки и повязки.
+    """
+    assert_round_open(fantasy_round)
+
+    positions = series_positions(fantasy_round.series_id)
+    if not formation_is_valid(frozenset(starters), positions):
+        raise FormationError(
+            "Стартовая одиннадцатка не проходит по схеме: 11 игроков, "
+            "1 вратарь, минимум 3 защитника и 1 нападающий."
+        )
+    if captain_id not in starters or vice_captain_id not in starters:
+        raise FormationError("Капитан и вице-капитан выбираются из стартовой одиннадцатки.")
+    if captain_id == vice_captain_id:
+        raise FormationError("Капитан и вице-капитан — разные игроки.")
+
+    FantasySquad.objects.filter(team=team, round=fantasy_round).delete()
+    FantasySquad.objects.bulk_create(
+        [
+            FantasySquad(
+                team=team,
+                round=fantasy_round,
+                player_id=player_id,
+                is_starter=True,
+                is_captain=player_id == captain_id,
+                is_vice_captain=player_id == vice_captain_id,
+            )
+            for player_id in starters
+        ]
+        + [
+            FantasySquad(
+                team=team,
+                round=fantasy_round,
+                player_id=player_id,
+                is_starter=False,
+                bench_order=order,
+            )
+            for order, player_id in enumerate(bench, start=1)
+        ]
+    )
+
+
+def carry_over_squads(fantasy_round: FantasyRound) -> int:
+    """Перенести составы прошлого тура в этот и вернуть число перенесённых команд.
+
+    Команда живёт от тура к туру, а не собирается заново (решение kickoff этапа 4):
+    пользователь, не заходивший в приложение, играет тем же составом, а не остаётся без
+    очков. Перенос делается в момент заморозки — до неё состав следующего тура ещё может
+    быть выставлен вручную, и копия затёрла бы его.
+
+    Прошлый тур ищется по дедлайну, а не по номеру: в сезоне-2026 тур 23 играется 16
+    октября, между турами 28 и 29, и «предыдущий по номеру» дал бы состав тура, который ещё
+    не состоялся.
+    """
+    previous = (
+        FantasyRound.objects.filter(
+            series_id=fantasy_round.series_id, deadline_at__lt=fantasy_round.deadline_at
+        )
+        .order_by("-deadline_at")
+        .first()
+    )
+    if previous is None:
+        return 0
+
+    already_set = set(
+        FantasySquad.objects.filter(round=fantasy_round).values_list("team_id", flat=True)
+    )
+    rows = [
+        FantasySquad(
+            team_id=row.team_id,
+            round=fantasy_round,
+            player_id=row.player_id,
+            is_starter=row.is_starter,
+            bench_order=row.bench_order,
+            is_captain=row.is_captain,
+            is_vice_captain=row.is_vice_captain,
+        )
+        for row in FantasySquad.objects.filter(round=previous).exclude(team_id__in=already_set)
+    ]
+    FantasySquad.objects.bulk_create(rows)
+    return len({row.team_id for row in rows})

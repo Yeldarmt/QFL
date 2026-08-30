@@ -17,19 +17,25 @@ from datetime import datetime, timedelta
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import F, Sum
+from django.db.models import Sum
 from django.utils import timezone
 
+from apps.fantasy.lineup import effective_squad
 from apps.fantasy.models import (
     FantasyPointsEntry,
     FantasyRound,
     FantasyRoundScore,
+    FantasySquad,
 )
-from apps.fantasy.scoring import award_round_points
+from apps.fantasy.scoring import award_round_points, series_positions
 from apps.matches.models import Match
 
 # Матч, после которого в туре уже нечего ждать.
 TERMINAL_MATCH_STATUSES = (Match.Status.FINISHED, Match.Status.TECHNICAL_DEFEAT)
+
+# Статусы, в которых тур считается доигранным: матчей, которые ещё принесут очки, в нём не
+# осталось. Только в этот момент применяются автозамены и подмена капитана (§4.1).
+SETTLED_STATUSES = (FantasyRound.Status.PROVISIONAL, FantasyRound.Status.FINAL)
 
 
 def postponed_gap() -> timedelta:
@@ -61,6 +67,10 @@ class RoundRecalculation:
     entries: int
     changed: dict[int, int] = field(default_factory=dict)
     skipped: bool = False
+    # Сколько автозамен пришлось сделать за всех владельцев. Операционный признак: всплеск
+    # означает не разгул травм, а скорее незагруженные заявки — начисления в такой момент
+    # считаются по неполным данным, и знать об этом нужно раньше пользователя.
+    substitutions: int = 0
 
 
 @transaction.atomic
@@ -84,16 +94,26 @@ def recalculate_round(fantasy_round: FantasyRound) -> RoundRecalculation:
         )
 
     before = _totals(locked)
-    entries = award_round_points(locked)
-    after = _write_scores(locked)
+    awarded = award_round_points(locked)
     status = _apply_status(locked)
+    # Итоги считаются после статуса, а не до: автозамены и подмена капитана применяются
+    # только к доигранному туру (решение kickoff этапа 4), и `_write_scores` обязан знать,
+    # доигран ли он, — иначе замена появлялась бы в живом туре на такт раньше.
+    after, substitutions = _write_scores(
+        locked, awarded.appeared, settled=status in SETTLED_STATUSES
+    )
 
     changed = {
         team_id: after.get(team_id, 0) - before.get(team_id, 0)
         for team_id in before.keys() | after.keys()
         if after.get(team_id, 0) != before.get(team_id, 0)
     }
-    return RoundRecalculation(status=status, entries=entries, changed=changed)
+    return RoundRecalculation(
+        status=status,
+        entries=awarded.entries,
+        changed=changed,
+        substitutions=substitutions,
+    )
 
 
 def recalculate_active_rounds() -> dict[int, RoundRecalculation]:
@@ -117,61 +137,109 @@ def _totals(fantasy_round: FantasyRound) -> dict[int, int]:
     }
 
 
-def _write_scores(fantasy_round: FantasyRound) -> dict[int, int]:
+def _write_scores(
+    fantasy_round: FantasyRound, appeared: frozenset[int], *, settled: bool
+) -> tuple[dict[int, int], int]:
     """Записать итог каждой команды за тур и вернуть его.
 
-    Итог — сумма неотменённых начислений стартового состава. Скамейка в него не входит,
-    хотя начисления ей пишутся: её очки понадобятся автозамене (этап 4), а до тех пор
-    игрок, просидевший тур на скамейке, команде очков не приносит. Капитан (×2) и штраф за
-    трансферы лягут поверх этой же строки на этапах 4 и 5: `points` останется тем, что
-    заработали игроки, `total` станет тем, что видит пользователь.
+    Итог собирается из трёх слоёв. `points` — то, что заработали игроки эффективного
+    состава: одиннадцать стартовых с учётом автозамен (§4.1). `total` — то, что видит
+    пользователь: плюс вторые очки капитана. Штраф за трансферы ляжет туда же на этапе 5.
 
     Строки команд, у которых начислений не осталось, удаляются: команда без единого очка
     и команда, чей состав распался, — разные вещи, и нулевая строка, оставшаяся от
     прошлого запуска, соврала бы про первую.
     """
-    points = _starter_points(fantasy_round)
+    scored = _team_scores(fantasy_round, appeared, settled=settled)
     # Массовый апсерт, а не `update_or_create` в цикле: там выходило два запроса на каждую
     # команду тура, и регулярный пересчёт всех незафиксированных туров раз в пять минут
     # упирался бы в тысячи запросов на тик. Весь остальной пересчёт держится в единицах
     # запросов независимо от размера тура, и эта строка была единственным местом, где цена
-    # росла линейно по числу игроков.
+    # росла линейно по числу команд.
     FantasyRoundScore.objects.bulk_create(
         [
-            FantasyRoundScore(team_id=team_id, round=fantasy_round, points=value, total=value)
-            for team_id, value in points.items()
+            FantasyRoundScore(
+                team_id=team_id,
+                round=fantasy_round,
+                points=score.points,
+                total=score.total,
+            )
+            for team_id, score in scored.items()
         ],
         update_conflicts=True,
         unique_fields=["team", "round"],
         update_fields=["points", "total", "updated_at"],
     )
     FantasyRoundScore.objects.filter(round=fantasy_round).exclude(
-        team_id__in=points.keys()
+        team_id__in=scored.keys()
     ).delete()
-    return points
+    return (
+        {team_id: score.total for team_id, score in scored.items()},
+        sum(score.substitutions for score in scored.values()),
+    )
 
 
-def _starter_points(fantasy_round: FantasyRound) -> dict[int, int]:
-    """Очки стартовых составов тура одним запросом.
+@dataclass(frozen=True, slots=True)
+class TeamScore:
+    """Итог одной команды за тур: заработанное игроками и то, что идёт в таблицу."""
 
-    Условия соединения стоят в одном `filter`, а не в нескольких подряд: на связи «многие»
-    каждый следующий `filter` заводит собственное соединение, и «начисление принадлежит
-    игроку, который в этой же команде вышел в старте» превратилось бы в «в команде есть
-    хоть какой-нибудь стартовый игрок». Разница видна только на данных, где состав шире
-    старта, то есть всегда.
+    points: int
+    total: int
+    substitutions: int
+
+
+def _team_scores(
+    fantasy_round: FantasyRound, appeared: frozenset[int], *, settled: bool
+) -> dict[int, TeamScore]:
+    """Итоги всех команд тура — по эффективному составу каждой (§4.1).
+
+    Читается тремя запросами независимо от числа команд: начисления по игрокам, составы,
+    позиции серии. Развернуть это в один join не выйдет — кто попал в зачёт, решают
+    автозамены, а они зависят от схемы всей одиннадцатки, а не от отдельной строки.
+
+    Кто выходил на поле, приходит готовым из записи начислений: там матчи тура уже
+    загружены с заявками и событиями.
+    """
+    per_player = _player_points(fantasy_round)
+    positions = series_positions(fantasy_round.series_id)
+    squads: dict[int, list[FantasySquad]] = {}
+    for row in FantasySquad.objects.filter(round=fantasy_round):
+        squads.setdefault(row.team_id, []).append(row)
+
+    scores: dict[int, TeamScore] = {}
+    for team_id, rows in squads.items():
+        points_of = per_player.get(team_id)
+        if points_of is None:
+            # Ни одного начисления у команды — строки итога быть не должно. Ноль очков и
+            # отсутствие очков различаются: первое означает сыгранный тур, второе — что
+            # играть ещё нечему, и нулевая строка соврала бы про первое.
+            continue
+        squad = effective_squad(rows, appeared, positions, settled=settled)
+        points = sum(points_of.get(player_id, 0) for player_id in squad.counted)
+        captain_bonus = points_of.get(squad.captain_id, 0) if squad.captain_id else 0
+        scores[team_id] = TeamScore(
+            points=points,
+            total=points + captain_bonus,
+            substitutions=len(squad.substitutions),
+        )
+    return scores
+
+
+def _player_points(fantasy_round: FantasyRound) -> dict[int, dict[int, int]]:
+    """Неотменённые очки тура по командам и игрокам.
+
+    Скамейка считается наравне со стартом: её очки понадобятся, если автозамена выведет
+    игрока на поле, а отбросить их — работа эффективного состава, а не выборки.
     """
     rows = (
-        FantasyPointsEntry.objects.filter(
-            round=fantasy_round,
-            is_voided=False,
-            team__squads__round=fantasy_round,
-            team__squads__is_starter=True,
-            team__squads__player=F("player"),
-        )
-        .values("team_id")
+        FantasyPointsEntry.objects.filter(round=fantasy_round, is_voided=False)
+        .values("team_id", "player_id")
         .annotate(total=Sum("points"))
     )
-    return {int(row["team_id"]): int(row["total"] or 0) for row in rows}
+    points: dict[int, dict[int, int]] = {}
+    for row in rows:
+        points.setdefault(int(row["team_id"]), {})[int(row["player_id"])] = int(row["total"] or 0)
+    return points
 
 
 def _apply_status(fantasy_round: FantasyRound) -> str:

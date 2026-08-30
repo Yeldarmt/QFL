@@ -4,6 +4,8 @@
 правятся администратором без релиза (§4.2, §11). Модели знают только коды правил.
 """
 
+from typing import Any
+
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -146,15 +148,28 @@ class FantasyRoundMatch(TimestampedModel):
     match = models.ForeignKey(
         "matches.Match", on_delete=models.CASCADE, related_name="fantasy_rounds"
     )
+    # Серия продублирована из тура ради ограничения ниже: матч, привязанный к двум турам
+    # одной серии, принёс бы владельцу очки дважды, а уникальность пары «тур + матч» этого
+    # не ловит. Поле не редактируется руками — оно всегда серия своего тура.
+    series = models.ForeignKey(
+        FantasySeries, on_delete=models.CASCADE, related_name="round_matches", editable=False
+    )
 
     class Meta:
         verbose_name = "матч тура серии"
         verbose_name_plural = "матчи тура серии"
         constraints = [
             models.UniqueConstraint(
-                fields=["round", "match"], name="fantasyroundmatch_unique_match"
+                fields=["series", "match"], name="fantasyroundmatch_unique_match"
             )
         ]
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        """Серия берётся у тура, а не у того, кто сохраняет строку."""
+        self.series_id = FantasyRound.objects.values_list("series_id", flat=True).get(
+            pk=self.round_id
+        )
+        super().save(*args, **kwargs)
 
     def __str__(self) -> str:
         return f"Матч {self.match_id} → тур {self.round_id}"

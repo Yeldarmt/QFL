@@ -166,6 +166,8 @@ def fantasy_team_factory(series: FantasySeries):  # type: ignore[no-untyped-def]
         starters: tuple[Player, ...],
         bench: tuple[Player, ...] = (),
         name: str = "Құрам",
+        captain: Player | None = None,
+        vice_captain: Player | None = None,
     ) -> FantasyTeam:
         nonlocal created
         created += 1
@@ -176,7 +178,12 @@ def fantasy_team_factory(series: FantasySeries):  # type: ignore[no-untyped-def]
         )
         for player in starters:
             FantasySquad.objects.create(
-                team=team, round=fantasy_round, player=player, is_starter=True
+                team=team,
+                round=fantasy_round,
+                player=player,
+                is_starter=True,
+                is_captain=player == captain,
+                is_vice_captain=player == vice_captain,
             )
         for order, player in enumerate(bench, start=1):
             FantasySquad.objects.create(

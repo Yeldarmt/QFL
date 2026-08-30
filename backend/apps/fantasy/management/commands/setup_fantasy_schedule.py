@@ -11,6 +11,11 @@
   события, и пять минут — это задержка между голом и очками в приложении, которую §4.3
   допускает статусом `live` («очки предварительные»). Реже — и отмена по VAR доедет до
   пользователя позже, чем новость о ней.
+
+- `lock_fantasy_round` — 1 мин, как в §6.4. Точность здесь обещана пользователю: §4.1
+  закрывает состав за 60 минут до первого матча, и опоздание задачи — это минуты, в которые
+  состав ещё правился бы. Дороже проход не стоит: он читает только туры со статусом
+  «впереди», которых в серии единицы.
 """
 
 from typing import Any
@@ -19,6 +24,12 @@ from django.core.management.base import BaseCommand
 from django_celery_beat.models import IntervalSchedule, PeriodicTask
 
 SCHEDULE: tuple[tuple[str, str, int, str], ...] = (
+    (
+        "fantasy: заморозка составов по дедлайну",
+        "fantasy.lock_fantasy_round",
+        1,
+        IntervalSchedule.MINUTES,
+    ),
     (
         "fantasy: пересчёт очков активных туров",
         "fantasy.recalculate_active_rounds",

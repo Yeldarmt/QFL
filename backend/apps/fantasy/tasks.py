@@ -1,4 +1,4 @@
-"""Задачи фэнтези: пересчёт очков туров (§4.3, §6.4).
+"""Задачи фэнтези: заморозка составов и пересчёт очков туров (§4.1, §4.3, §6.4).
 
 Тонкий слой над `recalculation`: задача умеет только найти тур, вызвать пересчёт и
 рассказать о результате. Логика в сервисе, а не здесь, потому что тот же пересчёт зовут
@@ -15,6 +15,7 @@ from celery import shared_task
 
 from apps.fantasy.models import FantasyRound
 from apps.fantasy.recalculation import recalculate_active_rounds, recalculate_round
+from apps.fantasy.schedule import lock_due_rounds
 
 logger = logging.getLogger(__name__)
 
@@ -29,10 +30,11 @@ def recalculate_round_points(round_id: int) -> dict[str, Any]:
     fantasy_round = FantasyRound.objects.select_related("series").get(pk=round_id)
     result = recalculate_round(fantasy_round)
     logger.info(
-        "Пересчёт тура %s: статус %s, начислений %s, изменились очки у %s команд%s",
+        "Пересчёт тура %s: статус %s, начислений %s, автозамен %s, изменились очки у %s команд%s",
         round_id,
         result.status,
         result.entries,
+        result.substitutions,
         len(result.changed),
         " (тур зафиксирован, пропущен)" if result.skipped else "",
     )
@@ -40,6 +42,7 @@ def recalculate_round_points(round_id: int) -> dict[str, Any]:
         "round": round_id,
         "status": result.status,
         "entries": result.entries,
+        "substitutions": result.substitutions,
         "changed": result.changed,
         "skipped": result.skipped,
     }
@@ -60,3 +63,26 @@ def recalculate_active_rounds_task() -> dict[str, int]:
         "Пересчёт активных туров: %s туров, очки изменились в %s", len(results), len(changed)
     )
     return {"rounds": len(results), "rounds_with_changes": len(changed)}
+
+
+@shared_task(name="fantasy.lock_fantasy_round")
+def lock_fantasy_round() -> dict[str, int]:
+    """Заморозить составы туров, чей дедлайн наступил (§4.1, §6.4).
+
+    Раз в минуту, а не по таймеру на каждый тур: отложенная задача переживает перезапуск
+    воркера хуже, чем регулярный проход, а минута — та точность, которую §4.1 и обещает
+    («за 60 минут до старта»). Пропущенный запуск ничего не ломает: следующий закроет тур
+    по тому же дедлайну, а правку состава между делом не пропустит `assert_round_open` —
+    она смотрит на время, а не на статус.
+    """
+    locks = lock_due_rounds()
+    locked = [lock for lock in locks if lock.locked]
+    carried = sum(lock.carried_over for lock in locked)
+    if locked:
+        logger.info(
+            "Заморожено туров: %s, перенесено составов: %s (%s)",
+            len(locked),
+            carried,
+            ", ".join(f"тур {lock.round_id} по {lock.deadline_at:%d.%m %H:%M}" for lock in locked),
+        )
+    return {"checked": len(locks), "locked": len(locked), "carried_over": carried}

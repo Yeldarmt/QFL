@@ -407,16 +407,30 @@ def test_writing_totals_does_not_grow_with_the_number_of_teams(
     fantasy_team_factory: Any,
     django_assert_max_num_queries: Any,
 ) -> None:
-    """Цена пересчёта не должна расти по числу команд: задача ходит по турам раз в 5 минут."""
+    """Цена пересчёта не должна расти по числу команд: задача ходит по турам раз в 5 минут.
+
+    Бюджет проверяется дважды, на двенадцати командах и на двадцати четырёх: свойство, ради
+    которого тест написан, — независимость от числа команд, а не конкретное число запросов.
+    В бюджет входят два запроса этапа 4 — позиции серии и составы тура, без которых
+    автозамены и капитана не посчитать; оба читаются один раз на тур, а не на команду.
+    """
     FantasyRoundMatch.objects.create(round=fantasy_round, match=match)
     player = squad.add(home_team, Player.Position.MIDFIELDER)
     for _ in range(12):
         fantasy_team_factory(fantasy_round, (player,))
 
-    with django_assert_max_num_queries(20):
+    with django_assert_max_num_queries(22):
         recalculate_round(fantasy_round)
 
     assert FantasyRoundScore.objects.filter(round=fantasy_round).count() == 12
+
+    for _ in range(12):
+        fantasy_team_factory(fantasy_round, (player,))
+
+    with django_assert_max_num_queries(22):
+        recalculate_round(fantasy_round)
+
+    assert FantasyRoundScore.objects.filter(round=fantasy_round).count() == 24
 
 
 @pytest.mark.django_db

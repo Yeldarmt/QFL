@@ -344,7 +344,7 @@ def test_round_points_are_written_for_every_owner_including_the_bench(
 
     written = award_round_points(fantasy_round)
 
-    assert written == FantasyPointsEntry.objects.filter(round=fantasy_round).count()
+    assert written.entries == FantasyPointsEntry.objects.filter(round=fantasy_round).count()
     for player in (starter, benched):
         assert (
             FantasyPointsEntry.objects.filter(round=fantasy_round, player=player)
@@ -377,7 +377,7 @@ def test_second_run_does_not_duplicate_awards(
     second = award_round_points(fantasy_round)
 
     assert first == second
-    assert FantasyPointsEntry.objects.filter(round=fantasy_round).count() == first
+    assert FantasyPointsEntry.objects.filter(round=fantasy_round).count() == first.entries
 
 
 @pytest.mark.django_db
@@ -397,4 +397,4 @@ def test_round_takes_matches_from_the_explicit_link(
     )
     FantasySquad.objects.create(team=team, round=fantasy_round, player=player, is_starter=True)
 
-    assert award_round_points(fantasy_round) == 0
+    assert award_round_points(fantasy_round).entries == 0
