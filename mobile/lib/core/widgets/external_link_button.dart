@@ -51,8 +51,16 @@ class ExternalLinkButton extends StatelessWidget {
     final messenger = ScaffoldMessenger.of(context);
     final failureText = AppL10n.of(context).externalLinkFailed;
 
+    // Схема проверяется здесь, хотя бэкенд уже фильтрует её при загрузке
+    // (`apps/ingest/mappers.safe_url`): адрес приходит из внешнего источника,
+    // и клиент не обязан полагаться на то, что каждый будущий путь записи в
+    // базу пройдёт через тот же фильтр. Открывать `tel:`, `file:` или
+    // `javascript:` из кнопки «Билеты» приложение не должно ни при каких
+    // данных.
     final uri = Uri.tryParse(url);
-    final opened = uri != null &&
+    final isWebAddress =
+        uri != null && (uri.isScheme('https') || uri.isScheme('http'));
+    final opened = isWebAddress &&
         await launchUrl(uri, mode: LaunchMode.externalApplication);
     if (opened) return;
 

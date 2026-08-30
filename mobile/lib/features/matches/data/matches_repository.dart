@@ -48,10 +48,11 @@ class MatchesRepository {
   /// раньше, чем понадобится архив прошлых сезонов (в первом релизе его нет).
   Future<Cached<List<Round>>> fetchRounds() async {
     final rounds = await callApi(() => _api.v1.v1MatchesRoundsList());
-    return _store(
+    return _cache.writeAndWrap(
       _roundsKey,
       rounds,
       rounds.map((round) => round.toJson()).toList(),
+      _now(),
     );
   }
 
@@ -73,10 +74,11 @@ class MatchesRepository {
       if (cursor == null) break;
     }
 
-    return _store(
+    return _cache.writeAndWrap(
       _matchesKey(round),
       matches,
       matches.map((match) => match.toJson()).toList(),
+      _now(),
     );
   }
 
@@ -91,7 +93,12 @@ class MatchesRepository {
   /// идентификаторами вместо игроков.
   Future<Cached<MatchDetail>> fetchMatch(int matchId) async {
     final match = await callApi(() => _api.v1.v1MatchesRetrieve(id: matchId));
-    return _store(_matchKey(matchId), match, match.toJson());
+    return _cache.writeAndWrap(
+      _matchKey(matchId),
+      match,
+      match.toJson(),
+      _now(),
+    );
   }
 
   /// Идущие матчи (§2.1).
@@ -107,12 +114,6 @@ class MatchesRepository {
   String _matchesKey(int round) => 'matches?round=$round|lang=$_language';
 
   String _matchKey(int matchId) => 'match=$matchId|lang=$_language';
-
-  Future<Cached<T>> _store<T>(String key, T value, Object? json) async {
-    final fetchedAt = _now();
-    await _cache.write(key, json, fetchedAt);
-    return Cached(value: value, fetchedAt: fetchedAt, isStale: false);
-  }
 
   static List<Round> _decodeRounds(Object? json) =>
       (json! as List<Object?>).map(_decodeRound).toList();

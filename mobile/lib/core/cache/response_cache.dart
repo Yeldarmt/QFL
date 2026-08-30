@@ -46,4 +46,21 @@ class ResponseCache {
           fetchedAt: fetchedAt,
         ),
       );
+
+  /// Сохраняет [json] под ключом [key] и возвращает [value] как свежий ответ.
+  ///
+  /// Живёт здесь, а не в каждом репозитории: «записать в кеш и обернуть в
+  /// `Cached` со свежим временем» — один и тот же шаг после любого удачного
+  /// запроса, и тремя копиями он успел разойтись бы в мелочах (у кого-то
+  /// время берётся до записи, у кого-то после). Момент фиксирует [fetchedAt]
+  /// — часы клиента: сервер времени синхронизации не отдаёт.
+  Future<Cached<T>> writeAndWrap<T>(
+    String key,
+    T value,
+    Object? json,
+    DateTime fetchedAt,
+  ) async {
+    await write(key, json, fetchedAt);
+    return Cached(value: value, fetchedAt: fetchedAt, isStale: false);
+  }
 }

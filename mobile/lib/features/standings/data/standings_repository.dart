@@ -35,13 +35,12 @@ class StandingsRepository {
   /// сезонов в первый релиз не входит (§2.5).
   Future<Cached<List<Standing>>> fetchStandings() async {
     final rows = await callApi(() => _api.v1.v1StandingsList());
-    final fetchedAt = _now();
-    await _cache.write(
+    return _cache.writeAndWrap(
       _key,
+      rows,
       rows.map((row) => row.toJson()).toList(),
-      fetchedAt,
+      _now(),
     );
-    return Cached(value: rows, fetchedAt: fetchedAt, isStale: false);
   }
 
   String get _key => 'standings|lang=$_language';

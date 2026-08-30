@@ -40,7 +40,12 @@ class CatalogRepository {
   /// Dart не воспроизводится — `String.compareTo` сравнивает кодовые точки.
   Future<Cached<List<Team>>> fetchTeams() async {
     final teams = await callApi(() => _api.v1.v1TeamsList());
-    return _store(_teamsKey, teams, (team) => team.toJson());
+    return _cache.writeAndWrap(
+      _teamsKey,
+      teams,
+      _encode(teams, (team) => team.toJson()),
+      _now(),
+    );
   }
 
   /// Сохранённый клуб или `null`.
@@ -50,7 +55,12 @@ class CatalogRepository {
   /// Клуб из сети; ответ попадает в кеш.
   Future<Cached<Team>> fetchTeam(int teamId) async {
     final team = await callApi(() => _api.v1.v1TeamsRetrieve(id: teamId));
-    return _storeOne(_teamKey(teamId), team, team.toJson());
+    return _cache.writeAndWrap(
+      _teamKey(teamId),
+      team,
+      team.toJson(),
+      _now(),
+    );
   }
 
   /// Сохранённый состав клуба или `null`.
@@ -60,7 +70,12 @@ class CatalogRepository {
   /// Состав клуба из сети; ответ попадает в кеш.
   Future<Cached<List<Player>>> fetchSquad(int teamId) async {
     final squad = await callApi(() => _api.v1.v1TeamsSquadList(id: teamId));
-    return _store(_squadKey(teamId), squad, (player) => player.toJson());
+    return _cache.writeAndWrap(
+      _squadKey(teamId),
+      squad,
+      _encode(squad, (player) => player.toJson()),
+      _now(),
+    );
   }
 
   /// Сохранённая карточка игрока или `null`.
@@ -70,28 +85,20 @@ class CatalogRepository {
   /// Карточка игрока из сети; ответ попадает в кеш.
   Future<Cached<PlayerWithSeasonStats>> fetchPlayer(int playerId) async {
     final player = await callApi(() => _api.v1.v1PlayersRetrieve(id: playerId));
-    return _storeOne(_playerKey(playerId), player, player.toJson());
+    return _cache.writeAndWrap(
+      _playerKey(playerId),
+      player,
+      player.toJson(),
+      _now(),
+    );
   }
 
-  Future<Cached<List<T>>> _store<T>(
-    String key,
+  /// Список в вид, пригодный для JSON.
+  static List<Map<String, Object?>> _encode<T>(
     List<T> items,
-    Map<String, Object?> Function(T) encode,
-  ) async {
-    final fetchedAt = _now();
-    await _cache.write(key, items.map(encode).toList(), fetchedAt);
-    return Cached(value: items, fetchedAt: fetchedAt, isStale: false);
-  }
-
-  Future<Cached<T>> _storeOne<T>(
-    String key,
-    T item,
-    Map<String, Object?> json,
-  ) async {
-    final fetchedAt = _now();
-    await _cache.write(key, json, fetchedAt);
-    return Cached(value: item, fetchedAt: fetchedAt, isStale: false);
-  }
+    Map<String, Object?> Function(T) toJson,
+  ) =>
+      items.map(toJson).toList();
 
   String get _teamsKey => 'teams|lang=$_language';
   String _teamKey(int teamId) => 'team=$teamId|lang=$_language';

@@ -149,15 +149,15 @@ Android 16 arm64. `flutter doctor` без замечаний. Первый же 
 - [ ] commit: `QFL-W3: DoD недели — сборки на симуляторе и эмуляторе, авиарежим, глифы`
 
 ## Финальные проверки (после всех этапов)
-- [ ] pro-review whole-branch (вся ветка от `874c8c3`)
-- [ ] security-review
-- [ ] metrics-guard (размер release-сборки против baseline этапа 2)
-- [ ] dedup-pass по дифу всей задачи
-- [ ] ds-parity [skip: дизайн-системы нет; своих компонентов кита нет]
-- [ ] dead-code за всю задачу
-- [ ] i18n-sweep по всей ветке (kk/ru/en полны, динамических ключей нет)
-- [ ] deps-audit (весь `pubspec.yaml` + шрифт и ассеты)
-- [ ] test-plan: `TEST-PLAN.md` из WHEN/THEN всех этапов + рецепты авиарежима и медленной сети
+- [x] pro-review whole-branch — Approve with comments (0/1/0), major закрыт `ResponseCache.writeAndWrap`
+- [x] security-review — 0 находок HIGH/MEDIUM; отвергнутый кандидат закрыт проверкой схемы адреса
+- [x] metrics-guard — регрессии нет, `checks/final-metrics-guard.md`
+- [x] dedup-pass — внутри pro-review всей ветки, единственный дубль устранён
+- [x] ds-parity [skip: дизайн-системы нет; своих компонентов кита нет]
+- [x] dead-code за всю задачу — 0 к удалению
+- [x] i18n-sweep по всей ветке — 1 находка, починена (этап 8)
+- [x] deps-audit — 21/21 оправданы; 1 Medium ждёт решения пользователя (названия клубов в фикстурах)
+- [x] test-plan: `TEST-PLAN.md` — 54 критерия с рецептами проверки
 - [ ] confirmations: блок «Ожидают подтверждения» пуст
 - [ ] wrapup → `PR.md`
 
