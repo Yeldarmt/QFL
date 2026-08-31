@@ -121,6 +121,12 @@ class Squad:
     Без него каждый тест повторял бы четыре создания подряд, и разница между «позицией в
     серии» и «позицией в заявке» — то, ради чего половина этих тестов написана — тонула бы
     в подготовке.
+
+    **Клуб игрока и сторона в заявке здесь расходятся намеренно.** `team` — сторона матча:
+    от неё зависят сухой матч, пропущенные и всё, что считает `scoring`. Клуб по умолчанию
+    свой у каждого игрока, потому что лимит §4.1 «не больше трёх из одного клуба» иначе
+    отклонял бы любой состав фикстуры, и тест про капитана падал бы по причине, к капитану
+    отношения не имеющей. Тесты, которые про лимит, задают `club` явно.
     """
 
     def __init__(self, series: FantasySeries, match: Match) -> None:
@@ -134,16 +140,18 @@ class Squad:
         team: Team,
         series_position: str,
         *,
+        club: Team | None = None,
         lineup_position: str | None = None,
         starter: bool = True,
     ) -> Player:
         self._number += 1
+        club = club or self.own_club(self._number)
         player = Player.objects.create(
             first_name="Игрок",
             last_name=f"Номер{self._number}",
             position=series_position,
             jersey_number=self._number,
-            team=team,
+            team=club,
         )
         PlayerPrice.objects.create(
             series=self.series, player=player, price=Decimal("5.0"), position=series_position
@@ -158,6 +166,16 @@ class Squad:
         )
         self.positions[player.pk] = series_position
         return player
+
+    @staticmethod
+    def own_club(number: int) -> Team:
+        """Отдельный клуб под одного игрока — нейтральный фон для лимита по клубам."""
+        return Team.objects.create(
+            name_kk=f"Клуб {number}",
+            name_ru=f"Клуб {number}",
+            name_en=f"Club {number}",
+            city="Алматы",
+        )
 
 
 @pytest.fixture

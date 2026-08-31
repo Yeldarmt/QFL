@@ -17,7 +17,7 @@ import pytest
 from django.utils import timezone
 
 from apps.catalog.models import Player, Team, Tournament
-from apps.fantasy.lineup import FormationError, set_squad
+from apps.fantasy.lineup import set_squad
 from apps.fantasy.models import (
     FantasyRound,
     FantasyRoundMatch,
@@ -26,6 +26,7 @@ from apps.fantasy.models import (
     FantasySquad,
     FantasyTeam,
     FantasyTransfer,
+    ForeignSeriesError,
     RoundLockedError,
 )
 from apps.fantasy.recalculation import recalculate_round
@@ -629,5 +630,5 @@ def test_squad_cannot_be_set_in_a_round_of_another_series(
     players, bench = _fifteen(squad, home_team)
     team = _empty_team(series)
 
-    with pytest.raises(FormationError):
+    with pytest.raises(ForeignSeriesError):
         set_squad(team, alien, **_picks(players[:11], bench))

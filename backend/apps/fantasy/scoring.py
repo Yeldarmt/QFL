@@ -18,6 +18,7 @@
 """
 
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Any
 
 from django.db import transaction
@@ -274,6 +275,36 @@ class RoundAwards:
     appeared: frozenset[int]
 
 
+@dataclass(frozen=True, slots=True)
+class SeriesPlayer:
+    """Чем серия определяет игрока: цена, позиция и клуб, замороженные на всю серию.
+
+    Три поля, а не три запроса, потому что все три спрашиваются в одном месте и об одном
+    и том же наборе — при проверке состава: позиция решает схему, цена — бюджет, клуб —
+    лимит «три из одного» (§4.1).
+    """
+
+    price: Decimal
+    position: str
+    club_id: int | None
+
+
+def series_players(series_id: int) -> dict[int, SeriesPlayer]:
+    """Игроки, которых серия знает, — по идентификатору.
+
+    Игрок серии — это строка `PlayerPrice`, а не строка `Player`: купить можно только того,
+    у кого есть цена, и очки считаются только ему (`match_awards`). Отсюда и проверка состава
+    идёт против этого словаря, а не против справочника.
+    """
+    rows = PlayerPrice.objects.filter(series_id=series_id).values_list(
+        "player_id", "price", "position", "club_id"
+    )
+    return {
+        player_id: SeriesPlayer(price=price, position=position, club_id=club_id)
+        for player_id, price, position, club_id in rows
+    }
+
+
 def series_positions(series_id: int) -> dict[int, str]:
     """Фэнтези-позиции игроков серии — те, что заморожены ценой (решение этапа 2).
 
@@ -282,10 +313,11 @@ def series_positions(series_id: int) -> dict[int, str]:
     одинаково: позиция решает и сколько игрок стоит, и по каким правилам ему считают очки,
     и законен ли состав. Разойдись они однажды, состав был бы законным при выставлении и
     незаконным при начислении.
+
+    Проекция `series_players`, а не свой запрос, — по той же причине: одна формула. Лишние
+    два столбца в выборке дешевле второго места, читающего замороженную позицию.
     """
-    return dict(
-        PlayerPrice.objects.filter(series_id=series_id).values_list("player_id", "position")
-    )
+    return {player_id: row.position for player_id, row in series_players(series_id).items()}
 
 
 def round_awards(

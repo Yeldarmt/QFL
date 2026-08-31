@@ -65,20 +65,25 @@ class ScoringRulesAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
 
 @admin.register(PlayerPrice)
 class PlayerPriceAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
-    """Цены и фэнтези-позиции на старте серии выставляет администратор (§4.1).
+    """Цены, фэнтези-позиции и клубы на старте серии выставляет администратор (§4.1).
 
     Позиция правится здесь же и списком: она заморожена на серию, и когда справочник
     ошибается в амплуа игрока, единственное место, где это чинится, — этот экран.
+
+    Клуб — такой же снимок, и он на экране по той же причине, плюс одна своя: заполняется он
+    сам, из справочника, но на нём стоит лимит «не больше трёх из одного клуба» (§4.1). Игрок,
+    перешедший в другой клуб КПЛ посреди серии, остаётся здесь в прежнем — и решение, менять
+    ли снимок (то есть переписывать ли лимит уже собранным составам), принимает человек.
     """
 
-    list_display = ("player", "series", "position", "price")
-    list_filter = ("series", "position")
+    list_display = ("player", "series", "position", "club", "price")
+    list_filter = ("series", "position", "club")
     list_editable = ("position", "price")
     search_fields = ("player__last_name", "player__first_name")
-    raw_id_fields = ("player", "series")
+    raw_id_fields = ("player", "series", "club")
 
     def get_queryset(self, request: HttpRequest) -> QuerySet[PlayerPrice]:
-        return super().get_queryset(request).select_related("player", "series")
+        return super().get_queryset(request).select_related("player", "series", "club")
 
 
 @admin.register(FantasyRound)

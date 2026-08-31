@@ -21,14 +21,15 @@
 
 from collections import Counter
 from dataclasses import dataclass
+from decimal import Decimal
 
 from django.db import transaction
 
 from apps.catalog.models import Player
 from apps.fantasy.errors import FantasyError
 from apps.fantasy.models import FantasyRound, FantasySquad, FantasyTeam
-from apps.fantasy.scoring import series_positions
-from apps.fantasy.transfers import Chip, TransferOutcome, record_transfers
+from apps.fantasy.scoring import SeriesPlayer, series_players
+from apps.fantasy.transfers import Chip, TransferOutcome, last_squad_before, record_transfers
 
 # Схема стартовой одиннадцатки (§4.1): 11 игроков, ровно один вратарь, минимум три
 # защитника, минимум один нападающий. Верхних границ по линиям ТЗ не ставит — их держит
@@ -42,11 +43,41 @@ MIN_FORWARDS = 1
 CAPTAIN_MULTIPLIER = 2
 TRIPLE_CAPTAIN_MULTIPLIER = 3
 
+# Состав целиком (§4.1): пятнадцать игроков, из них четыре на скамейке, и разбивка по линиям
+# ровно такая — она задаёт не «минимум», а точное число, потому что стартовая схема набирается
+# из этих пятнадцати и должна быть выполнима при любом законном старте.
+SQUAD_SIZE = 15
+BENCH_SIZE = 4
+SQUAD_SCHEME: dict[str, int] = {
+    Player.Position.GOALKEEPER: 2,
+    Player.Position.DEFENDER: 5,
+    Player.Position.MIDFIELDER: 5,
+    Player.Position.FORWARD: 3,
+}
+# «Не более трёх игроков из одного клуба» (§4.1) — правило про разнообразие состава, а не
+# про деньги: без него дешёвый состав собирался бы из одной команды-фаворита.
+MAX_PLAYERS_PER_CLUB = 3
+
 
 class FormationError(FantasyError):
     """Стартовая одиннадцатка не соответствует схеме §4.1."""
 
     default_code = "formation_invalid"
+
+
+class SquadError(FantasyError):
+    """Набор пятнадцати не проходит по правилам §4.1.
+
+    Отдельно от `FormationError`: тот про одиннадцать на поле, этот — про состав, из которого
+    их выбирают. Пользователь на экране «Моя команда» видит это разными действиями (собрать
+    команду против выставить старт), и клиенту нужно их различать.
+
+    Конкретный код уточняется в месте броска (`squad_size`, `budget_exceeded`, `club_limit`
+    и так далее): подпись в локалях у каждого отказа своя, а класс один — потому что
+    обрабатываются они одинаково.
+    """
+
+    default_code = "squad_invalid"
 
 
 @dataclass(frozen=True, slots=True)
@@ -200,6 +231,109 @@ def _captain(
     return None
 
 
+def _validate_fifteen(
+    starters: list[int], bench: list[int], roster: dict[int, SeriesPlayer]
+) -> Decimal:
+    """Проверить набор пятнадцати (§4.1) и вернуть его цену.
+
+    Проверки идут от структуры к содержанию и останавливаются на первой непройденной
+    (решение kickoff этапа 2 недели 5): сводный список нарушений собирать пришлось бы,
+    заставив каждую проверку корректно работать на заведомо невалидном входе — а клиент всё
+    равно дублирует валидацию для UX (§11) и показывает пользователю все нарушения ДО
+    отправки. Наружу уезжает машинный код первой ошибки, по нему клиент выбирает подпись.
+
+    Порядок не случаен: сначала то, что видно по одним идентификаторам, потом то, для чего
+    нужна серия, и лишь в конце — клуб. Деньги проверяет вызывающий: только он знает,
+    изменился ли набор.
+    """
+    if len(bench) != BENCH_SIZE:
+        raise SquadError(f"На скамейке должно быть {BENCH_SIZE} игрока.", code="squad_bench")
+
+    squad = frozenset(starters) | frozenset(bench)
+    if len(squad) != len(starters) + len(bench):
+        # Один и тот же игрок в старте и на скамейке — не мелочь ввода: «скамейка в дело»
+        # считает очки всех пятнадцати, и состав из четырёх повторов принёс бы их дважды.
+        raise SquadError("Игрок не может занимать в составе два места.", code="squad_duplicate")
+    if len(squad) != SQUAD_SIZE:
+        raise SquadError(f"В составе должно быть {SQUAD_SIZE} игроков.", code="squad_size")
+
+    unknown = squad - roster.keys()
+    if unknown:
+        # Игрок без цены в серии не «исключается из схемы молча»: купить его нельзя, очков
+        # ему не начисляют, и состав с ним неполон — то есть это отказ, а не четырнадцать.
+        raise SquadError(
+            f"У игроков нет цены в этой серии: {sorted(unknown)}.", code="player_not_in_series"
+        )
+
+    lines = Counter(roster[player_id].position for player_id in squad)
+    if lines != Counter(SQUAD_SCHEME):
+        raise SquadError(
+            "В составе должно быть 2 вратаря, 5 защитников, 5 полузащитников и 3 нападающих.",
+            code="squad_scheme",
+        )
+
+    # Игрок, которого справочник оставил без клуба, лимит не наполняет: иначе четверо
+    # безклубных сошлись бы в один «клуб» и уперлись в лимит там, где клуба нет вовсе.
+    clubs: Counter[int] = Counter(
+        club_id
+        for club_id in (roster[player_id].club_id for player_id in squad)
+        if club_id is not None
+    )
+    crowded = sorted(club_id for club_id, count in clubs.items() if count > MAX_PLAYERS_PER_CLUB)
+    if crowded:
+        raise SquadError(
+            f"Из одного клуба не больше {MAX_PLAYERS_PER_CLUB} игроков; "
+            f"нарушено по клубам {crowded}.",
+            code="club_limit",
+        )
+
+    return sum((roster[player_id].price for player_id in squad), Decimal("0"))
+
+
+def _charge_budget(
+    team: FantasyTeam, fantasy_round: FantasyRound, squad: frozenset[int], price: Decimal
+) -> None:
+    """Проверить бюджет серии и записать остаток — но только если набор пятнадцати изменился.
+
+    Условие — не оптимизация, а решение kickoff этапа 2 недели 5. Цены выставляет
+    администратор и вправе поправить их посреди серии; без условия такая правка запирала бы
+    пользователя в составе до её конца: состав стал дороже бюджета, и смена капитанской
+    повязки — действие, к деньгам отношения не имеющее, — отклонялась бы вместе с покупкой.
+    Перерасход блокирует то, что его создаёт, то есть смену набора.
+
+    «Набор изменился» считается против того, что команда **держит сейчас**: строки этого тура,
+    если они есть, иначе — состав, который тур унаследует (`transfers.last_squad_before`).
+    Вторая половина не украшение: составы правятся у любого открытого тура, и в туре, куда
+    состав ещё не перенесён заморозкой, своих строк нет вовсе — сравнение только с ними назвало
+    бы сменой набора первую же правку повязки в следующем туре, то есть вернуло бы ровно ту
+    блокировку, от которой это условие и заведено.
+
+    С «трансферы непусты» это условие совпадает почти всегда, но не тождественно ему, и путать
+    их не нужно: трансферы считаются диффом против ПРОШЛОГО тура, а не против текущих строк.
+    Пользователь, сделавший трансфер и вернувший состав обратно, трансферов не имеет — а набор
+    относительно того, что он держал, изменился, и бюджет пересчитывается. Так и должно быть:
+    он именно откупает прежних игроков, и по нынешним ценам.
+
+    Остаток пишется ДО записи состава: `CheckConstraint budget_left >= 0` иначе превратил бы
+    перерасход в `IntegrityError`, то есть в ответ 500 вместо понятного отказа (§10 DoD).
+    """
+    held = frozenset(
+        FantasySquad.objects.filter(team=team, round=fantasy_round).values_list(
+            "player_id", flat=True
+        )
+    ) or frozenset(last_squad_before(team, fantasy_round))
+    if held == squad:
+        return
+
+    budget = fantasy_round.series.budget
+    if price > budget:
+        raise SquadError(
+            f"Состав стоит {price} при бюджете серии {budget}.", code="budget_exceeded"
+        )
+    team.budget_left = budget - price
+    team.save(update_fields=["budget_left", "updated_at"])
+
+
 @transaction.atomic
 def set_squad(
     team: FantasyTeam,
@@ -212,24 +346,33 @@ def set_squad(
 ) -> TransferOutcome:
     """Записать состав команды на тур, если тур ещё открыт; вернуть цену трансферов.
 
-    Единственная точка изменения состава: заморозка обязана быть проверена ровно один раз и
-    ровно здесь, иначе следующий вызывающий про неё забудет. Неделя 5 подключает к этой
-    функции эндпоинт и добавляет свою часть валидации — бюджет, пятнадцать игроков и не
-    больше трёх из клуба (§10, неделя 5); здесь проверяется то, чем распоряжается этот
-    этап: схема стартовой одиннадцатки, порядок скамейки и повязки.
+    **Единственная точка изменения состава** — и потому единственное место, где состав
+    проверяется целиком: пятнадцать игроков по линиям, скамейка, бюджет серии, лимит по
+    клубам, схема стартовой одиннадцатки и повязки. Правило живёт здесь, а не в сериализаторе
+    вьюхи, потому что те же проверки нужны админке, management-командам и Celery-задачам, а
+    следующий вызывающий про них забудет (§11: валидация состава — на бэкенде).
+
+    Строки `FantasySquad` этой гарантии не несут: `CheckConstraint` описывает одну строку, а
+    здесь правила о наборе строк. Состав, заведённый в админке руками, через проверки не
+    проходит — и `carry_over_squads` их не повторяет, потому что копирует состав, уже
+    прошедший отсюда (решение kickoff этапа 2 недели 5).
+
+    Команда читается под блокировкой: двойной тап в приложении даёт две транзакции на одну
+    команду, и без блокировки обе прочитали бы один и тот же прошлый состав — то есть
+    посчитали бы трансферы и остаток бюджета от одного и того же исходного состояния.
 
     Трансферы считаются здесь же и по той же причине: трансфер — это разница между новым
     составом и составом прошлого тура (решение kickoff этапа 5), и посчитать её где-то ещё
     значило бы прочитать состав второй раз, уже не зная, что именно изменил пользователь.
     """
-    if fantasy_round.series_id != team.series_id:
-        # Команда живёт в одной серии, и состав в туре чужой обошёл бы всё, что серия
-        # определяет: свои цены, свои правила начисления, свой порядок туров и своё
-        # накопление трансферов. Дешевле не пустить, чем потом объяснять очки.
-        raise FormationError("Тур принадлежит другой серии.")
+    fantasy_round.assert_same_series(team)
     fantasy_round.assert_open()
+    locked = FantasyTeam.objects.select_for_update().get(pk=team.pk)
 
-    positions = series_positions(fantasy_round.series_id)
+    roster = series_players(fantasy_round.series_id)
+    price = _validate_fifteen(starters, bench, roster)
+
+    positions = {player_id: row.position for player_id, row in roster.items()}
     if not formation_is_valid(frozenset(starters), positions):
         raise FormationError(
             "Стартовая одиннадцатка не проходит по схеме: 11 игроков, "
@@ -239,6 +382,10 @@ def set_squad(
         raise FormationError("Капитан и вице-капитан выбираются из стартовой одиннадцатки.")
     if captain_id == vice_captain_id:
         raise FormationError("Капитан и вице-капитан — разные игроки.")
+
+    squad = frozenset(starters) | frozenset(bench)
+    _charge_budget(locked, fantasy_round, squad, price)
+    team.budget_left = locked.budget_left
 
     FantasySquad.objects.filter(team=team, round=fantasy_round).delete()
     FantasySquad.objects.bulk_create(
@@ -264,7 +411,9 @@ def set_squad(
             for order, player_id in enumerate(bench, start=1)
         ]
     )
-    return record_transfers(team, fantasy_round, frozenset(starters) | frozenset(bench))
+    # Позиции передаются готовыми: дифф трансферов подбирает уходящим замену той же линии, и
+    # второй запрос за тем же замороженным словарём был бы платой за ничто.
+    return record_transfers(team, fantasy_round, squad, positions=positions)
 
 
 def carry_over_squads(fantasy_round: FantasyRound) -> int:

@@ -23,6 +23,12 @@ class RoundLockedError(FantasyError):
     default_code = "round_locked"
 
 
+class ForeignSeriesError(FantasyError):
+    """Тур и команда принадлежат разным сериям."""
+
+    default_code = "round_foreign_series"
+
+
 class FantasySeries(LocalizedNameModel, TimestampedModel):
     """Серия — отрезок сезона, на котором идёт игра.
 
@@ -154,6 +160,21 @@ class FantasyRound(TimestampedModel):
                 f"Тур {self.round}: дедлайн прошёл {self.deadline_at:%d.%m %H:%M}."
             )
 
+    def assert_same_series(self, team: "FantasyTeam") -> None:
+        """Бросить `ForeignSeriesError`, если тур не из той серии, где играет команда.
+
+        Серия определяет всё, что делает состав осмысленным: свои цены, свои правила
+        начисления, свой порядок туров и своё накопление трансферов. Тур чужой серии обошёл
+        бы каждое из этих определений сразу — дешевле не пустить, чем потом объяснять очки.
+
+        Живёт рядом с `assert_open` и по той же причине: спрашивают об этом из трёх мест —
+        состав, включение фишки и её отмена, — и ответ обязан быть один.
+        """
+        if self.series_id != team.series_id:
+            raise ForeignSeriesError(
+                f"Тур {self.round} принадлежит другой серии, чем команда «{team.name}»."
+            )
+
     def previous_in_series(self) -> "FantasyRound | None":
         """Тур, сыгранный перед этим, — по дедлайну, а не по номеру.
 
@@ -217,6 +238,14 @@ class PlayerPrice(TimestampedModel):
     Цены выставляет администратор по статистике сезона. Динамическое изменение по
     популярности вне MVP, но `price_history` заведена заранее — так требует §4.1.
 
+    `club` — **клуб, замороженный на всю серию** (решение kickoff этапа 2 недели 5), и по той же
+    причине, что позиция ниже: на нём стоит лимит «не больше трёх игроков из одного клуба»
+    (§4.1), а `Player.team` парсер вправе поправить посреди серии. Читай лимит из справочника —
+    и состав, законный при выставлении, становился бы незаконным сам собой: следующая правка
+    состава, вплоть до смены капитанской повязки, получала бы отказ за трансфер, которого
+    пользователь не делал. Снимок берётся при заведении цены (`save` ниже) и дальше меняется
+    только рукой администратора — как и позиция.
+
     `position` — **фэнтези-позиция, замороженная на всю серию** (решение kickoff этапа 2).
     Она живёт здесь, а не читается каждый раз из `Player` или из заявки на матч, по двум
     причинам. Заявка позицию не хранит, а сообщает: 193 игрока из 513 за сезон-2026
@@ -233,6 +262,16 @@ class PlayerPrice(TimestampedModel):
     )
     price = models.DecimalField(max_digits=4, decimal_places=1)
     position = models.CharField(max_length=3, choices=Player.Position.choices)
+    # `PROTECT`, а не `SET_NULL` как у `Player.team`: снятый клуб обнулил бы снимок, и лимит
+    # по клубам молча ослаб бы на всю серию. `null=True` — не для удобства, а для игрока,
+    # которого справочник оставил без клуба: такой лимит не наполняет (см. `lineup`).
+    club = models.ForeignKey(
+        "catalog.Team",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="fantasy_prices",
+    )
     price_history = models.JSONField(default=list, blank=True)
 
     class Meta:
@@ -243,6 +282,24 @@ class PlayerPrice(TimestampedModel):
             models.UniqueConstraint(fields=["series", "player"], name="playerprice_unique_player"),
             models.CheckConstraint(condition=models.Q(price__gt=0), name="playerprice_positive"),
         ]
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        """Клуб берётся из справочника в момент заведения цены — и больше не следит за ним.
+
+        Тем же приёмом заполняется серия у `FantasyRoundMatch` выше: значение выводимо, и
+        спрашивать его у того, кто сохраняет строку, значило бы получить пустое поле от
+        админки.
+
+        Условие — **только вставка**, а не «клуб ещё не заполнен». Разница видна у игрока,
+        которого справочник оставил без клуба: снимок у него пустой законно (лимит §4.1 он не
+        наполняет), и загляни это условие в справочник при каждом сохранении — правка цены в
+        админке молча подтянула бы клуб, появившийся там позже. Лимит по клубам проверяется
+        при каждой записи состава, так что уже собранный состав получил бы `club_limit` без
+        единого действия пользователя — ровно то, от чего снимок и заводился.
+        """
+        if self._state.adding and self.club_id is None:
+            self.club_id = Player.objects.values_list("team_id", flat=True).get(pk=self.player_id)
+        super().save(*args, **kwargs)
 
     def __str__(self) -> str:
         return f"{self.player_id}: {self.price}"
