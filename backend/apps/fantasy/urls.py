@@ -9,6 +9,9 @@
 from django.urls import path
 
 from apps.fantasy.views import (
+    LeagueJoinView,
+    LeagueListCreateView,
+    LeagueStandingsView,
     MyTeamChipView,
     MyTeamSquadView,
     MyTeamView,
@@ -24,4 +27,11 @@ urlpatterns = [
     path("my-team/squad/", MyTeamSquadView.as_view(), name="fantasy-my-team-squad"),
     path("my-team/chip/", MyTeamChipView.as_view(), name="fantasy-my-team-chip"),
     path("rounds/<int:round>/points/", RoundPointsView.as_view(), name="fantasy-round-points"),
+    path("leagues/", LeagueListCreateView.as_view(), name="fantasy-leagues"),
+    path("leagues/join/", LeagueJoinView.as_view(), name="fantasy-leagues-join"),
+    path(
+        "leagues/<int:league>/standings/",
+        LeagueStandingsView.as_view(),
+        name="fantasy-league-standings",
+    ),
 ]

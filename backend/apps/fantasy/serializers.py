@@ -12,7 +12,9 @@ from rest_framework import serializers
 
 from apps.catalog.serializers import PlayerShortSerializer, TeamShortSerializer
 from apps.fantasy import series as series_selectors
+from apps.fantasy.leagues import LeagueCard
 from apps.fantasy.models import (
+    FantasyLeague,
     FantasyPointsEntry,
     FantasyRound,
     FantasySeries,
@@ -269,3 +271,103 @@ class RoundPointsSerializer(serializers.Serializer[RoundPoints]):
     def get_rank(self, obj: RoundPoints) -> int | None:
         """Место в туре. Пусто, пока его никто не считает, — этим займётся этап 5."""
         return obj.score.rank if obj.score else None
+
+
+class LeagueSerializer(serializers.Serializer[LeagueCard]):
+    """Лига в списке «Мои лиги» (§6.3).
+
+    Имя приходит ТОЛЬКО у мини-лиги, и это не экономия полей. Подпись общей и клубной лиги —
+    строка интерфейса, а строки интерфейса живут в ARB и переводятся (§3.1: казахский по
+    умолчанию); отдай их сервер — в казахском интерфейсе появилось бы русское «Общая лига»,
+    которое неоткуда перевести. Клиент собирает подпись сам: по `kind` — из локалей, по
+    `club` — из названий клуба, которые в ответе уже на трёх языках.
+
+    Код приглашения виден каждому участнику, а не только владельцу: приглашать друзей в
+    мини-лигу — то, ради чего она заведена (§2.1, главный механизм роста), и право звать
+    только у создателя означало бы, что лига перестаёт расти, как только он закрыл экран.
+    """
+
+    id = serializers.IntegerField(source="league.pk", read_only=True)
+    kind = serializers.ChoiceField(
+        choices=FantasyLeague.Kind.choices, source="league.kind", read_only=True
+    )
+    name = serializers.SerializerMethodField()
+    club = TeamShortSerializer(source="league.team", read_only=True, allow_null=True)
+    invite_code = serializers.SerializerMethodField()
+    members_count = serializers.IntegerField(source="members", read_only=True)
+    my_place = serializers.IntegerField(
+        source="place",
+        read_only=True,
+        help_text="Место команды в этой лиге по сумме очков за серию.",
+    )
+
+    @extend_schema_field(serializers.CharField(allow_null=True))
+    def get_name(self, obj: LeagueCard) -> str | None:
+        """Имя, данное человеком. У общей и клубной лиги его нет — подпись собирает клиент.
+
+        Пусто здесь ровно тогда, когда пусто в базе: имя есть только у мини-лиги, и за этим
+        следит констрейнт `fantasyleague_mini_fields_only`. Проверка вида лиги в этом месте
+        была бы вторым, независимым от базы, ответом на тот же вопрос.
+        """
+        return obj.league.name or None
+
+    @extend_schema_field(serializers.CharField(allow_null=True))
+    def get_invite_code(self, obj: LeagueCard) -> str | None:
+        """Код приглашения мини-лиги; у общей и клубной вступать по коду не во что."""
+        if obj.league.kind != FantasyLeague.Kind.MINI:
+            return None
+        return obj.league.invite_code
+
+
+class LeagueCreateSerializer(serializers.Serializer[dict[str, str]]):
+    """Тело создания мини-лиги: только имя.
+
+    Серия телом не спрашивается по той же причине, что и при создании команды: лига
+    заводится в той серии, в которую играют сейчас, иначе клиент получил бы право завести
+    её в черновой или завершённой.
+    """
+
+    name = serializers.CharField(max_length=64, trim_whitespace=True)
+
+
+class LeagueJoinSerializer(serializers.Serializer[dict[str, str]]):
+    """Тело вступления: код приглашения.
+
+    Длина не проверяется полем: код набирают руками, и «не тот код» и «код не той длины» —
+    для человека одно и то же состояние, а разные ответы на них подсказывали бы перебору,
+    какой длины код искать.
+    """
+
+    code = serializers.CharField(max_length=32, trim_whitespace=True)
+
+
+class LeagueStandingSerializer(serializers.Serializer[FantasyTeam]):
+    """Строка таблицы лиги (§4.4): место, изменение за тур, очки за тур, всего.
+
+    Строка — это команда с посчитанными в запросе полями, поэтому `source="*"`: ссылка на
+    команду собирается из той же строки, а не отдельным объектом.
+    """
+
+    team = TeamRefSerializer(source="*", read_only=True)
+    place = serializers.IntegerField(read_only=True)
+    place_change = serializers.SerializerMethodField()
+    round_points = serializers.IntegerField(
+        read_only=True, help_text="Очки за последний тур серии, по которому есть итоги."
+    )
+    total = serializers.IntegerField(read_only=True, help_text="Очки за всю серию.")
+
+    @extend_schema_field(serializers.IntegerField(allow_null=True))
+    def get_place_change(self, obj: FantasyTeam) -> int | None:
+        """На сколько мест поднялась команда за тур; `null` — предыдущего тура ещё не было.
+
+        Положительное число означает подъём: место с меньшим номером лучше, поэтому
+        разность берётся от прошлого места к нынешнему, а не наоборот. Ноль здесь пришлось
+        бы читать как «не менялось», а это не то же самое, что «менять было не с чем».
+        """
+        # Оба поля посчитаны запросом (`leagues.standings`), поэтому статически модели не
+        # принадлежат: `previous_place` намеренно приходит как `NULL`, когда предыдущего
+        # тура с итогами нет.
+        previous: int | None = obj.previous_place  # type: ignore[attr-defined]
+        if previous is None:
+            return None
+        return previous - int(obj.place)  # type: ignore[attr-defined]

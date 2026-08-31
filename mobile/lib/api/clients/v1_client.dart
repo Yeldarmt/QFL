@@ -9,10 +9,14 @@ import '../models/apple_sign_in.dart';
 import '../models/chip.dart';
 import '../models/config.dart';
 import '../models/fantasy_series.dart';
+import '../models/league.dart';
+import '../models/league_create.dart';
+import '../models/league_join.dart';
 import '../models/match_detail.dart';
 import '../models/match_list.dart';
 import '../models/me.dart';
 import '../models/my_team.dart';
+import '../models/paginated_league_standing_list.dart';
 import '../models/paginated_match_list_list.dart';
 import '../models/paginated_player_list.dart';
 import '../models/patched_me.dart';
@@ -72,6 +76,42 @@ abstract class V1Client {
 
   @GET('/api/v1/config/')
   Future<Config> v1ConfigRetrieve();
+
+  /// Мои лиги и создание мини-лиги (§6.3).
+  ///
+  /// Список не листается: лиг у человека единицы — общая, клубная и те мини-лиги, коды.
+  /// которых ему прислали. Курсорная пагинация здесь стоила бы клиенту второй ветки разбора.
+  /// ответа ради страниц, которых не бывает (тот же приём, что у прайс-листа серии).
+  @GET('/api/v1/fantasy/leagues/')
+  Future<List<League>> v1FantasyLeaguesList();
+
+  /// Мои лиги и создание мини-лиги (§6.3).
+  ///
+  /// Список не листается: лиг у человека единицы — общая, клубная и те мини-лиги, коды.
+  /// которых ему прислали. Курсорная пагинация здесь стоила бы клиенту второй ветки разбора.
+  /// ответа ради страниц, которых не бывает (тот же приём, что у прайс-листа серии).
+  @POST('/api/v1/fantasy/leagues/')
+  Future<League> v1FantasyLeaguesCreate({
+    @Body() required LeagueCreate body,
+  });
+
+  /// Таблица лиги (§4.4, §6.3): место, изменение за тур, очки за тур, всего.
+  ///
+  /// [limit] - Әр бетте қайтарылатын нәтиже саны.
+  ///
+  /// [offset] - Нәтижелер қайтарылатын бастапқы индекс.
+  @GET('/api/v1/fantasy/leagues/{league}/standings/')
+  Future<PaginatedLeagueStandingList> v1FantasyLeaguesStandingsList({
+    @Path('league') required int league,
+    @Query('limit') int? limit,
+    @Query('offset') int? offset,
+  });
+
+  /// Вступление в мини-лигу по коду приглашения (§6.3).
+  @POST('/api/v1/fantasy/leagues/join/')
+  Future<League> v1FantasyLeaguesJoinCreate({
+    @Body() required LeagueJoin body,
+  });
 
   /// Моя команда в текущей серии: чтение, создание, переименование (§6.3).
   ///

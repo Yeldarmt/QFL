@@ -219,8 +219,12 @@ class FantasyTransferAdmin(ReadOnlyAdmin):
 
 @admin.register(FantasyLeague)
 class FantasyLeagueAdmin(ReadOnlyAdmin):
-    list_display = ("name", "kind", "series", "owner")
+    # `__str__`, а не `name`: имя есть только у мини-лиги, у общей и клубной подпись
+    # собирается из вида и клуба (`FantasyLeague.__str__`), и колонка `name` была бы у них
+    # пустой.
+    list_display = ("__str__", "kind", "series", "owner", "invite_code")
     list_filter = ("series", "kind")
+    search_fields = ("name", "invite_code")
 
 
 @admin.register(FantasyLeagueEntry)

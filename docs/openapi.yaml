@@ -137,6 +137,168 @@ paths:
               schema:
                 $ref: '#/components/schemas/Config'
           description: ''
+  /api/v1/fantasy/leagues/:
+    get:
+      operationId: v1_fantasy_leagues_list
+      description: |-
+        Мои лиги и создание мини-лиги (§6.3).
+
+        Список не листается: лиг у человека единицы — общая, клубная и те мини-лиги, коды
+        которых ему прислали. Курсорная пагинация здесь стоила бы клиенту второй ветки разбора
+        ответа ради страниц, которых не бывает (тот же приём, что у прайс-листа серии).
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/League'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+    post:
+      operationId: v1_fantasy_leagues_create
+      description: |-
+        Мои лиги и создание мини-лиги (§6.3).
+
+        Список не листается: лиг у человека единицы — общая, клубная и те мини-лиги, коды
+        которых ему прислали. Курсорная пагинация здесь стоила бы клиенту второй ветки разбора
+        ответа ради страниц, которых не бывает (тот же приём, что у прайс-листа серии).
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LeagueCreate'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/League'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+  /api/v1/fantasy/leagues/{league}/standings/:
+    get:
+      operationId: v1_fantasy_leagues_standings_list
+      description: 'Таблица лиги (§4.4, §6.3): место, изменение за тур, очки за тур,
+        всего.'
+      parameters:
+      - in: path
+        name: league
+        schema:
+          type: integer
+        required: true
+      - name: limit
+        required: false
+        in: query
+        description: Әр бетте қайтарылатын нәтиже саны.
+        schema:
+          type: integer
+      - name: offset
+        required: false
+        in: query
+        description: Нәтижелер қайтарылатын бастапқы индекс.
+        schema:
+          type: integer
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedLeagueStandingList'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+  /api/v1/fantasy/leagues/join/:
+    post:
+      operationId: v1_fantasy_leagues_join_create
+      description: Вступление в мини-лигу по коду приглашения (§6.3).
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LeagueJoin'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/League'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
   /api/v1/fantasy/my-team/:
     get:
       operationId: v1_fantasy_my_team_retrieve
@@ -1085,14 +1247,6 @@ components:
         * `natural` - Естественный газон
         * `artificial` - Искусственный газон
         * `hybrid` - Гибридный газон
-    KindEnum:
-      enum:
-      - league
-      - cup
-      type: string
-      description: |-
-        * `league` - Лига
-        * `cup` - Кубок
     LanguageEnum:
       enum:
       - kk
@@ -1103,6 +1257,130 @@ components:
         * `kk` - Qazaqsha
         * `ru` - Русский
         * `en` - English
+    League:
+      type: object
+      description: |-
+        Лига в списке «Мои лиги» (§6.3).
+
+        Имя приходит ТОЛЬКО у мини-лиги, и это не экономия полей. Подпись общей и клубной лиги —
+        строка интерфейса, а строки интерфейса живут в ARB и переводятся (§3.1: казахский по
+        умолчанию); отдай их сервер — в казахском интерфейсе появилось бы русское «Общая лига»,
+        которое неоткуда перевести. Клиент собирает подпись сам: по `kind` — из локалей, по
+        `club` — из названий клуба, которые в ответе уже на трёх языках.
+
+        Код приглашения виден каждому участнику, а не только владельцу: приглашать друзей в
+        мини-лигу — то, ради чего она заведена (§2.1, главный механизм роста), и право звать
+        только у создателя означало бы, что лига перестаёт расти, как только он закрыл экран.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        kind:
+          allOf:
+          - $ref: '#/components/schemas/LeagueKindEnum'
+          readOnly: true
+        name:
+          type:
+          - string
+          - 'null'
+          readOnly: true
+        club:
+          oneOf:
+          - $ref: '#/components/schemas/TeamShort'
+          - type: 'null'
+          readOnly: true
+        invite_code:
+          type:
+          - string
+          - 'null'
+          readOnly: true
+        members_count:
+          type: integer
+          readOnly: true
+        my_place:
+          type: integer
+          readOnly: true
+          description: Место команды в этой лиге по сумме очков за серию.
+      required:
+      - club
+      - id
+      - invite_code
+      - kind
+      - members_count
+      - my_place
+      - name
+    LeagueCreate:
+      type: object
+      description: |-
+        Тело создания мини-лиги: только имя.
+
+        Серия телом не спрашивается по той же причине, что и при создании команды: лига
+        заводится в той серии, в которую играют сейчас, иначе клиент получил бы право завести
+        её в черновой или завершённой.
+      properties:
+        name:
+          type: string
+          maxLength: 64
+      required:
+      - name
+    LeagueJoin:
+      type: object
+      description: |-
+        Тело вступления: код приглашения.
+
+        Длина не проверяется полем: код набирают руками, и «не тот код» и «код не той длины» —
+        для человека одно и то же состояние, а разные ответы на них подсказывали бы перебору,
+        какой длины код искать.
+      properties:
+        code:
+          type: string
+          maxLength: 32
+      required:
+      - code
+    LeagueKindEnum:
+      enum:
+      - global
+      - mini
+      - club
+      type: string
+      description: |-
+        * `global` - Общая
+        * `mini` - Мини-лига
+        * `club` - Клубная
+    LeagueStanding:
+      type: object
+      description: |-
+        Строка таблицы лиги (§4.4): место, изменение за тур, очки за тур, всего.
+
+        Строка — это команда с посчитанными в запросе полями, поэтому `source="*"`: ссылка на
+        команду собирается из той же строки, а не отдельным объектом.
+      properties:
+        team:
+          allOf:
+          - $ref: '#/components/schemas/TeamRef'
+          readOnly: true
+        place:
+          type: integer
+          readOnly: true
+        place_change:
+          type:
+          - integer
+          - 'null'
+          readOnly: true
+        round_points:
+          type: integer
+          readOnly: true
+          description: Очки за последний тур серии, по которому есть итоги.
+        total:
+          type: integer
+          readOnly: true
+          description: Очки за всю серию.
+      required:
+      - place
+      - place_change
+      - round_points
+      - team
+      - total
     LineupSlot:
       type: object
       properties:
@@ -1528,6 +1806,31 @@ components:
       - squad
     NullEnum:
       type: 'null'
+    PaginatedLeagueStandingList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type:
+          - string
+          - 'null'
+          format: uri
+          example: http://api.example.org/accounts/?offset=400&limit=100
+        previous:
+          type:
+          - string
+          - 'null'
+          format: uri
+          example: http://api.example.org/accounts/?offset=200&limit=100
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/LeagueStanding'
     PaginatedMatchListList:
       type: object
       required:
@@ -2518,7 +2821,7 @@ components:
           maxLength: 64
           pattern: ^[-a-zA-Z0-9_]+$
         kind:
-          $ref: '#/components/schemas/KindEnum'
+          $ref: '#/components/schemas/TournamentKindEnum'
         name:
           type: string
           readOnly: true
@@ -2536,6 +2839,14 @@ components:
       - name
       - name_ru
       - slug
+    TournamentKindEnum:
+      enum:
+      - league
+      - cup
+      type: string
+      description: |-
+        * `league` - Лига
+        * `cup` - Кубок
     TransferOutcome:
       type: object
       description: |-

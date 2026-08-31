@@ -7,7 +7,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 /// * `league` - Лига.
 /// * `cup` - Кубок.
 @JsonEnum()
-enum KindEnum {
+enum TournamentKindEnum {
   @JsonValue('league')
   league('league'),
   @JsonValue('cup')
@@ -15,9 +15,9 @@ enum KindEnum {
   /// Default value for all unparsed values, allows backward compatibility when adding new values on the backend.
   $unknown(null);
 
-  const KindEnum(this.json);
+  const TournamentKindEnum(this.json);
 
-  factory KindEnum.fromJson(String json) => values.firstWhere(
+  factory TournamentKindEnum.fromJson(String json) => values.firstWhere(
         (e) => e.json == json,
         orElse: () => $unknown,
       );
@@ -35,5 +35,5 @@ enum KindEnum {
   @override
   String toString() => json?.toString() ?? super.toString();
   /// Returns all defined enum values excluding the $unknown value.
-  static List<KindEnum> get $valuesDefined => values.where((value) => value != $unknown).toList();
+  static List<TournamentKindEnum> get $valuesDefined => values.where((value) => value != $unknown).toList();
 }

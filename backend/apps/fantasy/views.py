@@ -18,10 +18,12 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from apps.catalog.models import Player
+from apps.fantasy import leagues as league_services
 from apps.fantasy import series as series_selectors
 from apps.fantasy import teams as team_services
 from apps.fantasy.lineup import set_squad
 from apps.fantasy.models import (
+    FantasyLeague,
     FantasyRound,
     FantasySeries,
     FantasyTeam,
@@ -31,6 +33,10 @@ from apps.fantasy.models import (
 from apps.fantasy.serializers import (
     ChipSerializer,
     FantasySeriesSerializer,
+    LeagueCreateSerializer,
+    LeagueJoinSerializer,
+    LeagueSerializer,
+    LeagueStandingSerializer,
     MyTeamSerializer,
     PlayerPriceSerializer,
     RoundPointsSerializer,
@@ -41,6 +47,7 @@ from apps.fantasy.serializers import (
 from apps.fantasy.transfers import cancel_chip, play_chip
 from apps.models_base import NAME_COLLATIONS, localized_name_field
 from config.exceptions import API_ERROR
+from config.pagination import StandingsLimitOffsetPagination
 from config.query_params import choice_param, decimal_param, int_param
 
 # Порядки прайс-листа (решение kickoff этапа 4). Сортировки по очкам в списке нет: очки
@@ -352,3 +359,90 @@ def _round_by_number(series: FantasySeries, number: int) -> FantasyRound:
     if fantasy_round is None:
         raise NotFound(f"В серии нет тура {number}.", code="round_not_found")
     return fantasy_round
+
+
+class LeagueListCreateView(views.APIView):
+    """Мои лиги и создание мини-лиги (§6.3).
+
+    Список не листается: лиг у человека единицы — общая, клубная и те мини-лиги, коды
+    которых ему прислали. Курсорная пагинация здесь стоила бы клиенту второй ветки разбора
+    ответа ради страниц, которых не бывает (тот же приём, что у прайс-листа серии).
+    """
+
+    permission_classes = (IsAuthenticated,)
+
+    @extend_schema(responses={200: LeagueSerializer(many=True), 401: API_ERROR, 404: API_ERROR})
+    def get(self, request: Request) -> Response:
+        cards = league_services.leagues_of(own_team(request))
+        # `many=True` подменяет класс на `ListSerializer` в рантайме, но заглушки типов DRF
+        # этого не выражают и продолжают ждать один объект.
+        return Response(LeagueSerializer(cards, many=True).data)  # type: ignore[arg-type]
+
+    @extend_schema(
+        request=LeagueCreateSerializer,
+        responses={201: LeagueSerializer, 400: API_ERROR, 401: API_ERROR, 404: API_ERROR},
+    )
+    def post(self, request: Request) -> Response:
+        team = own_team(request)
+        payload = LeagueCreateSerializer(data=request.data)
+        payload.is_valid(raise_exception=True)
+        league = league_services.create_mini_league(team, payload.validated_data["name"])
+        return Response(
+            LeagueSerializer(league_services.card_of(team, league)).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class LeagueJoinView(views.APIView):
+    """Вступление в мини-лигу по коду приглашения (§6.3)."""
+
+    permission_classes = (IsAuthenticated,)
+
+    @extend_schema(
+        request=LeagueJoinSerializer,
+        responses={200: LeagueSerializer, 400: API_ERROR, 401: API_ERROR, 404: API_ERROR},
+    )
+    def post(self, request: Request) -> Response:
+        team = own_team(request)
+        payload = LeagueJoinSerializer(data=request.data)
+        payload.is_valid(raise_exception=True)
+        league = league_services.join_by_code(team, payload.validated_data["code"])
+        # 200, а не 201: повторное вступление обязано быть безразличным (§4.4 — диплинк
+        # приглашения открывает приложение с подставленным кодом, и нажать ссылку дважды
+        # нормально), а 201 на втором вызове сообщал бы о созданной строке, которой нет.
+        return Response(LeagueSerializer(league_services.card_of(team, league)).data)
+
+
+@extend_schema(responses={200: LeagueStandingSerializer(many=True), 401: API_ERROR, 404: API_ERROR})
+class LeagueStandingsView(generics.ListAPIView[FantasyTeam]):
+    """Таблица лиги (§4.4, §6.3): место, изменение за тур, очки за тур, всего."""
+
+    serializer_class = LeagueStandingSerializer
+    permission_classes = (IsAuthenticated,)
+    pagination_class = StandingsLimitOffsetPagination
+    # Модель атрибутом: генерация схемы не должна зависеть от доступной БД.
+    queryset = FantasyTeam.objects.none()
+
+    def get_queryset(self) -> QuerySet[FantasyTeam]:
+        return league_services.standings(self._league())
+
+    def _league(self) -> FantasyLeague:
+        """Лига из пути — и только та, которую этому пользователю позволено видеть.
+
+        Мини-лига видна лишь её участникам, и отказ ей — тот же `league_not_found`, что и
+        несуществующей: идентификаторы идут подряд, и отличимый отказ превратил бы перебор
+        чисел в список приватных лиг вместе с именами команд их участников.
+
+        Лига чужой серии тоже не находится: выборка ограничена серией команды.
+        """
+        team = own_team(self.request)
+        league = (
+            FantasyLeague.objects.filter(pk=self.kwargs["league"], series=team.series)
+            .select_related("team")
+            .first()
+        )
+        if league is None or (
+            league.kind == FantasyLeague.Kind.MINI and not league_services.is_member(league, team)
+        ):
+            raise NotFound("Такой лиги нет.", code="league_not_found")
+        return league

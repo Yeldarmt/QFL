@@ -10,7 +10,7 @@ DRF по умолчанию сортирует курсор по полю `creat
 
 from typing import Any
 
-from rest_framework.pagination import CursorPagination
+from rest_framework.pagination import CursorPagination, LimitOffsetPagination
 
 
 class NullAwareSchemaMixin:
@@ -47,3 +47,24 @@ class KickoffCursorPagination(NullAwareSchemaMixin, CursorPagination):
 
     ordering = ("kickoff_at", "pk")
     page_size = 20
+
+
+class StandingsLimitOffsetPagination(NullAwareSchemaMixin, LimitOffsetPagination):
+    """Таблица лиги: смещение вместо курсора (§6.3 объявляет курсор для списков).
+
+    Расхождение осознанное и вынужденное сразу с двух сторон. Технически курсор требует
+    сортировки по полям модели, а строка таблицы лиги — агрегат («очки за серию») с местом,
+    посчитанным оконной функцией; курсор по такому полю не строится. По существу же таблица
+    с местами листается именно смещением: человек открывает её, чтобы увидеть, кто на
+    сороковом месте, а не «следующих после этой строки».
+
+    Верхняя граница страницы обязательна: без неё `?limit=100000` отдал бы общую лигу
+    целиком одним ответом.
+
+    Смещение не делает страницу дешевле: место считается оконной функцией по всем участникам
+    лиги, и база пропускает строки уже после сортировки. Во что это упирается и когда —
+    в докстроке `apps/fantasy/leagues.standings`.
+    """
+
+    default_limit = 20
+    max_limit = 100

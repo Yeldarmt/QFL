@@ -496,7 +496,16 @@ class FantasyPointsEntry(TimestampedModel):
 
 
 class FantasyRoundScore(TimestampedModel):
-    """Итог команды за тур: очки, штраф за трансферы, место (§4.4)."""
+    """Итог команды за тур: очки, штраф за трансферы, место (§4.4).
+
+    `rank` — место команды за ЭТОТ тур в ОБЩЕЙ таблице серии, и ни в какой другой. Место в
+    мини-лиге считается среди её участников, из этого поля не выводится и здесь не хранится
+    (решение kickoff этапа 5 недели 5): поле висит на паре «команда + тур» и про лиги не
+    знает ничего. Пишет его пересчёт (`recalculation._write_scores`) — там итоги всех команд
+    тура уже собраны в памяти, поэтому место стоит ноль дополнительных запросов.
+
+    Пусто у команды, которая в туре не играла: строки итога у неё нет вовсе.
+    """
 
     team = models.ForeignKey(FantasyTeam, on_delete=models.CASCADE, related_name="round_scores")
     round = models.ForeignKey(FantasyRound, on_delete=models.CASCADE, related_name="scores")
@@ -520,8 +529,22 @@ class FantasyRoundScore(TimestampedModel):
 class FantasyLeague(TimestampedModel):
     """Лига: общая, мини или клубная (§4.4).
 
-    Наполнение таблиц и вступление по коду — неделя 5; модель заводится сейчас, чтобы
-    миграции не переписывались задним числом.
+    Строкой в БД лига существует ради одного — идентификатора, на который ссылается
+    `/fantasy/leagues/{id}/standings/`. Кто в ней состоит, строками НЕ хранится, кроме
+    мини-лиг: общая лига — это все команды серии, клубная — команды тех, у кого
+    `User.favorite_team` равен клубу (решение kickoff этапа 5 недели 5). Материализованное
+    участие пришлось бы переносить при каждой правке любимого клуба в `PATCH /me/`, а
+    забытый перенос оставляет человека в лиге клуба, который он разлюбил, — не падение, а
+    тихая ложь на экране.
+
+    Общую и клубные лиги заводит `manage.py setup_fantasy_leagues`, мини-лиги — сами
+    пользователи. Три вида различаются набором заполненных полей, и различие держат
+    констрейнты ниже, а не соглашение: у мини-лиги есть владелец и код приглашения, у
+    клубной — клуб, у общей — ни того, ни другого.
+
+    Владелец мини-лиги удаляется вместе с ней (`CASCADE`, заведён на W4): удаления
+    аккаунта в продукте пока нет, а когда появится — лигу на сотню человек придётся не
+    ронять вместе с владельцем, а передавать. Отдельная задача, здесь только отметка.
     """
 
     class Kind(models.TextChoices):
@@ -553,20 +576,84 @@ class FantasyLeague(TimestampedModel):
         verbose_name = "лига"
         verbose_name_plural = "лиги"
         ordering = ["series", "kind", "name"]
+        # Значения `Kind` здесь литералами: имена из тела класса в тело `Meta` не видны
+        # (вложенный класс не создаёт замыкания по внешнему), а держать ради этого
+        # перечисление на уровне модуля значило бы разнести его с полем, которое им
+        # ограничено. Литералы обязаны совпадать с `Kind` — за этим следит тест.
         constraints = [
             models.UniqueConstraint(
                 fields=["invite_code"],
                 condition=~models.Q(invite_code=""),
                 name="fantasyleague_unique_invite_code",
-            )
+            ),
+            # Общая лига в серии одна, клубная — одна на клуб. Без этого повторный запуск
+            # `setup_fantasy_leagues` заводил бы вторую общую лигу, и половина участников
+            # видела бы одну таблицу, половина — другую.
+            models.UniqueConstraint(
+                fields=["series"],
+                condition=models.Q(kind="global"),
+                name="fantasyleague_one_global_per_series",
+            ),
+            models.UniqueConstraint(
+                fields=["series", "team"],
+                condition=models.Q(kind="club"),
+                name="fantasyleague_one_club_per_series",
+            ),
+            # Клуб есть только у клубной лиги: по нему выводится состав участников, и
+            # клубная лига без клуба означала бы таблицу, в которую не попадает никто.
+            models.CheckConstraint(
+                condition=(
+                    models.Q(kind="club", team__isnull=False)
+                    | (~models.Q(kind="club") & models.Q(team__isnull=True))
+                ),
+                name="fantasyleague_club_has_team",
+            ),
+            # Имя, владелец и код приглашения — только у мини-лиги. Код у общей или клубной
+            # означал бы вступление по коду туда, куда состоят автоматически, а имя —
+            # строку интерфейса, живущую в базе: подпись общей и клубной лиги собирает
+            # клиент из локалей и названия клуба (§3.1), и заполненное здесь имя было бы
+            # русским текстом, который некому перевести и незачем показывать.
+            models.CheckConstraint(
+                condition=(
+                    (
+                        models.Q(kind="mini", owner__isnull=False)
+                        & ~models.Q(invite_code="")
+                        & ~models.Q(name="")
+                    )
+                    | (
+                        ~models.Q(kind="mini")
+                        & models.Q(owner__isnull=True, invite_code="", name="")
+                    )
+                ),
+                name="fantasyleague_mini_fields_only",
+            ),
         ]
 
     def __str__(self) -> str:
+        """Подпись для админки и логов. У общей и клубной лиги имени нет — оно собирается.
+
+        Собирается здесь, а не хранится в `name`: строка интерфейса, положенная в базу,
+        уехала бы клиенту по-русски мимо локалей (§3.1) и устарела бы при переименовании
+        клуба. Пользователь этой строки не видит никогда — он видит подпись из ARB.
+        """
+        if self.kind == self.Kind.CLUB:
+            return f"Клубная лига: {self.team}"
+        if self.kind == self.Kind.GLOBAL:
+            return f"Общая лига: {self.series}"
         return self.name
 
 
 class FantasyLeagueEntry(TimestampedModel):
-    """Участие команды в лиге (§4.4)."""
+    """Участие команды в МИНИ-лиге (§4.4).
+
+    Только в мини-лиге: в общую и клубную состоят по факту, а не по строке (см.
+    `FantasyLeague`). Строка здесь появляется единственным способом — вступлением по коду
+    (`leagues.join_by_code`), и повторное вступление её не удваивает.
+
+    Совпадение серий лиги и команды строкой не проверяется: это два внешних ключа в разные
+    стороны, а `CheckConstraint` умеет говорить только о полях одной строки. Проверка живёт
+    в сервисе и покрыта тестом — та же дыра и то же лечение, что у состава на тур.
+    """
 
     league = models.ForeignKey(FantasyLeague, on_delete=models.CASCADE, related_name="entries")
     team = models.ForeignKey(FantasyTeam, on_delete=models.CASCADE, related_name="league_entries")

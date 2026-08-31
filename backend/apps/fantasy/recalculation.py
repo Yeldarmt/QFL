@@ -159,8 +159,15 @@ def _write_scores(
     Строки команд, у которых начислений не осталось, удаляются: команда без единого очка
     и команда, чей состав распался, — разные вещи, и нулевая строка, оставшаяся от
     прошлого запуска, соврала бы про первую.
+
+    Место за тур пишется здесь же и стоит ноль дополнительных запросов: итоги всех команд
+    тура уже собраны в памяти, и место — их сортировка. Отдельная задача после фиксации
+    тура (второй рассмотренный вариант) отвергнута на kickoff этапа 5: `final` ставит
+    человек, а таблицу §4.4 показывает во время идущего тура — место не появлялось бы
+    неделями.
     """
     scored = _team_scores(fantasy_round, appeared, settled=settled, positions=positions)
+    ranks = _ranks({team_id: score.total for team_id, score in scored.items()})
     # Массовый апсерт, а не `update_or_create` в цикле: там выходило два запроса на каждую
     # команду тура, и регулярный пересчёт всех незафиксированных туров раз в пять минут
     # упирался бы в тысячи запросов на тик. Весь остальной пересчёт держится в единицах
@@ -174,12 +181,13 @@ def _write_scores(
                 points=score.points,
                 transfer_cost=score.transfer_cost,
                 total=score.total,
+                rank=ranks[team_id],
             )
             for team_id, score in scored.items()
         ],
         update_conflicts=True,
         unique_fields=["team", "round"],
-        update_fields=["points", "transfer_cost", "total", "updated_at"],
+        update_fields=["points", "transfer_cost", "total", "rank", "updated_at"],
     )
     FantasyRoundScore.objects.filter(round=fantasy_round).exclude(
         team_id__in=scored.keys()
@@ -188,6 +196,31 @@ def _write_scores(
         {team_id: score.total for team_id, score in scored.items()},
         sum(score.substitutions for score in scored.values()),
     )
+
+
+def _ranks(totals: dict[int, int]) -> dict[int, int]:
+    """Места по итогам: равные суммы делят место, следующее за ними пропускается (1, 1, 3).
+
+    Спортивная конвенция и поведение FPL, откуда придёт ядро аудитории (§2.1): место
+    читается как «сколько человек надо мной, плюс один». Порядок «без пропусков» (1, 1, 2)
+    отвергнут на kickoff этапа 5 — при десяти одинаковых суммах одиннадцатый оказывался бы
+    «вторым», имея над собой десятерых.
+
+    То же правило и в таблицах лиг, но там оно выражено оконной функцией `Rank()`
+    (`leagues.py`): здесь считать в Python бесплатно, потому что итоги уже в памяти, а
+    таблица лиги ранжирует то, чего в памяти нет и чему незачем там оказываться.
+    """
+    ranks: dict[int, int] = {}
+    previous: int | None = None
+    place = 0
+    for position, (team_id, total) in enumerate(
+        sorted(totals.items(), key=lambda item: -item[1]), start=1
+    ):
+        if total != previous:
+            place = position
+            previous = total
+        ranks[team_id] = place
+    return ranks
 
 
 @dataclass(frozen=True, slots=True)
