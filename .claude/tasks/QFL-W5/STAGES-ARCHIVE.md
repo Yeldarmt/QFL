@@ -195,7 +195,7 @@ STAGES.md читается каждой сессией, поэтому там о
 - [ ] user-review
 - [x] commit: `a1258b6` QFL-W5: эндпоинты команды пользователя, состава, фишек и расшифровки очков
 
-### Этап 5: Лиги — создание, вступление по коду, таблицы  [status: done]  `logic-only`
+### Этап 5: Лиги — создание, вступление по коду, таблицы  [status: done]  `logic-only`  `703e802`
 Что есть: `FantasyLeague` и `FantasyLeagueEntry` заведены пустыми на W4; кода нет ни строки.
 Что сделать (§4.4, §6.3): `GET /fantasy/leagues/`, `POST /fantasy/leagues/`,
 `POST /fantasy/leagues/join/`, `GET /fantasy/leagues/{id}/standings/`.
@@ -231,4 +231,4 @@ STAGES.md читается каждой сессией, поэтому там о
 - [x] deps-audit [skip: манифесты не тронуты]
 - [x] gen-api — схема и Dart-клиент пересобраны, повторный прогон дерево не меняет
 - [ ] user-review
-- [ ] commit: `QFL-W5: лиги — создание, вступление по коду, таблицы`
+- [x] commit: `703e802` QFL-W5: лиги — создание, вступление по коду и таблицы
