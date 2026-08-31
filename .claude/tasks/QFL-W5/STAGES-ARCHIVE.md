@@ -98,7 +98,7 @@ STAGES.md читается каждой сессией, поэтому там о
 - [ ] user-review
 - [ ] commit: `QFL-W5: валидация состава на сервере — пятнадцать, бюджет, лимит по клубам`
 
-### Этап 3: Аккаунты — регистрация по телефону, SMS-код, JWT, Apple Sign In  [status: done]  `logic-only`
+### Этап 3: Аккаунты — регистрация по телефону, SMS-код, JWT, Apple Sign In  [status: done]  `logic-only`  `4fc84bd`
 Что есть: `accounts.User` с `phone`/`display_name`/`favorite_team`/`language`; `simplejwt` в
 зависимостях; `JWTAuthentication` уже в `DEFAULT_AUTHENTICATION_CLASSES`; `securitySchemes.jwtAuth`
 уже в схеме; ставка `sms_code: 5/hour` объявлена, но не используется ни одной вьюхой.
