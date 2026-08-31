@@ -2,6 +2,13 @@ Django==5.2.*
 djangorestframework==3.16.*
 drf-spectacular==0.28.*
 djangorestframework-simplejwt==5.5.*
+# Проверка подписи identity-токена Apple (RS256). PyJWT объявлен явно, хотя приезжает и с
+# simplejwt: `apps/accounts/apple.py` импортирует его напрямую, а simplejwt просит `pyjwt`
+# без верхней границы — то есть его апгрейд однажды подтянул бы мажорную версию с другим
+# API прямо в проверку чужой подписи. `cryptography` обязателен: без неё PyJWT асимметричные
+# алгоритмы не проверяет вовсе, и обойтись своим кодом нельзя — это криптография.
+PyJWT==2.13.*
+cryptography==45.*
 psycopg[binary]==3.2.*
 celery==5.5.*
 httpx==0.28.*

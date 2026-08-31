@@ -97,3 +97,53 @@ STAGES.md читается каждой сессией, поэтому там о
 - [x] deps-audit [skip: манифест не тронут]
 - [ ] user-review
 - [ ] commit: `QFL-W5: валидация состава на сервере — пятнадцать, бюджет, лимит по клубам`
+
+### Этап 3: Аккаунты — регистрация по телефону, SMS-код, JWT, Apple Sign In  [status: done]  `logic-only`
+Что есть: `accounts.User` с `phone`/`display_name`/`favorite_team`/`language`; `simplejwt` в
+зависимостях; `JWTAuthentication` уже в `DEFAULT_AUTHENTICATION_CLASSES`; `securitySchemes.jwtAuth`
+уже в схеме; ставка `sms_code: 5/hour` объявлена, но не используется ни одной вьюхой.
+Что сделать:
+- Абстракция SMS-провайдера по образцу `DataProvider` (`providers/base.py`): консольная реализация
+  для разработки, боевая — по выбору заказчика; ключи из окружения, в репо не попадают (§11).
+- Хранилище и жизненный цикл кода: TTL, число попыток, инвалидация. Redis-кеш уже настроен
+  (`CACHE_URL`, база 1) и отделён от брокера Celery.
+- `throttle_scope = "sms_code"` на запрос кода — ставка объявлена вхолостую, это прямые деньги (§6.3).
+- `SIMPLE_JWT`-блок настроек: TTL access/refresh, ротация; `rest_framework_simplejwt` в `INSTALLED_APPS`
+  (сегодня его там нет) при использовании blacklist.
+- Нормализация `phone` к канону до записи: `unique=True` есть, приведения формата нет.
+- Apple Sign In: проверка identity-токена по публичным ключам Apple.
+- Профиль: имя пользователя, любимый клуб, язык (§4.5).
+**Первое тело запроса в контракте.** Проверить генерацию Dart-клиента на самом дешёвом POST раньше,
+чем на `PUT /my-team/squad/`: как `swagger_parser` и `tool/normalize_openapi.dart` ведут себя с
+`requestBody`, в этом репо не проверялось ни разу.
+Критерии приёмки:
+- WHEN запрошено шесть SMS-кодов в час с одного адреса THEN шестой отклонён ставкой `sms_code`
+- WHEN код введён верно THEN выдаётся пара access/refresh, пользователь заводится или находится по нормализованному телефону
+- WHEN код введён неверно N раз THEN код инвалидируется, а не перебирается дальше
+- WHEN код просрочен THEN отказ с кодом, отличным от «неверный код»
+- WHEN один и тот же номер записан как `+7…` и `87…` THEN это один пользователь, а не два
+- WHEN справочные эндпоинты вызваны без токена THEN они по-прежнему отвечают 200 (§4.5: справочная часть работает без аккаунта)
+- WHEN четвёртый код за час запрошен на ОДИН номер с разных адресов THEN отклонён лимитом по номеру
+- WHEN Apple-токен подписан не ключом Apple, адресован другому `aud` или просрочен THEN вход отклонён
+- WHEN тестовые пары «номер → код» в окружении не заданы THEN обходного пути входа не существует вовсе
+- WHEN `make gen-api` выполнен THEN Dart-клиент с телом запроса компилируется и `flutter analyze` чист
+Пайплайн:
+- [x] kickoff (/stage-kickoff) — гейты сняты 2026-08-31 (SMS-провайдер, ключи Apple)
+- [x] implement
+- [ ] figma-compare [skip] · devtools-verify [skip]
+- [ ] pro-review
+- [ ] security-review этапа (**внеочередной**: вход — единственная поверхность недели, где ошибка стоит аккаунта)
+- [ ] dead-code [skip]
+- [ ] i18n-sweep (**активен**: ошибки входа — пользовательский текст)
+- [ ] deps-audit (**активен**: `INSTALLED_APPS`, возможные SDK провайдера и Apple)
+- [x] gen-api — прошёл, но вскрыл две проблемы генератора (см. журнал, R3); `flutter analyze` чист, 175 тестов клиента зелёные
+- [ ] user-review
+- [ ] commit: `QFL-W5: регистрация по телефону с SMS-кодом, JWT и Apple Sign In`
+Пайплайн (итог):
+- [x] pro-review: **Request changes → починено** (0 critical, 2 major) — `checks/stage-3-pro-review.md`
+- [x] security-review: **request changes → починено** (0 critical, 2 major, 7 minor) — `checks/stage-3-security-review.md`
+- [x] i18n-sweep: находок нет — `checks/stage-3-i18n-sweep.md`
+- [x] deps-audit: 1 medium, починено — `checks/stage-3-deps-audit.md`
+- [x] figma-compare · devtools-verify · dead-code · ds-parity [skip по признаку] — `checks/stage-3-preflight.md`
+- [x] метрики — `checks/stage-3-metrics.md`
+

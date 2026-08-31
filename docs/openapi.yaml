@@ -4,6 +4,124 @@ info:
   version: 1.0.0
   description: Фэнтези-футбол по Казахстанской Премьер-Лиге
 paths:
+  /api/v1/auth/apple/:
+    post:
+      operationId: v1_auth_apple_create
+      description: Вход через Apple Sign In (§4.5).
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppleSignIn'
+        required: true
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenPair'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+  /api/v1/auth/phone/request-code/:
+    post:
+      operationId: v1_auth_phone_request_code_create
+      description: Запрос кода подтверждения на телефон (§4.5).
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PhoneCodeRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '202':
+          description: No response body
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+  /api/v1/auth/phone/verify/:
+    post:
+      operationId: v1_auth_phone_verify_create
+      description: 'Проверка кода: аккаунт заводится или находится, выдаётся пара
+        токенов.'
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PhoneCodeVerify'
+        required: true
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenPair'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+  /api/v1/auth/refresh/:
+    post:
+      operationId: v1_auth_refresh_create
+      description: |-
+        Обновление пары по `refresh`-токену.
+
+        Берётся у `simplejwt`, а не пишется своя: разбор и проверка подписи токена — та же
+        библиотека, что их выдала. Обёртка нужна только контракту: ответ описывается той же
+        моделью `TokenPair`, что и вход, иначе Dart-клиент получил бы под обновление токенов
+        вторую структуру с теми же двумя полями.
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TokenRefreshRequest'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenPair'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
   /api/v1/config/:
     get:
       operationId: v1_config_retrieve
@@ -166,6 +284,52 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiError'
+          description: ''
+  /api/v1/me/:
+    get:
+      operationId: v1_me_retrieve
+      description: |-
+        Свой профиль: имя, любимый клуб, язык (§4.5).
+
+        `IsAuthenticated` выписан явно, хотя иначе и не работает: глобальный дефолт API —
+        `AllowAny` (справочная часть открыта, §4.5), и молчаливое наследование на пути, который
+        отдаёт личные данные, читалось бы как забытое разрешение. Ровно этот дефолт назван риском
+        в карте фичи (R8).
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+          description: ''
+    patch:
+      operationId: v1_me_partial_update
+      description: |-
+        Свой профиль: имя, любимый клуб, язык (§4.5).
+
+        `IsAuthenticated` выписан явно, хотя иначе и не работает: глобальный дефолт API —
+        `AllowAny` (справочная часть открыта, §4.5), и молчаливое наследование на пути, который
+        отдаёт личные данные, читалось бы как забытое разрешение. Ровно этот дефолт назван риском
+        в карте фичи (R8).
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedMe'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
           description: ''
   /api/v1/players/:
     get:
@@ -351,6 +515,17 @@ components:
       - code
       - detail
       - fields
+    AppleSignIn:
+      type: object
+      description: 'Вход через Apple: identity-токен, полученный приложением от iOS.'
+      properties:
+        identity_token:
+          type: string
+          description: Identity-токен Apple Sign In. Проверяется по публичным ключам
+            Apple.
+          maxLength: 8192
+      required:
+      - identity_token
     Config:
       type: object
       properties:
@@ -541,6 +716,16 @@ components:
       description: |-
         * `league` - Лига
         * `cup` - Кубок
+    LanguageEnum:
+      enum:
+      - kk
+      - ru
+      - en
+      type: string
+      description: |-
+        * `kk` - Qazaqsha
+        * `ru` - Русский
+        * `en` - English
     LineupSlot:
       type: object
       properties:
@@ -861,6 +1046,40 @@ components:
       - round
       - season
       - tournament
+    Me:
+      type: object
+      description: |-
+        Профиль: имя, любимый клуб, язык (§4.5).
+
+        Телефон и почта только на чтение: они — способ входа, а не поле анкеты, и менять их
+        правкой профиля нельзя, иначе владение новым номером никем не проверяется.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        phone:
+          type:
+          - string
+          - 'null'
+          readOnly: true
+        email:
+          type: string
+          format: email
+          readOnly: true
+          title: Email address
+        display_name:
+          type: string
+          maxLength: 120
+        favorite_team:
+          type:
+          - integer
+          - 'null'
+        language:
+          $ref: '#/components/schemas/LanguageEnum'
+      required:
+      - email
+      - id
+      - phone
     NullEnum:
       type: 'null'
     PaginatedMatchListList:
@@ -905,6 +1124,59 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Player'
+    PatchedMe:
+      type: object
+      description: |-
+        Профиль: имя, любимый клуб, язык (§4.5).
+
+        Телефон и почта только на чтение: они — способ входа, а не поле анкеты, и менять их
+        правкой профиля нельзя, иначе владение новым номером никем не проверяется.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        phone:
+          type:
+          - string
+          - 'null'
+          readOnly: true
+        email:
+          type: string
+          format: email
+          readOnly: true
+          title: Email address
+        display_name:
+          type: string
+          maxLength: 120
+        favorite_team:
+          type:
+          - integer
+          - 'null'
+        language:
+          $ref: '#/components/schemas/LanguageEnum'
+    PhoneCodeRequest:
+      type: object
+      description: Запрос кода на номер.
+      properties:
+        phone:
+          type: string
+          description: Телефон в любом привычном виде.
+          maxLength: 20
+      required:
+      - phone
+    PhoneCodeVerify:
+      type: object
+      description: Проверка кода.
+      properties:
+        phone:
+          type: string
+          maxLength: 20
+        code:
+          type: string
+          maxLength: 10
+      required:
+      - code
+      - phone
     Player:
       type: object
       description: 'Игрок: профиль целиком (карточка §2.3 и состав клуба).'
@@ -1486,6 +1758,32 @@ components:
       - logo_url
       - name
       - name_ru
+    TokenPair:
+      type: object
+      description: Пара токенов. `access` живёт минуты, `refresh` — месяцы (см. `SIMPLE_JWT`).
+      properties:
+        access:
+          type: string
+          readOnly: true
+        refresh:
+          type: string
+          readOnly: true
+      required:
+      - access
+      - refresh
+    TokenRefreshRequest:
+      type: object
+      description: |-
+        Обновление пары: на вход только `refresh`.
+
+        Своим типом, а не сериализатором `simplejwt`: у того `access` объявлен полем ответа
+        (`read_only`), но остаётся в списке обязательных, и генератор Dart-клиента — который
+        `readOnly` не читает — потребовал бы присылать `access`, чтобы обновить `access`.
+      properties:
+        refresh:
+          type: string
+      required:
+      - refresh
     Tournament:
       type: object
       description: |-

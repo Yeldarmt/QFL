@@ -16,6 +16,9 @@ router.register("players", PlayerViewSet, basename="player")
 
 urlpatterns = [
     path("config/", ConfigView.as_view(), name="config"),
+    # Аккаунты своим модулем без общего префикса: §6.3 разводит их по двум корням — `auth/`
+    # (вход) и `me/` (профиль), — а под один `DefaultRouter` ни то, ни другое не ложится.
+    path("", include("apps.accounts.urls")),
     # Фэнтези своим модулем, а не в общем роутере: §6.3 задаёт ему собственное дерево
     # путей («моя команда», лиги, туры), которое `DefaultRouter` не выражает.
     path("fantasy/", include("apps.fantasy.urls")),
