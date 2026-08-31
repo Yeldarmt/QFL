@@ -1,15 +1,103 @@
-"""Вьюхи фэнтези. Бизнес-логики здесь нет (§11) — выборка, сериализация и коды ответов."""
+"""Вьюхи фэнтези. Бизнес-логики здесь нет (§11) — выборка, сериализация и коды ответов.
 
-from drf_spectacular.utils import extend_schema
-from rest_framework import views
-from rest_framework.exceptions import NotFound
-from rest_framework.permissions import AllowAny
+Разрешения выписаны на каждом классе явно, включая те, где они совпадают с глобальным
+дефолтом. Дефолт API — `AllowAny` (справочная часть обязана работать без аккаунта, §4.5), и
+на путях фэнтези молчаливое наследование читалось бы как забытый `IsAuthenticated`: это
+названо главным риском карты фичи (R8) — не падение, а тихая отдача чужого состава.
+"""
+
+from typing import Any
+
+from django.db.models import QuerySet
+from django.db.models.functions import Collate
+from drf_spectacular.utils import OpenApiParameter, extend_schema
+from rest_framework import generics, status, views
+from rest_framework.exceptions import NotFound, PermissionDenied
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from apps.catalog.models import Player
 from apps.fantasy import series as series_selectors
-from apps.fantasy.serializers import FantasySeriesSerializer
+from apps.fantasy import teams as team_services
+from apps.fantasy.lineup import set_squad
+from apps.fantasy.models import (
+    FantasyRound,
+    FantasySeries,
+    FantasyTeam,
+    PlayerPrice,
+    RoundLockedError,
+)
+from apps.fantasy.serializers import (
+    ChipSerializer,
+    FantasySeriesSerializer,
+    MyTeamSerializer,
+    PlayerPriceSerializer,
+    RoundPointsSerializer,
+    SquadUpdatedSerializer,
+    SquadWriteSerializer,
+    TeamNameSerializer,
+)
+from apps.fantasy.transfers import cancel_chip, play_chip
+from apps.models_base import NAME_COLLATIONS, localized_name_field
 from config.exceptions import API_ERROR
+from config.query_params import choice_param, decimal_param, int_param
+
+# Порядки прайс-листа (решение kickoff этапа 4). Сортировки по очкам в списке нет: очки
+# хранятся построчно на команду, и игрок, которого не держит никто, неотличим от игрока с
+# нулём — то есть сортировка врала бы ровно на тех, ради кого её открывают.
+PRICE_LIST_SORTS = ("price", "-price", "name")
+
+
+def active_series() -> FantasySeries:
+    """Серия, в которую играют сейчас, или отказ 404 для всего дерева `/fantasy/`.
+
+    Один ответ на весь модуль: серию спрашивают витрина, прайс-лист и каждый путь команды,
+    и разойдись формулировки — клиент разбирал бы «серии ещё нет» по-разному в зависимости
+    от того, какой экран открыт первым.
+
+    404, а не 200 с пустым телом: «серия ещё не началась» — состояние, которое клиент уже
+    умеет отличать от «бэкенд не ответил» (`ApiNotFound` в
+    `mobile/lib/core/api/api_exception.dart`), а пустой объект пришлось бы разбирать вручную
+    на каждом экране.
+
+    Исключением, а не собранным здесь телом ответа: форму конверта знает один
+    `config/exceptions.py`, и вторая её копия во вьюхе разъехалась бы с первой при первой же
+    правке контракта.
+    """
+    series = series_selectors.current_series()
+    if series is None:
+        raise NotFound("Активной серии сейчас нет.", code="series_not_started")
+    return series
+
+
+def own_team(request: Request) -> FantasyTeam:
+    """Команда пользователя в текущей серии.
+
+    Единственный способ добраться до команды на путях `/my-team/`: владение выводится из
+    токена, а не из тела или пути (инвариант входа 1). Идентификатора команды в этих путях
+    нет вовсе, поэтому подставить чужой нечем.
+    """
+    team = team_services.team_of(request.user, active_series())  # type: ignore[arg-type]
+    if team is None:
+        raise NotFound(
+            "У вас ещё нет команды в этой серии.",
+            code="team_not_found",
+        )
+    return team
+
+
+def open_round(team: FantasyTeam) -> FantasyRound:
+    """Тур, который сейчас принимает правки, или отказ с кодом заморозки.
+
+    `round_locked` — тот же код, которым отвечает движок на правку закрытого тура: для
+    клиента «дедлайн прошёл» и «открытых туров не осталось» — одно состояние экрана, и
+    второй код заставил бы его держать вторую ветку ради той же подписи.
+    """
+    fantasy_round = series_selectors.current_round(team.series)
+    if fantasy_round is None:
+        raise RoundLockedError("В серии не осталось туров, принимающих правки.")
+    return fantasy_round
 
 
 class SeriesCurrentView(views.APIView):
@@ -18,9 +106,6 @@ class SeriesCurrentView(views.APIView):
     # Докстрока класса уезжает в описание пути контракта целиком, поэтому обоснование —
     # комментарием: публичным эндпоинт сделан по §4.5 (аккаунт спрашивается на входе в
     # фэнтези, а правила серии, бюджет и дедлайн — витрина, которую смотрят до регистрации).
-    # Разрешение выписано явно, хотя совпадает с глобальным дефолтом: на путях `/fantasy/`
-    # `AllowAny` — исключение, и молчаливое наследование читалось бы как забытый
-    # `IsAuthenticated`.
     permission_classes = (AllowAny,)
 
     @extend_schema(
@@ -30,15 +115,240 @@ class SeriesCurrentView(views.APIView):
         }
     )
     def get(self, request: Request) -> Response:
-        series = series_selectors.current_series()
-        if series is None:
-            # 404, а не 200 с пустым телом: «серия ещё не началась» — состояние, которое
-            # клиент уже умеет отличать от «бэкенд не ответил» (`ApiNotFound` в
-            # `mobile/lib/core/api/api_exception.dart`), а пустой объект пришлось бы
-            # разбирать вручную на каждом экране.
-            #
-            # Исключением, а не собранным здесь телом ответа: форму конверта знает один
-            # `config/exceptions.py`, и вторая её копия во вьюхе разъехалась бы с первой при
-            # первой же правке контракта.
-            raise NotFound("Активной серии сейчас нет.", code="series_not_started")
-        return Response(FantasySeriesSerializer(series).data)
+        return Response(FantasySeriesSerializer(active_series()).data)
+
+
+@extend_schema(
+    parameters=[
+        OpenApiParameter(
+            "position", str, description="Позиция в серии", enum=Player.Position.values
+        ),
+        OpenApiParameter("team", int, description="Клуб, замороженный серией"),
+        OpenApiParameter("max_price", float, description="Цена не выше указанной"),
+        OpenApiParameter(
+            "sort",
+            str,
+            description="Порядок: по цене или по фамилии на языке запроса",
+            enum=list(PRICE_LIST_SORTS),
+        ),
+    ],
+    responses={200: PlayerPriceSerializer(many=True), 400: API_ERROR, 404: API_ERROR},
+)
+class PlayerPriceListView(generics.ListAPIView[PlayerPrice]):
+    """Прайс-лист серии: кого можно купить и за сколько (§6.3).
+
+    Публичный по той же причине, что и витрина серии: цены — часть правил, которые смотрят
+    до регистрации (§4.5).
+    """
+
+    serializer_class = PlayerPriceSerializer
+    permission_classes = (AllowAny,)
+    # Прайс-лист серии отдаётся целиком, вопреки общему правилу курсорной пагинации (§6.3).
+    # Курсор требует ОДНОГО устойчивого порядка, а здесь порядок выбирает клиент: выданный
+    # по цене курсор в сортировке по имени не значит ничего, а сортировка по имени вообще
+    # идёт выражением с коллацией, по которому курсор не строится. Список ограничен
+    # прайс-листом серии — сотни строк, заведённых администратором вручную, — и экран
+    # выбора игрока (§8) фильтрует по нему на клиенте. Тот же приём и по той же причине
+    # применён к списку клубов (`catalog/views.py`).
+    pagination_class = None
+    # Модель атрибутом: генерация схемы не должна зависеть от доступной БД.
+    queryset = PlayerPrice.objects.none()
+
+    def get_queryset(self) -> QuerySet[PlayerPrice]:
+        params = self.request.query_params
+        queryset = PlayerPrice.objects.filter(series=active_series()).select_related(
+            "player", "player__team", "club"
+        )
+        if position := choice_param(params, "position", Player.Position.values):
+            queryset = queryset.filter(position=position)
+        if (club := int_param(params, "team")) is not None:
+            queryset = queryset.filter(club_id=club)
+        if (max_price := decimal_param(params, "max_price")) is not None:
+            queryset = queryset.filter(price__lte=max_price)
+        return queryset.order_by(*self._ordering(choice_param(params, "sort", PRICE_LIST_SORTS)))
+
+    @staticmethod
+    def _ordering(sort: str | None) -> tuple[Any, ...]:
+        """Порядок выборки. `pk` в хвосте всегда: без него равные цены идут как попало.
+
+        Имя сортируется по ФАМИЛИИ, хотя подписан игрок полным именем: `name_kk` пуст у
+        большинства (docs/data-audit.md §6), и сортировка по нему сложила бы список в один
+        безымянный ком. Коллация берётся по языку запроса — иначе Қ, Ө, Ұ уезжают в конец
+        алфавита (миграция `catalog/0003`).
+        """
+        if sort == "name":
+            collation = NAME_COLLATIONS[localized_name_field()]
+            return (
+                Collate("player__last_name", collation),
+                Collate("player__first_name", collation),
+                "pk",
+            )
+        # По убыванию цены — умолчание: экран выбора игрока открывают, чтобы увидеть, кто
+        # сколько стоит, а самый дорогой в списке задаёт масштаб остальным.
+        return ("price", "pk") if sort == "price" else ("-price", "pk")
+
+
+class MyTeamView(views.APIView):
+    """Моя команда в текущей серии: чтение, создание, переименование (§6.3).
+
+    Создание отдельным методом, а не побочным эффектом первой записи состава (решение
+    kickoff этапа 4): §6.3 такого пути не называет, но без него команду не заводит никто —
+    `GET` отдавал бы 404 всем живым пользователям.
+    """
+
+    permission_classes = (IsAuthenticated,)
+
+    @extend_schema(responses={200: MyTeamSerializer, 401: API_ERROR, 404: API_ERROR})
+    def get(self, request: Request) -> Response:
+        return Response(MyTeamSerializer(team_services.my_team(own_team(request))).data)
+
+    @extend_schema(
+        request=TeamNameSerializer,
+        responses={201: MyTeamSerializer, 400: API_ERROR, 401: API_ERROR, 404: API_ERROR},
+    )
+    def post(self, request: Request) -> Response:
+        payload = TeamNameSerializer(data=request.data)
+        payload.is_valid(raise_exception=True)
+        team = team_services.create_team(
+            request.user,  # type: ignore[arg-type]
+            active_series(),
+            payload.validated_data["name"],
+        )
+        return Response(
+            MyTeamSerializer(team_services.my_team(team)).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+    @extend_schema(
+        request=TeamNameSerializer,
+        responses={200: MyTeamSerializer, 400: API_ERROR, 401: API_ERROR, 404: API_ERROR},
+    )
+    def patch(self, request: Request) -> Response:
+        team = own_team(request)
+        payload = TeamNameSerializer(team, data=request.data, partial=True)
+        payload.is_valid(raise_exception=True)
+        payload.save()
+        return Response(MyTeamSerializer(team_services.my_team(team)).data)
+
+
+class MyTeamSquadView(views.APIView):
+    """Запись состава на открытый тур (§6.3).
+
+    `PUT`, а не `POST`: состав тура — одна сущность, которую правка заменяет целиком, и
+    повторная отправка того же тела обязана не менять ничего (`record_transfers` на это
+    и рассчитан).
+    """
+
+    permission_classes = (IsAuthenticated,)
+
+    @extend_schema(
+        request=SquadWriteSerializer,
+        responses={200: SquadUpdatedSerializer, 400: API_ERROR, 401: API_ERROR, 404: API_ERROR},
+    )
+    def put(self, request: Request) -> Response:
+        team = own_team(request)
+        payload = SquadWriteSerializer(data=request.data)
+        payload.is_valid(raise_exception=True)
+        outcome = set_squad(
+            team,
+            open_round(team),
+            starters=payload.validated_data["starters"],
+            bench=payload.validated_data["bench"],
+            captain_id=payload.validated_data["captain"],
+            vice_captain_id=payload.validated_data["vice_captain"],
+        )
+        # Остаток бюджета — в ответе правки, а не отдельным запросом: он меняется ровно
+        # здесь, и экран §8 держит его на виду.
+        return Response(
+            SquadUpdatedSerializer({"transfers": outcome, "budget_left": team.budget_left}).data
+        )
+
+
+class MyTeamChipView(views.APIView):
+    """Фишка открытого тура: включить (`POST`) и снять (`DELETE`) до дедлайна (§4.1).
+
+    Снятие — своим методом, а не `chip: null` в теле: необязательное поле в теле запроса
+    дало бы в Dart-клиенте nullable-тип там, где значение обязательно.
+    """
+
+    permission_classes = (IsAuthenticated,)
+
+    @extend_schema(
+        request=ChipSerializer,
+        responses={200: MyTeamSerializer, 400: API_ERROR, 401: API_ERROR, 404: API_ERROR},
+    )
+    def post(self, request: Request) -> Response:
+        team = own_team(request)
+        payload = ChipSerializer(data=request.data)
+        payload.is_valid(raise_exception=True)
+        play_chip(team, open_round(team), payload.validated_data["chip"])
+        return Response(MyTeamSerializer(team_services.my_team(team)).data)
+
+    @extend_schema(
+        responses={200: MyTeamSerializer, 400: API_ERROR, 401: API_ERROR, 404: API_ERROR}
+    )
+    def delete(self, request: Request) -> Response:
+        team = own_team(request)
+        cancel_chip(team, open_round(team))
+        # 200 с состоянием команды, а не 204: фишка возвращается в набор серии, и экран
+        # обязан перерисовать `chips_used` — иначе он показывал бы её потраченной.
+        return Response(MyTeamSerializer(team_services.my_team(team)).data)
+
+
+@extend_schema(
+    parameters=[
+        OpenApiParameter(
+            "team",
+            int,
+            description="Чужая команда; по умолчанию своя. Чужая доступна только после дедлайна.",
+        )
+    ],
+    responses={200: RoundPointsSerializer, 401: API_ERROR, 403: API_ERROR, 404: API_ERROR},
+)
+class RoundPointsView(views.APIView):
+    """Расшифровка очков команды за тур (§4.3, §6.3).
+
+    Тур спрашивается номером в серии команды, а не идентификатором строки: номер — то, что
+    видит пользователь, и он однозначен внутри серии (`FantasyRound` уникален по паре).
+
+    Чужая расшифровка отдаётся только после дедлайна тура (инвариант входа 9): до него
+    чужой состав — это подсказка, которой §4.1 не предполагает, и получить её чтением было
+    бы так же выгодно, как правкой.
+    """
+
+    permission_classes = (IsAuthenticated,)
+
+    def get(self, request: Request, round: int) -> Response:
+        own = own_team(request)
+        fantasy_round = _round_by_number(own.series, round)
+        team = self._requested_team(request, own, fantasy_round)
+        return Response(RoundPointsSerializer(team_services.round_points(team, fantasy_round)).data)
+
+    @staticmethod
+    def _requested_team(
+        request: Request, own: FantasyTeam, fantasy_round: FantasyRound
+    ) -> FantasyTeam:
+        """Чью расшифровку показываем: свою или чужую, если тур уже закрыт."""
+        requested = int_param(request.query_params, "team")
+        if requested is None or requested == own.pk:
+            return own
+
+        try:
+            fantasy_round.assert_open()
+        except RoundLockedError:
+            # Тур закрыт — чужой состав уже не подсказка, а результат (§4.4: таблицы лиг).
+            team = FantasyTeam.objects.filter(pk=requested, series=own.series).first()
+            if team is None:
+                raise NotFound("Такой команды в этой серии нет.", code="team_not_found") from None
+            return team
+        raise PermissionDenied(
+            "Состав чужой команды виден только после дедлайна тура.",
+            code="squad_hidden",
+        )
+
+
+def _round_by_number(series: FantasySeries, number: int) -> FantasyRound:
+    fantasy_round = FantasyRound.objects.filter(series=series, round=number).first()
+    if fantasy_round is None:
+        raise NotFound(f"В серии нет тура {number}.", code="round_not_found")
+    return fantasy_round

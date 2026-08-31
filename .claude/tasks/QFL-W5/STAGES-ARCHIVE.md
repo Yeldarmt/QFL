@@ -147,3 +147,50 @@ STAGES.md читается каждой сессией, поэтому там о
 - [x] figma-compare · devtools-verify · dead-code · ds-parity [skip по признаку] — `checks/stage-3-preflight.md`
 - [x] метрики — `checks/stage-3-metrics.md`
 
+### Этап 4: Эндпоинты фэнтези — моя команда, состав, фишки, очки, прайс-лист  [status: done]  `logic-only`
+Что есть: движок целиком и валидация этапа 2; `views.py`/`serializers.py` этапа 1 держат одну
+вьюху — витрину серии.
+Что сделать — контракт закреплён на kickoff (шесть решений, журнал ниже):
+`GET /fantasy/players/?position=&team=&max_price=&sort=` (`sort` ∈ `price`, `-price`, `name`),
+`POST /fantasy/my-team/` (создание с именем) и `PATCH /fantasy/my-team/` (переименование),
+`GET /fantasy/my-team/`, `PUT /fantasy/my-team/squad/`,
+`POST /fantasy/my-team/chip/` и `DELETE /fantasy/my-team/chip/`,
+`GET /fantasy/rounds/{round}/points/?team=` — расшифровка по игрокам вместе с составом тура.
+`POST /fantasy/my-team/transfers/` из §6.3 не заводится вовсе.
+- Команда берётся как `request.user.fantasy_teams.get(series=…)`, **никогда** по `team_id` из тела
+  (инвариант 1 — иначе прямой IDOR: правка чужого состава и трата чужих фишек).
+- Чужой состав тура отдаётся только после того, как `assert_open` перестал пропускать правку
+  (инвариант 9) — иначе §4.1 обходится чтением, а не записью.
+- `IsAuthenticated` точечно: глобальный дефолт остаётся `AllowAny`, потому что справочная часть
+  обязана работать без аккаунта.
+- Ответ правки состава несёт готовый `TransferOutcome` (`transfers`, `cost`, `free_left`) — не
+  пересчитывать дифф своим кодом.
+- Расшифровка очков — `FantasyPointsEntry` со ссылкой на событие и флагом `is_voided`: пользователь
+  видит зачёркнутый гол, а не необъяснимо упавший итог (§4.3).
+Переиспользовать: `PlayerShortSerializer`/`TeamShortSerializer` (три языка), `int_param`/`choice_param`,
+`localized_name_order` для сортировки прайс-листа по языку запроса, `NullAwareSchemaMixin`.
+Матчить с W2: параметры объявляются у действия, а не у класса вьюсета — иначе Dart-клиент получает
+аргументы-пустышки (тест `test_operations_declare_only_parameters_they_read`).
+Критерии приёмки:
+- WHEN анонимный запрос к любому `/api/v1/fantasy/my-team/*` THEN 401, а не 200 с чужими данными
+- WHEN в теле правки состава передан `team_id` чужой команды THEN он игнорируется: правится команда токена
+- WHEN состав тура запрошен у чужой команды до дедлайна THEN он не отдаётся; после дедлайна отдаётся
+- WHEN состав отправлен после дедлайна THEN 400 `round_locked`, состав в БД не изменился (**DoD недели**)
+- WHEN состав невалиден по бюджету/позициям/клубам THEN 400 с кодом, отличающим причину (**DoD недели**)
+- WHEN правка состава прошла THEN ответ содержит число трансферов, их цену и остаток бесплатных
+- WHEN очки тура запрошены THEN каждое начисление названо правилом, игроком и матчем, отменённые помечены
+- WHEN схема выгружена THEN каждая операция объявляет ровно те параметры, которые читает
+- WHEN `POST /my-team/` вызван второй раз THEN отказ с машинным кодом, а не вторая команда в серии
+- WHEN в `sort=` передано `points` THEN 400 `invalid_parameter`: список значений закрытый
+- WHEN фишка снята `DELETE` до дедлайна THEN она снова доступна в серии; после дедлайна — 400 `round_locked`
+Пайплайн:
+- [x] kickoff (/stage-kickoff) — вопрос снят: `transfers/` не заводится; закреплено ещё пять решений
+- [x] implement
+- [x] figma-compare [skip: нет Figma-источника] · devtools-verify [skip: logic-only, backend]
+- [x] pro-review: **Approve with comments** (0 critical, 1 major) — починен (`checks/stage-4-pro-review.md`)
+- [x] dead-code [skip: ничего не удалялось]
+- [x] i18n-sweep: находок нет, 4 новых кода отказа в долг W6 (`checks/stage-4-i18n-sweep.md`)
+- [x] deps-audit [skip: манифест не тронут]
+- [x] gen-api — контракт +742 строки без единого удаления, `flutter analyze` и `flutter test` чисто
+- [ ] user-review
+- [ ] commit: `QFL-W5: эндпоинты команды пользователя, состава, фишек и расшифровки очков`

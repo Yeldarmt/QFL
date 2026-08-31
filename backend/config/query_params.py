@@ -7,6 +7,7 @@
 """
 
 from collections.abc import Iterable
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from rest_framework.exceptions import ValidationError
@@ -51,3 +52,27 @@ def choice_param(params: dict[str, str] | Any, name: str, allowed: Iterable[str]
     if raw not in allowed:
         raise InvalidParameterError({name: f"допустимые значения: {', '.join(allowed)}"})
     return raw
+
+
+def decimal_param(params: dict[str, str] | Any, name: str) -> Decimal | None:
+    """Десятичный параметр или `None`, если он не передан.
+
+    Заведён под `?max_price=` прайс-листа (§6.3). Через `Decimal`, а не `float`: цена
+    игрока хранится `DecimalField`, и сравнение с двоичной дробью отсекало бы игрока
+    ценой ровно в границу фильтра — то есть фильтр «до 5.0» терял бы пятимиллионных.
+
+    `InvalidOperation` ловится вместе с остальными: `Decimal("abc")` бросает именно его,
+    а `Decimal(None)` — `TypeError`.
+    """
+    raw = params.get(name)
+    if raw is None or raw == "":
+        return None
+    try:
+        value = Decimal(raw)
+    except (TypeError, ValueError, InvalidOperation):
+        raise InvalidParameterError({name: f"ожидается число, получено {raw!r}"}) from None
+    if not value.is_finite():
+        # `Decimal("NaN")` и `Decimal("Infinity")` разбираются успешно, а в SQL уезжают
+        # ошибкой уровня базы, то есть пятисоткой на кривом параметре запроса.
+        raise InvalidParameterError({name: f"ожидается конечное число, получено {raw!r}"})
+    return value

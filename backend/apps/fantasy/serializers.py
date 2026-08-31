@@ -5,12 +5,24 @@
 `get_*_display()`, только коды перечислений: подпись собирает клиент из ARB (§6.1).
 """
 
+from typing import Any
+
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from apps.catalog.serializers import PlayerShortSerializer, TeamShortSerializer
 from apps.fantasy import series as series_selectors
-from apps.fantasy.models import FantasyRound, FantasySeries
-from apps.fantasy.transfers import wildcard_available
+from apps.fantasy.models import (
+    FantasyPointsEntry,
+    FantasyRound,
+    FantasySeries,
+    FantasySquad,
+    FantasyTeam,
+    PlayerPrice,
+)
+from apps.fantasy.teams import MyTeam, RoundPoints, RoundSquad
+from apps.fantasy.transfers import Chip, TransferOutcome, wildcard_available
+from apps.matches.serializers import MatchListSerializer
 
 
 class FantasyRoundShortSerializer(serializers.ModelSerializer[FantasyRound]):
@@ -63,3 +75,197 @@ class FantasySeriesSerializer(serializers.ModelSerializer[FantasySeries]):
     def get_wildcard_available(self, obj: FantasySeries) -> bool:
         """Даёт ли серия Wildcard (§4.1: длиннее восьми туров) — по числу созданных туров."""
         return wildcard_available(obj)
+
+
+class PlayerPriceSerializer(serializers.ModelSerializer[PlayerPrice]):
+    """Строка прайс-листа серии (§6.3): кого можно купить, за сколько и на какую линию.
+
+    Позиция и клуб берутся из самой строки, а не из справочника игрока: серия замораживает
+    оба (решение kickoff этапа 2), и именно по ним считаются схема состава и лимит «три из
+    одного клуба». Покажи здесь `Player.position` — и клиент дублировал бы валидацию (§11)
+    по одним правилам, а сервер отклонял бы состав по другим.
+
+    Очков в строке нет намеренно (решение kickoff этапа 4): они хранятся построчно НА
+    КОМАНДУ, и у игрока, которого не держит никто, начислений нет вовсе — пустое поле
+    читалось бы как честный ноль.
+    """
+
+    player = PlayerShortSerializer(read_only=True)
+    club = TeamShortSerializer(read_only=True, allow_null=True)
+
+    class Meta:
+        model = PlayerPrice
+        fields = ("id", "player", "club", "price", "position")
+
+
+class SquadPlayerSerializer(serializers.ModelSerializer[FantasySquad]):
+    """Игрок в составе на тур: место, порядок автозамены, повязка."""
+
+    player = PlayerShortSerializer(read_only=True)
+
+    class Meta:
+        model = FantasySquad
+        fields = ("player", "is_starter", "bench_order", "is_captain", "is_vice_captain")
+
+
+class SquadSerializer(serializers.Serializer[RoundSquad]):
+    """Состав тура вместе с признаком «на этот тур состав ещё не выставляли»."""
+
+    rows = SquadPlayerSerializer(many=True, read_only=True)
+    is_inherited = serializers.BooleanField(
+        read_only=True,
+        help_text="Состав показан из прошлого тура: этот тур его унаследует, если не править.",
+    )
+
+
+class SquadWriteSerializer(serializers.Serializer[dict[str, Any]]):
+    """Тело правки состава (§6.3).
+
+    Длины закреплены здесь, хотя те же числа проверяет `lineup.set_squad`. Дублирование
+    осознанное и разное по смыслу: сериализатор описывает ФОРМУ запроса в контракте, из
+    которой генерируется Dart-клиент, а движок держит ПРАВИЛО игры — его зовут и админка, и
+    задачи, и команды управления. Совпадение чисел охраняется тестом, а не договорённостью.
+
+    Идентификатора команды в теле нет и быть не может: команда берётся от токена (инвариант
+    входа 1). Лишний ключ DRF отбрасывает молча — это и есть критерий приёмки «чужой
+    `team_id` не действует».
+    """
+
+    starters = serializers.ListField(child=serializers.IntegerField(), min_length=11, max_length=11)
+    bench = serializers.ListField(child=serializers.IntegerField(), min_length=4, max_length=4)
+    captain = serializers.IntegerField()
+    vice_captain = serializers.IntegerField()
+
+
+class TransferOutcomeSerializer(serializers.Serializer[TransferOutcome]):
+    """Что вышло из правки состава: сколько трансферов, чего они стоили, что осталось.
+
+    Готовым числом из движка (`transfers.price_transfers`), а не пересчётом на клиенте:
+    цена трансфера зависит от накопления по всей серии и от сыгранного Wildcard, и вторая
+    формула разошлась бы с первой в первом же спорном туре.
+    """
+
+    transfers = serializers.IntegerField(read_only=True)
+    cost = serializers.IntegerField(read_only=True)
+    free_left = serializers.IntegerField(read_only=True)
+
+
+class TeamRefSerializer(serializers.ModelSerializer[FantasyTeam]):
+    """Ссылка на команду: идентификатор и имя. Тур смотрят и у соперника по лиге."""
+
+    class Meta:
+        model = FantasyTeam
+        fields = ("id", "name")
+
+
+class TeamNameSerializer(serializers.ModelSerializer[FantasyTeam]):
+    """Тело создания и переименования команды: только имя.
+
+    Серия телом не спрашивается: команда заводится в той, в которую играют сейчас
+    (`series.current_series`). Позволь выбирать серию запросом — и клиент получил бы право
+    завести команду в черновой или уже завершённой.
+    """
+
+    class Meta:
+        model = FantasyTeam
+        fields = ("name",)
+
+
+class MyTeamSerializer(serializers.Serializer[MyTeam]):
+    """Моя команда: всё, из чего собирается экран «Моя команда» (§8), одним ответом.
+
+    Бюджет, остаток бесплатных трансферов и обратный отсчёт §8 требует держать на виду
+    всегда — то есть каждый из них иначе стал бы отдельным запросом на слабой сети (§3.2).
+
+    Тур здесь — открытый тур серии, тот же, что отдаёт витрина: правится всегда он.
+    Завершённые туры смотрят расшифровкой очков, которая спрашивает свой тур явным номером.
+    """
+
+    id = serializers.IntegerField(source="team.pk", read_only=True)
+    name = serializers.CharField(source="team.name", read_only=True)
+    series = serializers.IntegerField(source="team.series_id", read_only=True)
+    budget_left = serializers.DecimalField(
+        source="team.budget_left", max_digits=6, decimal_places=1, read_only=True
+    )
+    chips_used = serializers.DictField(
+        source="team.chips_used",
+        child=serializers.IntegerField(),
+        read_only=True,
+        help_text="Фишка серии → тур, в котором она сыграна.",
+    )
+    round = FantasyRoundShortSerializer(source="fantasy_round", read_only=True, allow_null=True)
+    squad = SquadSerializer(read_only=True, allow_null=True)
+    free_transfers = serializers.IntegerField(
+        read_only=True,
+        allow_null=True,
+        help_text="Бесплатных трансферов на входе в открытый тур; null — открытых туров нет.",
+    )
+    chip = serializers.ChoiceField(
+        choices=Chip.choices, read_only=True, allow_null=True, help_text="Фишка открытого тура."
+    )
+
+
+class SquadUpdatedSerializer(serializers.Serializer[dict[str, Any]]):
+    """Ответ на правку состава: цена трансферов и остаток бюджета."""
+
+    transfers = TransferOutcomeSerializer(read_only=True)
+    budget_left = serializers.DecimalField(max_digits=6, decimal_places=1, read_only=True)
+
+
+class ChipSerializer(serializers.Serializer[dict[str, str]]):
+    """Тело включения фишки (§4.1). Снятие — `DELETE` того же пути, без тела."""
+
+    chip = serializers.ChoiceField(choices=Chip.choices)
+
+
+class PointsEntrySerializer(serializers.ModelSerializer[FantasyPointsEntry]):
+    """Одно начисление: правило, игрок, матч, отменённость (§4.3).
+
+    `rule_code` — машинный код, а не подпись: текст правила клиент берёт из ARB (§6.1), и
+    русская строка в ответе означала бы русский интерфейс в казахском приложении.
+
+    Матч — идентификатором: сами матчи едут списком рядом, каждый по разу.
+    """
+
+    player = PlayerShortSerializer(read_only=True)
+
+    class Meta:
+        model = FantasyPointsEntry
+        fields = ("id", "player", "match", "event", "rule_code", "points", "is_voided")
+
+
+class RoundPointsSerializer(serializers.Serializer[RoundPoints]):
+    """Расшифровка очков команды за тур (§6.3).
+
+    Итог тура (`points`, `transfer_cost`, `total`, `rank`) приходит из `FantasyRoundScore` и
+    может отсутствовать: строки нет, пока тур не пересчитывали ни разу. `null` здесь честнее
+    нуля — «ещё не считали» и «набрал ноль» для пользователя разные вещи.
+    """
+
+    round = FantasyRoundShortSerializer(source="fantasy_round", read_only=True)
+    team = TeamRefSerializer(read_only=True)
+    squad = SquadSerializer(read_only=True)
+    entries = PointsEntrySerializer(many=True, read_only=True)
+    matches = MatchListSerializer(many=True, read_only=True)
+    chip = serializers.ChoiceField(choices=Chip.choices, read_only=True, allow_null=True)
+    points = serializers.SerializerMethodField()
+    transfer_cost = serializers.SerializerMethodField()
+    total = serializers.SerializerMethodField()
+    rank = serializers.SerializerMethodField()
+
+    @extend_schema_field(serializers.IntegerField(allow_null=True))
+    def get_points(self, obj: RoundPoints) -> int | None:
+        return obj.score.points if obj.score else None
+
+    @extend_schema_field(serializers.IntegerField(allow_null=True))
+    def get_transfer_cost(self, obj: RoundPoints) -> int | None:
+        return obj.score.transfer_cost if obj.score else None
+
+    @extend_schema_field(serializers.IntegerField(allow_null=True))
+    def get_total(self, obj: RoundPoints) -> int | None:
+        return obj.score.total if obj.score else None
+
+    @extend_schema_field(serializers.IntegerField(allow_null=True))
+    def get_rank(self, obj: RoundPoints) -> int | None:
+        """Место в туре. Пусто, пока его никто не считает, — этим займётся этап 5."""
+        return obj.score.rank if obj.score else None

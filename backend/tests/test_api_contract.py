@@ -78,6 +78,13 @@ def test_standings_declare_the_season_parameter_they_read(schema: dict[str, Any]
         ("/api/v1/matches/{id}/", set()),
         ("/api/v1/matches/live/", set()),
         ("/api/v1/matches/rounds/", {"season"}),
+        # Фэнтези недели 5: прайс-лист читает четыре параметра и не пагинируется
+        # (порядок выбирает клиент, а курсор требует одного устойчивого), расшифровка
+        # очков — только чужую команду, остальные пути не читают ничего.
+        ("/api/v1/fantasy/players/", {"position", "team", "max_price", "sort"}),
+        ("/api/v1/fantasy/series/current/", set()),
+        ("/api/v1/fantasy/my-team/", set()),
+        ("/api/v1/fantasy/rounds/{round}/points/", {"team"}),
     ],
 )
 def test_operations_declare_only_parameters_they_read(

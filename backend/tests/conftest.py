@@ -184,6 +184,44 @@ def squad(series: FantasySeries, match: Match) -> Squad:
 
 
 @pytest.fixture
+def series_roster(series: FantasySeries) -> dict[str, list[Player]]:
+    """Прайс-лист серии с запасом на каждой линии — то, из чего собирается состав.
+
+    Живёт здесь, а не в файле тестов эндпоинтов: тот же набор просят тесты прайс-листа,
+    записи состава и расшифровки очков, а разойдись копии — «состав из пятнадцати» в одном
+    файле значил бы не то же самое, что в другом.
+
+    Запас сверх схемы (§4.1: 2-5-5-3) нужен трансферам: без лишних игроков на линии замена
+    одного на другого невыразима. Клуб у каждого свой — лимит «три из одного» иначе отклонял
+    бы фикстуру, и тест про бюджет падал бы по причине, к бюджету отношения не имеющей.
+    """
+    counts = {
+        Player.Position.GOALKEEPER: 3,
+        Player.Position.DEFENDER: 7,
+        Player.Position.MIDFIELDER: 7,
+        Player.Position.FORWARD: 5,
+    }
+    roster: dict[str, list[Player]] = {}
+    number = 0
+    for position, count in counts.items():
+        roster[position] = []
+        for _ in range(count):
+            number += 1
+            player = Player.objects.create(
+                first_name="Игрок",
+                last_name=f"Прайс{number:02d}",
+                position=position,
+                jersey_number=number,
+                team=Squad.own_club(number),
+            )
+            PlayerPrice.objects.create(
+                series=series, player=player, price=Decimal("5.0"), position=position
+            )
+            roster[position].append(player)
+    return roster
+
+
+@pytest.fixture
 def fantasy_team_factory(series: FantasySeries):  # type: ignore[no-untyped-def]
     """Команда пользователя со своим составом на тур.
 
