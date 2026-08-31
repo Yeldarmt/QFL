@@ -504,13 +504,29 @@ class FantasyRoundScore(TimestampedModel):
     знает ничего. Пишет его пересчёт (`recalculation._write_scores`) — там итоги всех команд
     тура уже собраны в памяти, поэтому место стоит ноль дополнительных запросов.
 
-    Пусто у команды, которая в туре не играла: строки итога у неё нет вовсе.
+    Пусто у команды, которая в туре не играла: строки итога у неё нет вовсе. Исключений два:
+    штраф за трансферы и ручная корректировка — они списаны решением человека, а не игрой, и
+    существуют до первого начисления.
+
+    `total` — единственное число, которое читают все витрины: таблица лиги, сумма за серию и
+    расшифровка (`leagues.py`, `teams.py`). Поэтому ручная корректировка складывается именно
+    сюда: иначе её пришлось бы прибавлять в трёх местах, и первое забытое место означало бы
+    разные очки одной команды на разных экранах.
     """
 
     team = models.ForeignKey(FantasyTeam, on_delete=models.CASCADE, related_name="round_scores")
     round = models.ForeignKey(FantasyRound, on_delete=models.CASCADE, related_name="scores")
     points = models.SmallIntegerField(default=0)
     transfer_cost = models.PositiveSmallIntegerField(default=0)
+
+    # Сумма неотменённых ручных корректировок тура (§4.3). Хранится отдельно от `total`, а не
+    # растворяется в нём, по двум причинам. Во-первых, узкий путь применения корректировки
+    # (`recalculation.apply_adjustments`) обязан работать и на зафиксированном туре, где
+    # начислений заново не считают: без прежней суммы под рукой он не смог бы заменить её на
+    # новую, не пересчитывая всё. Во-вторых, расшифровка обязана показать пользователю, откуда
+    # взялась разница между суммой видимых строк и итогом (§4.3).
+    adjustment = models.SmallIntegerField(default=0)
+
     total = models.SmallIntegerField(default=0)
     rank = models.PositiveIntegerField(null=True, blank=True)
 
@@ -524,6 +540,101 @@ class FantasyRoundScore(TimestampedModel):
 
     def __str__(self) -> str:
         return f"Команда {self.team_id}, тур {self.round_id}: {self.total}"
+
+
+class FantasyPointsAdjustment(TimestampedModel):
+    """Ручная корректировка очков команды за тур — с обязательным комментарием и логом (§4.3).
+
+    **Почему отдельная таблица, а не правка начисления или итога.** Пересчёт есть функция от
+    данных: он удаляет начисления тура и считает их заново каждые пять минут, поэтому правка
+    строки `FantasyPointsEntry` исчезла бы молча — то есть сломала бы ровно ту метрику (§1.3,
+    ноль расхождений с ручным расчётом), ради которой экран и заводится. Здесь корректировка
+    становится **входными данными** пересчёта, а не его результатом: сколько раз его ни
+    запусти, он сложит ту же сумму поверх тех же начислений, и свойство §4.3 остаётся целым.
+
+    **Строка неизменяема после создания.** Править её нельзя (`has_change_permission = False`
+    в админке), отменять — можно, и отмена не удаляет запись, а проставляет `cancelled_at`.
+    Благодаря этому сама таблица и есть требуемый §4.3 лог: автор, время, тур, команда, дельта
+    и комментарий видны в ней, а не собираются по журналу админки. Вторая сущность для лога
+    не нужна.
+
+    Автор и отменивший держатся `PROTECT`: удаление сотрудника не имеет права стирать след
+    того, кто менял пользователю очки.
+    """
+
+    team = models.ForeignKey(
+        FantasyTeam, on_delete=models.CASCADE, related_name="points_adjustments"
+    )
+    round = models.ForeignKey(
+        FantasyRound, on_delete=models.CASCADE, related_name="points_adjustments"
+    )
+
+    # Со знаком: корректировка и добавляет, и снимает очки. Ноль запрещён констрейнтом —
+    # запись, ничего не меняющая, означала бы либо опечатку, либо комментарий не по адресу.
+    delta = models.SmallIntegerField()
+
+    # Обязателен по §4.3 и по существу: корректировка без причины неотличима от произвола, а
+    # разбирать спор через полгода будет не тот человек, который её внёс.
+    comment = models.TextField()
+
+    author = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="fantasy_adjustments_made",
+    )
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+    cancelled_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="fantasy_adjustments_cancelled",
+    )
+
+    class Meta:
+        verbose_name = "корректировка очков"
+        verbose_name_plural = "корректировки очков"
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["round", "team"])]
+        constraints = [
+            models.CheckConstraint(
+                condition=~models.Q(delta=0), name="fantasypointsadjustment_delta_not_zero"
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(comment=""), name="fantasypointsadjustment_comment_required"
+            ),
+            # Отмена — это пара «когда и кто». Половина пары означала бы запись, по которой
+            # нельзя ответить на главный вопрос лога: кто это сделал.
+            models.CheckConstraint(
+                condition=models.Q(cancelled_at__isnull=True, cancelled_by__isnull=True)
+                | models.Q(cancelled_at__isnull=False, cancelled_by__isnull=False),
+                name="fantasypointsadjustment_cancellation_complete",
+            ),
+        ]
+
+    @property
+    def is_cancelled(self) -> bool:
+        return self.cancelled_at is not None
+
+    def clean(self) -> None:
+        """Проверки формы админки: непустой комментарий, ненулевая дельта, своя серия.
+
+        Констрейнты выше ловят то же самое, но `IntegrityError` — это 500 и потерянная форма,
+        а здесь человек должен увидеть, что именно он заполнил не так.
+        """
+        errors: dict[str, str] = {}
+        if not self.comment.strip():
+            errors["comment"] = "Комментарий обязателен: корректировка без причины неразбираема."
+        if self.delta == 0:
+            errors["delta"] = "Ноль ничего не меняет — либо укажите дельту, либо не сохраняйте."
+        if self.team_id and self.round_id and self.team.series_id != self.round.series_id:
+            errors["round"] = "Тур принадлежит другой серии, чем команда."
+        if errors:
+            raise ValidationError(errors)
+
+    def __str__(self) -> str:
+        sign = "+" if self.delta > 0 else ""
+        return f"{sign}{self.delta} команде {self.team_id} за тур {self.round_id}"
 
 
 class FantasyLeague(TimestampedModel):

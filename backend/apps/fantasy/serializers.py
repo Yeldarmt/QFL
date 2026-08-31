@@ -12,6 +12,7 @@ from rest_framework import serializers
 
 from apps.catalog.serializers import PlayerShortSerializer, TeamShortSerializer
 from apps.fantasy import series as series_selectors
+from apps.fantasy.adjustments import ADJUSTMENT_CODE
 from apps.fantasy.leagues import LeagueCard
 from apps.fantasy.models import (
     FantasyLeague,
@@ -236,12 +237,30 @@ class PointsEntrySerializer(serializers.ModelSerializer[FantasyPointsEntry]):
         fields = ("id", "player", "match", "event", "rule_code", "points", "is_voided")
 
 
+class PointsAdjustmentSerializer(serializers.Serializer[dict[str, Any]]):
+    """Ручная корректировка очков в расшифровке тура (§4.3).
+
+    Показывается пользователю, а не прячется в итоге, по той же причине, по которой §4.3
+    вообще требует расшифровки: сумма видимых строк обязана сходиться с итогом. Молчаливая
+    разница выглядела бы багом движка ровно в тот момент, когда движок как раз поправили.
+
+    `code`, а не `rule_code`: правилом начисления корректировка не является, в `ScoringRules`
+    её нет, и искать её там не нужно. Подпись клиент берёт из ARB по этому коду.
+
+    Комментария администратора здесь нет намеренно — он написан по-русски и остаётся
+    внутренним (решение kickoff этапа 6).
+    """
+
+    code = serializers.CharField(read_only=True)
+    points = serializers.IntegerField(read_only=True)
+
+
 class RoundPointsSerializer(serializers.Serializer[RoundPoints]):
     """Расшифровка очков команды за тур (§6.3).
 
-    Итог тура (`points`, `transfer_cost`, `total`, `rank`) приходит из `FantasyRoundScore` и
-    может отсутствовать: строки нет, пока тур не пересчитывали ни разу. `null` здесь честнее
-    нуля — «ещё не считали» и «набрал ноль» для пользователя разные вещи.
+    Итог тура (`points`, `transfer_cost`, `adjustment`, `total`, `rank`) приходит из
+    `FantasyRoundScore` и может отсутствовать: строки нет, пока тур не пересчитывали ни разу.
+    `null` здесь честнее нуля — «ещё не считали» и «набрал ноль» для пользователя разные вещи.
     """
 
     round = FantasyRoundShortSerializer(source="fantasy_round", read_only=True)
@@ -252,6 +271,7 @@ class RoundPointsSerializer(serializers.Serializer[RoundPoints]):
     chip = serializers.ChoiceField(choices=Chip.choices, read_only=True, allow_null=True)
     points = serializers.SerializerMethodField()
     transfer_cost = serializers.SerializerMethodField()
+    adjustment = serializers.SerializerMethodField()
     total = serializers.SerializerMethodField()
     rank = serializers.SerializerMethodField()
 
@@ -263,13 +283,25 @@ class RoundPointsSerializer(serializers.Serializer[RoundPoints]):
     def get_transfer_cost(self, obj: RoundPoints) -> int | None:
         return obj.score.transfer_cost if obj.score else None
 
+    @extend_schema_field(PointsAdjustmentSerializer(allow_null=True))
+    def get_adjustment(self, obj: RoundPoints) -> dict[str, Any] | None:
+        """Строка ручной корректировки — или `null`, если очки никто не правил.
+
+        Корректировок за тур может быть несколько (спор разбирают по частям); пользователю
+        едет их сумма, история правок остаётся администратору. Отменённые сюда не попадают
+        вовсе — иначе строка спорила бы с итогом, который к ним уже вернулся.
+        """
+        if obj.score is None or obj.score.adjustment == 0:
+            return None
+        return {"code": ADJUSTMENT_CODE, "points": obj.score.adjustment}
+
     @extend_schema_field(serializers.IntegerField(allow_null=True))
     def get_total(self, obj: RoundPoints) -> int | None:
         return obj.score.total if obj.score else None
 
     @extend_schema_field(serializers.IntegerField(allow_null=True))
     def get_rank(self, obj: RoundPoints) -> int | None:
-        """Место в туре. Пусто, пока его никто не считает, — этим займётся этап 5."""
+        """Место команды за этот тур в общей таблице серии (пишет его пересчёт)."""
         return obj.score.rank if obj.score else None
 
 

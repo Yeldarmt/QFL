@@ -2,10 +2,12 @@
 
 §4.3 называет эту часть самой важной технически, и требование к ней ровно одно:
 **повторный запуск на тех же данных даёт тот же результат**. Здесь это обеспечено
-конструкцией, а не аккуратностью — пересчёт целиком является функцией от данных матчей и
-составов. Ничего «накопленного» между запусками нет: начисления тура удаляются и
-считаются заново, включая начисления за отменённые после VAR события (`Award.is_voided`),
-поэтому третий запуск не может отличаться от первого.
+конструкцией, а не аккуратностью — пересчёт целиком является функцией от данных матчей,
+составов и ручных корректировок. Ничего «накопленного» между запусками нет: начисления тура
+удаляются и считаются заново, включая начисления за отменённые после VAR события
+(`Award.is_voided`), поэтому третий запуск не может отличаться от первого. Ручная
+корректировка (§4.3) свойство не ломает именно потому, что входит сюда данными, а не
+правкой результата.
 
 Статус тура выводится из матчей, а не хранится как результат последовательности событий:
 `live → provisional`, а `final` ставит только администратор. Вывод из данных переживает
@@ -20,6 +22,7 @@ from django.db import transaction
 from django.db.models import Sum
 from django.utils import timezone
 
+from apps.fantasy.adjustments import active_adjustments
 from apps.fantasy.lineup import effective_squad
 from apps.fantasy.models import (
     FantasyPointsEntry,
@@ -121,6 +124,106 @@ def recalculate_round(fantasy_round: FantasyRound) -> RoundRecalculation:
     )
 
 
+@transaction.atomic
+def apply_adjustments(fantasy_round: FantasyRound) -> dict[int, int]:
+    """Применить ручные корректировки тура к итогам, не пересчитывая начисления (§4.3).
+
+    Узкий путь рядом с полным пересчётом нужен по одной причине: `recalculate_round`
+    зафиксированный тур не трогает вовсе, а главный случай корректировки — как раз
+    зафиксированный тур. Спор разбирают через сутки после `final`, и требовать ради правки
+    расфиксации значило бы пустить поздний ответ источника переписать очки, на которых уже
+    построена таблица лиги, — то есть отменить смысл фиксации.
+
+    Поэтому здесь пересчитывается ровно то, что зависит от корректировки: её сумма в строке
+    итога, сам итог и места команд в туре. Начисления не читаются и не пишутся, и `final`
+    продолжает защищать их от источника, не запирая администратора.
+
+    Итог правится разностью (`total - прежняя сумма + новая`), а не собирается из слагаемых
+    заново: лишние очки капитана в строке отдельно не хранятся, и вывести их обратно из
+    `points` было бы вторым, расходящимся определением итога.
+
+    Тур блокируется тем же `select_for_update`, что и в полном пересчёте: иначе тик,
+    начавшийся между чтением сумм и записью итогов, затёр бы корректировку своей версией
+    строки. Возвращает изменившиеся дельты — тем же словарём, что `RoundRecalculation.changed`,
+    чтобы корректирующему пушу недели 7 было всё равно, откуда пришло изменение.
+    """
+    locked = FantasyRound.objects.select_for_update().get(pk=fantasy_round.pk)
+    totals = active_adjustments(locked)
+    rows = list(FantasyRoundScore.objects.filter(round=locked))
+    known = {row.team_id for row in rows}
+    rows.extend(
+        FantasyRoundScore(team_id=team_id, round=locked)
+        for team_id, delta in totals.items()
+        if team_id not in known and delta
+    )
+
+    changed: dict[int, int] = {}
+    for row in rows:
+        delta = totals.get(row.team_id, 0)
+        if delta == row.adjustment:
+            continue
+        changed[row.team_id] = delta - row.adjustment
+        row.total = row.total - row.adjustment + delta
+        row.adjustment = delta
+
+    groundless = _groundless(locked, rows, changed)
+    rows = [row for row in rows if row.team_id not in groundless]
+
+    # Места пересчитываются всегда, даже когда своя сумма команды не изменилась: корректировка
+    # одной команде двигает в туре всех, кто стоял рядом с ней в таблице.
+    ranks = _ranks({row.team_id: row.total for row in rows})
+    for row in rows:
+        row.rank = ranks[row.team_id]
+
+    FantasyRoundScore.objects.bulk_create(
+        rows,
+        update_conflicts=True,
+        unique_fields=["team", "round"],
+        update_fields=["adjustment", "total", "rank", "updated_at"],
+    )
+    if groundless:
+        FantasyRoundScore.objects.filter(round=locked, team_id__in=groundless).delete()
+    return changed
+
+
+def _groundless(
+    fantasy_round: FantasyRound, rows: list[FantasyRoundScore], changed: dict[int, int]
+) -> set[int]:
+    """Команды, чья строка итога после отмены корректировки осталась стоять ни на чём.
+
+    Основание у строки то же, что в `_team_scores`: хотя бы одно неотменённое начисление,
+    штраф за трансферы или действующая корректировка. Правило то же, а спрашивается иначе —
+    запросом, а не из памяти, — потому что узкий путь корректировки начислений не читает
+    вовсе; это вторая и последняя его запись.
+
+    Без уборки строка «сыграл и набрал ноль» оставалась бы у команды, которая в туре не
+    играла, и разница эта видна пользователю прямо: расшифровка отдаёт `total: null` тому,
+    кто не играл, и `total: 0` тому, кто играл и не набрал. На незафиксированном туре лишнюю
+    строку убрал бы следующий полный пересчёт, но зафиксированный он не трогает вовсе —
+    значит убирать надо здесь, иначе ноль останется навсегда.
+
+    Кандидаты — только те, у кого корректировка в этом вызове обнулилась: строку, которой
+    корректировка не касалась, завёл полный пересчёт, и основание у неё своё. Поэтому
+    запросом дело кончается редко, а не на каждой правке.
+    """
+    candidates = {
+        row.team_id
+        for row in rows
+        if row.team_id in changed
+        and row.adjustment == 0
+        and row.points == 0
+        and row.transfer_cost == 0
+    }
+    if not candidates:
+        return set()
+    grounded = set(
+        FantasyPointsEntry.objects.filter(
+            round=fantasy_round, team_id__in=candidates, is_voided=False
+        ).values_list("team_id", flat=True)
+    )
+    return candidates - grounded
+
+
 def recalculate_active_rounds() -> dict[int, RoundRecalculation]:
     """Пересчитать все туры, которые ещё могут измениться.
 
@@ -151,10 +254,15 @@ def _write_scores(
 ) -> tuple[dict[int, int], int]:
     """Записать итог каждой команды за тур и вернуть его.
 
-    Итог собирается из трёх слоёв. `points` — то, что заработали игроки эффективного
+    Итог собирается из четырёх слоёв. `points` — то, что заработали игроки эффективного
     состава: одиннадцать стартовых с учётом автозамен, а с фишкой «скамейка в дело» — все
     пятнадцать (§4.1). `total` — то, что видит пользователь: плюс лишние очки капитана
-    (×2, с тройным капитаном ×3) и минус штраф за трансферы сверх бесплатных.
+    (×2, с тройным капитаном ×3), минус штраф за трансферы сверх бесплатных и плюс сумма
+    ручных корректировок (§4.3).
+
+    Корректировки читаются здесь как обычные входные данные — в этом весь их смысл. Пересчёт
+    остаётся функцией от данных, а значит третий его запуск подряд по-прежнему равен первому;
+    правка же строки начисления сама себя стёрла бы на следующем тике.
 
     Строки команд, у которых начислений не осталось, удаляются: команда без единого очка
     и команда, чей состав распался, — разные вещи, и нулевая строка, оставшаяся от
@@ -180,6 +288,7 @@ def _write_scores(
                 round=fantasy_round,
                 points=score.points,
                 transfer_cost=score.transfer_cost,
+                adjustment=score.adjustment,
                 total=score.total,
                 rank=ranks[team_id],
             )
@@ -187,7 +296,7 @@ def _write_scores(
         ],
         update_conflicts=True,
         unique_fields=["team", "round"],
-        update_fields=["points", "transfer_cost", "total", "rank", "updated_at"],
+        update_fields=["points", "transfer_cost", "adjustment", "total", "rank", "updated_at"],
     )
     FantasyRoundScore.objects.filter(round=fantasy_round).exclude(
         team_id__in=scored.keys()
@@ -229,6 +338,7 @@ class TeamScore:
 
     points: int
     transfer_cost: int
+    adjustment: int
     total: int
     substitutions: int
 
@@ -256,19 +366,22 @@ def _team_scores(
         squads.setdefault(row.team_id, []).append(row)
     chips = chips_of_round(fantasy_round, list(squads.keys()))
     costs = transfer_costs(fantasy_round)
+    adjustments = active_adjustments(fantasy_round)
 
     scores: dict[int, TeamScore] = {}
     for team_id, rows in squads.items():
         points_of = per_player.get(team_id)
         cost = costs.get(team_id, 0)
-        if points_of is None and not cost:
+        adjustment = adjustments.get(team_id, 0)
+        if points_of is None and not cost and not adjustment:
             # Ни одного начисления у команды — строки итога быть не должно. Ноль очков и
             # отсутствие очков различаются: первое означает сыгранный тур, второе — что
             # играть ещё нечему, и нулевая строка соврала бы про первое.
             #
             # Штраф за трансферы — исключение: он списан решением пользователя, а не игрой,
             # и виден до первого свистка. Спрятать его до появления начислений значило бы
-            # показать «−4» задним числом, когда очки уже пошли.
+            # показать «−4» задним числом, когда очки уже пошли. Ручная корректировка (§4.3) —
+            # исключение по той же причине: её тоже поставил человек, а не матч.
             continue
         points_of = points_of or {}
         squad = effective_squad(rows, appeared, positions, settled=settled, chip=chips.get(team_id))
@@ -283,8 +396,19 @@ def _team_scores(
         scores[team_id] = TeamScore(
             points=points,
             transfer_cost=cost,
-            total=points + captain_bonus - cost,
+            adjustment=adjustment,
+            total=points + captain_bonus - cost + adjustment,
             substitutions=len(squad.substitutions),
+        )
+
+    # Команда с корректировкой, но без состава в этом туре: заведена, играть начнёт позже, а
+    # очки ей уже поправили. Без этой ветки строка итога не появилась бы вовсе — корректировка
+    # молча пропала бы, то есть отказала бы ровно в том случае, ради которого экран и делается.
+    for team_id, adjustment in adjustments.items():
+        if team_id in scores or not adjustment:
+            continue
+        scores[team_id] = TeamScore(
+            points=0, transfer_cost=0, adjustment=adjustment, total=adjustment, substitutions=0
         )
     return scores
 

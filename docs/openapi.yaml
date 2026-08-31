@@ -2241,6 +2241,30 @@ components:
       - position
       - season_stats
       - team
+    PointsAdjustment:
+      type: object
+      description: |-
+        Ручная корректировка очков в расшифровке тура (§4.3).
+
+        Показывается пользователю, а не прячется в итоге, по той же причине, по которой §4.3
+        вообще требует расшифровки: сумма видимых строк обязана сходиться с итогом. Молчаливая
+        разница выглядела бы багом движка ровно в тот момент, когда движок как раз поправили.
+
+        `code`, а не `rule_code`: правилом начисления корректировка не является, в `ScoringRules`
+        её нет, и искать её там не нужно. Подпись клиент берёт из ARB по этому коду.
+
+        Комментария администратора здесь нет намеренно — он написан по-русски и остаётся
+        внутренним (решение kickoff этапа 6).
+      properties:
+        code:
+          type: string
+          readOnly: true
+        points:
+          type: integer
+          readOnly: true
+      required:
+      - code
+      - points
     PointsEntry:
       type: object
       description: |-
@@ -2325,9 +2349,9 @@ components:
       description: |-
         Расшифровка очков команды за тур (§6.3).
 
-        Итог тура (`points`, `transfer_cost`, `total`, `rank`) приходит из `FantasyRoundScore` и
-        может отсутствовать: строки нет, пока тур не пересчитывали ни разу. `null` здесь честнее
-        нуля — «ещё не считали» и «набрал ноль» для пользователя разные вещи.
+        Итог тура (`points`, `transfer_cost`, `adjustment`, `total`, `rank`) приходит из
+        `FantasyRoundScore` и может отсутствовать: строки нет, пока тур не пересчитывали ни разу.
+        `null` здесь честнее нуля — «ещё не считали» и «набрал ноль» для пользователя разные вещи.
       properties:
         round:
           allOf:
@@ -2366,6 +2390,11 @@ components:
           - integer
           - 'null'
           readOnly: true
+        adjustment:
+          oneOf:
+          - $ref: '#/components/schemas/PointsAdjustment'
+          - type: 'null'
+          readOnly: true
         total:
           type:
           - integer
@@ -2377,6 +2406,7 @@ components:
           - 'null'
           readOnly: true
       required:
+      - adjustment
       - chip
       - entries
       - matches

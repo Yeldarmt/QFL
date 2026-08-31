@@ -33,11 +33,13 @@ from apps.fantasy.leagues import (
 from apps.fantasy.models import (
     FantasyLeague,
     FantasyLeagueEntry,
+    FantasyPointsAdjustment,
     FantasyRound,
     FantasyRoundScore,
     FantasySeries,
     FantasyTeam,
 )
+from apps.fantasy.recalculation import apply_adjustments
 from apps.matches.models import Match
 
 LEAGUES = "/api/v1/fantasy/leagues/"
@@ -337,6 +339,47 @@ def test_standings_share_places_and_count_the_change_against_the_previous_round(
     assert [row["round_points"] for row in rows] == [30, 20, 1]
     # Места после первого тура: 1, 1, 3 — вот откуда +2 у третьей команды и −2 у первой.
     assert [row["place_change"] for row in rows] == [2, -1, -2]
+
+
+@pytest.mark.django_db
+def test_manual_adjustment_moves_the_league_table(
+    api: Client, active_series: FantasySeries, make_player: Any
+) -> None:
+    """Ручная корректировка (§4.3) доезжает до таблицы лиги сама, без своего кода в лигах.
+
+    Это и есть довод, по которому корректировка складывается в `FantasyRoundScore.total`, а
+    не живёт своим слоем: таблица лиги, сумма за серию и расшифровка читают одно число.
+    Проверяется здесь, а не только в тестах пересчёта, потому что «подхватится само» —
+    обещание об этом файле, и защищать его должен этот файл.
+    """
+    leader, headers = make_player(name="Алға")
+    chaser, chaser_headers = make_player(name="Батыр")
+    code = api.post(
+        LEAGUES, {"name": "Достар"}, content_type="application/json", headers=headers
+    ).json()["invite_code"]
+    api.post(JOIN, {"code": code}, content_type="application/json", headers=chaser_headers)
+
+    round_23 = scored_round(active_series, 23, days=2)
+    score(leader, round_23, 30)
+    score(chaser, round_23, 25)
+    league = FantasyLeague.objects.get(invite_code=code)
+
+    staff = get_user_model().objects.create_user(username="admin", password="x", is_staff=True)
+    FantasyPointsAdjustment.objects.create(
+        team=leader,
+        round=round_23,
+        delta=-10,
+        comment="Гол отменён судейским комитетом после апелляции.",
+        author=staff,
+    )
+    apply_adjustments(round_23)
+
+    rows = api.get(standings_url(league), headers=headers).json()["results"]
+
+    assert [(row["team"]["name"], row["place"], row["total"]) for row in rows] == [
+        ("Батыр", 1, 25),
+        ("Алға", 2, 20),
+    ]
 
 
 @pytest.mark.django_db

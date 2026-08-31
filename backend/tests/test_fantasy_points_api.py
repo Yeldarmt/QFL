@@ -21,6 +21,7 @@ from rest_framework_simplejwt.tokens import AccessToken
 
 from apps.catalog.models import Player
 from apps.fantasy.models import (
+    FantasyPointsAdjustment,
     FantasyPointsEntry,
     FantasyRound,
     FantasyRoundScore,
@@ -28,6 +29,7 @@ from apps.fantasy.models import (
     FantasySquad,
     FantasyTeam,
 )
+from apps.fantasy.recalculation import apply_adjustments
 from apps.matches.models import Match
 
 
@@ -151,8 +153,41 @@ def test_the_round_total_is_null_until_it_is_counted(
     assert counted["points"] == 51
     assert counted["transfer_cost"] == 4
     assert counted["total"] == 47
-    # Место не заполняет никто — этим займётся этап 5 (риск R6 карты фичи).
+    # Место пишет пересчёт (этап 5); здесь строка итога заведена руками и места в ней нет.
     assert counted["rank"] is None
+    # Очки никто не правил — строки корректировки в расшифровке нет вовсе.
+    assert counted["adjustment"] is None
+
+
+@pytest.mark.django_db
+def test_manual_adjustment_shows_up_as_its_own_line(
+    api: Client, closed_round: FantasyRound, series_roster: dict[str, list[Player]]
+) -> None:
+    """Ручная корректировка (§4.3) видна пользователю строкой, а не молчаливой разницей.
+
+    Иначе сумма видимых строк перестала бы сходиться с итогом, и первый спорный случай
+    выглядел бы багом движка ровно в тот момент, когда движок как раз поправили.
+
+    Комментария администратора в ответе нет намеренно: он написан по-русски и в казахском
+    интерфейсе означал бы непереводимую строку (решение kickoff этапа 6). Клиент собирает
+    подпись из ARB по машинному коду — так же, как по `rule_code` начисления.
+    """
+    team, headers = team_with_squad(closed_round.series, closed_round, series_roster, name="Қыран")
+    staff = get_user_model().objects.create_user(username="admin", password="x", is_staff=True)
+    FantasyPointsAdjustment.objects.create(
+        team=team,
+        round=closed_round,
+        delta=-3,
+        comment="Гол отменён судейским комитетом.",
+        author=staff,
+    )
+    apply_adjustments(closed_round)
+
+    payload = api.get(path(23), headers=headers).json()
+
+    assert payload["adjustment"] == {"code": "manual_adjustment", "points": -3}
+    assert payload["total"] == -3
+    assert "comment" not in payload["adjustment"]
 
 
 @pytest.mark.django_db

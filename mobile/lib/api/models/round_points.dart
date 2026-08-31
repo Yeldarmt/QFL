@@ -7,6 +7,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 import 'chip_enum.dart';
 import 'fantasy_round_short.dart';
 import 'match_list.dart';
+import 'points_adjustment.dart';
 import 'points_entry.dart';
 import 'squad.dart';
 import 'team_ref.dart';
@@ -16,9 +17,9 @@ part 'round_points.g.dart';
 
 /// Расшифровка очков команды за тур (§6.3).
 ///
-/// Итог тура (`points`, `transfer_cost`, `total`, `rank`) приходит из `FantasyRoundScore` и.
-/// может отсутствовать: строки нет, пока тур не пересчитывали ни разу. `null` здесь честнее.
-/// нуля — «ещё не считали» и «набрал ноль» для пользователя разные вещи.
+/// Итог тура (`points`, `transfer_cost`, `adjustment`, `total`, `rank`) приходит из.
+/// `FantasyRoundScore` и может отсутствовать: строки нет, пока тур не пересчитывали ни разу.
+/// `null` здесь честнее нуля — «ещё не считали» и «набрал ноль» для пользователя разные вещи.
 @Freezed()
 abstract class RoundPoints with _$RoundPoints {
   const factory RoundPoints({
@@ -31,6 +32,7 @@ abstract class RoundPoints with _$RoundPoints {
     required int? points,
     @JsonKey(name: 'transfer_cost')
     required int? transferCost,
+    required PointsAdjustment? adjustment,
     required int? total,
     required int? rank,
   }) = _RoundPoints;

@@ -40,6 +40,7 @@ export 'models/player_price.dart';
 export 'models/player_season_stats.dart';
 export 'models/player_short.dart';
 export 'models/player_with_season_stats.dart';
+export 'models/points_adjustment.dart';
 export 'models/points_entry.dart';
 export 'models/position_enum.dart';
 export 'models/round.dart';

@@ -5,7 +5,9 @@
 вручную. Без этих двух экранов оба требования выполнить нечем.
 
 Модели серии, туров и составов зарегистрированы для чтения и разбора спорных случаев:
-на неделе 4 их наполняет код, а не человек.
+их наполняет код, а не человек. Единственное исключение — ручная корректировка очков
+(§4.3): её человек как раз вносит, и экран для неё устроен так, чтобы след правки нельзя
+было ни потерять, ни переписать.
 """
 
 from typing import Any, ClassVar
@@ -13,11 +15,14 @@ from typing import Any, ClassVar
 from django.contrib import admin
 from django.db import transaction
 from django.db.models import QuerySet
+from django.forms import ModelForm
 from django.http import HttpRequest
+from django.utils import timezone
 
 from apps.fantasy.models import (
     FantasyLeague,
     FantasyLeagueEntry,
+    FantasyPointsAdjustment,
     FantasyPointsEntry,
     FantasyRound,
     FantasyRoundMatch,
@@ -29,7 +34,7 @@ from apps.fantasy.models import (
     PlayerPrice,
     ScoringRules,
 )
-from apps.fantasy.recalculation import SETTLED_STATUSES, recalculate_round
+from apps.fantasy.recalculation import SETTLED_STATUSES, apply_adjustments, recalculate_round
 from apps.fantasy.tasks import recalculate_round_points
 
 
@@ -164,11 +169,111 @@ class FantasyRoundMatchAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
     raw_id_fields = ("round", "match")
 
 
+@admin.register(FantasyPointsAdjustment)
+class FantasyPointsAdjustmentAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
+    """Ручная корректировка очков — единственный экран, где человек меняет чужой счёт (§4.3).
+
+    Экран устроен вокруг одного требования: правку нельзя потерять и нельзя переписать.
+    Отсюда три запрета. **Изменить строку нельзя** — иначе «дельта −3, комментарий: ошибка
+    протокола» через месяц превращалась бы в «+3, комментарий: уточнение» без следа, и лог
+    переставал бы быть логом. **Удалить строку нельзя** — по той же причине. **Отменить
+    можно** действием: сумма перестаёт учитываться, запись остаётся с автором и временем
+    отмены. Благодаря этому сама таблица и есть требуемый §4.3 лог; штатный `LogEntry`
+    админка пишет сверху и остаётся вторым, независимым следом.
+
+    Автор не спрашивается формой, а берётся из сессии: поле, которое можно заполнить руками,
+    в логе не стоит ничего.
+
+    После каждой правки итоги тура применяются сразу (`apply_adjustments`), а не ждут
+    регулярного пересчёта. Ждать нечего в прямом смысле: зафиксированный тур пересчёт не
+    трогает вовсе, а именно он и есть главный случай корректировки.
+    """
+
+    list_display = (
+        "created_at",
+        "round",
+        "team",
+        "delta",
+        "comment",
+        "author",
+        "cancelled_at",
+        "cancelled_by",
+    )
+    list_filter = (
+        "round__series",
+        "round",
+        ("cancelled_at", admin.EmptyFieldListFilter),
+        # `RelatedOnly`, а не обычный фильтр по автору: обычный собирает выпадающий список из
+        # ВСЕХ пользователей, а `User` здесь — это игроки, которых десятки тысяч. Авторов
+        # корректировок при этом единицы, и список должен состоять из них.
+        ("author", admin.RelatedOnlyFieldListFilter),
+    )
+    search_fields = ("team__name", "comment")
+    raw_id_fields = ("team", "round")
+    # Автор и отмена в форму не попадают: первое ставит сессия, второе — действие.
+    fields = ("round", "team", "delta", "comment")
+    actions = ("cancel_adjustments",)
+
+    def get_queryset(self, request: HttpRequest) -> QuerySet[FantasyPointsAdjustment]:
+        return (
+            super().get_queryset(request).select_related("round", "team", "author", "cancelled_by")
+        )
+
+    def has_change_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        return False
+
+    def has_delete_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        return False
+
+    def save_model(
+        self,
+        request: HttpRequest,
+        obj: FantasyPointsAdjustment,
+        form: ModelForm,  # type: ignore[type-arg]
+        change: bool,
+    ) -> None:
+        with transaction.atomic():
+            obj.author = request.user  # type: ignore[assignment]
+            super().save_model(request, obj, form, change)
+            changed = apply_adjustments(obj.round)
+        self.message_user(
+            request,
+            f"Корректировка внесена. Итог тура пересчитан у команд: {len(changed)}.",
+        )
+
+    @admin.action(description="Отменить корректировку (запись останется в логе)")
+    def cancel_adjustments(
+        self, request: HttpRequest, queryset: QuerySet[FantasyPointsAdjustment]
+    ) -> None:
+        """Отменить выбранные корректировки: итог возвращается к расчётному, след остаётся.
+
+        Уже отменённые пропускаются молча, а не отменяются повторно: второй отменивший
+        затёр бы в логе имя первого.
+        """
+        cancelled = 0
+        rounds: dict[int, FantasyRound] = {}
+        with transaction.atomic():
+            for adjustment in queryset.filter(cancelled_at__isnull=True):
+                adjustment.cancelled_at = timezone.now()
+                adjustment.cancelled_by = request.user  # type: ignore[assignment]
+                adjustment.save(update_fields=["cancelled_at", "cancelled_by", "updated_at"])
+                rounds[adjustment.round_id] = adjustment.round
+                cancelled += 1
+            for fantasy_round in rounds.values():
+                apply_adjustments(fantasy_round)
+        self.message_user(
+            request,
+            f"Отменено корректировок: {cancelled}. Итоги затронутых туров: {len(rounds)}.",
+        )
+
+
 class ReadOnlyAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
     """Только чтение: эти таблицы наполняет движок, и правка руками их рассогласует.
 
-    Ручная корректировка очков (§4.3) появится отдельным экраном с обязательным
-    комментарием и логом — она не то же самое, что правка строки в таблице.
+    Ручная корректировка очков (§4.3) идёт отдельным экраном
+    (`FantasyPointsAdjustmentAdmin`) с обязательным комментарием и логом — она не то же
+    самое, что правка строки в таблице, и правкой строки быть не может: пересчёт считает
+    начисления заново каждые пять минут и стёр бы её молча.
     """
 
     def has_add_permission(self, request: HttpRequest) -> bool:
@@ -207,7 +312,7 @@ class FantasyPointsEntryAdmin(ReadOnlyAdmin):
 
 @admin.register(FantasyRoundScore)
 class FantasyRoundScoreAdmin(ReadOnlyAdmin):
-    list_display = ("team", "round", "points", "transfer_cost", "total", "rank")
+    list_display = ("team", "round", "points", "transfer_cost", "adjustment", "total", "rank")
     list_filter = ("round",)
 
 
