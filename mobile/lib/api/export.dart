@@ -5,8 +5,13 @@
 // Clients
 export 'clients/v1_client.dart';
 // Data classes
+export 'models/api_error.dart';
 export 'models/config.dart';
 export 'models/event_type_enum.dart';
+export 'models/fantasy_round_short.dart';
+export 'models/fantasy_round_status_enum.dart';
+export 'models/fantasy_series.dart';
+export 'models/fantasy_series_status_enum.dart';
 export 'models/field_type_enum.dart';
 export 'models/kind_enum.dart';
 export 'models/lineup_slot.dart';

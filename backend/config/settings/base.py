@@ -140,6 +140,8 @@ AUTH_USER_MODEL = "accounts.User"
 
 REST_FRAMEWORK = {
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    # Одна форма ошибки на весь API: `{code, detail, fields}` (§6.3, решение W5).
+    "EXCEPTION_HANDLER": "config.exceptions.qfl_exception_handler",
     "DEFAULT_AUTHENTICATION_CLASSES": (
         "rest_framework_simplejwt.authentication.JWTAuthentication",
     ),
@@ -167,6 +169,12 @@ SPECTACULAR_SETTINGS = {
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
     "OAS_VERSION": "3.1.0",
+    # Имена перечислений закреплены руками — почему именно так, объяснено в `config/schema.py`.
+    "ENUM_NAME_OVERRIDES": {
+        "StatusEnum": "config.schema.MATCH_STATUS",
+        "FantasyRoundStatusEnum": "config.schema.FANTASY_ROUND_STATUS",
+        "FantasySeriesStatusEnum": "config.schema.FANTASY_SERIES_STATUS",
+    },
 }
 
 # Сезон, который синхронизируют задачи ingest. В настройках, а не константой в задачах:

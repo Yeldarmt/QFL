@@ -12,12 +12,15 @@ from django.db import models
 from django.utils import timezone
 
 from apps.catalog.models import Player
+from apps.fantasy.errors import FantasyError
 from apps.fantasy.rules import ScoringRulesError, validate_rules
 from apps.models_base import LocalizedNameModel, TimestampedModel
 
 
-class RoundLockedError(ValidationError):
+class RoundLockedError(FantasyError):
     """Тур заморожен: дедлайн прошёл, правки закрыты (§4.1)."""
+
+    default_code = "round_locked"
 
 
 class FantasySeries(LocalizedNameModel, TimestampedModel):

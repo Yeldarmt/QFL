@@ -16,5 +16,8 @@ router.register("players", PlayerViewSet, basename="player")
 
 urlpatterns = [
     path("config/", ConfigView.as_view(), name="config"),
+    # Фэнтези своим модулем, а не в общем роутере: §6.3 задаёт ему собственное дерево
+    # путей («моя команда», лиги, туры), которое `DefaultRouter` не выражает.
+    path("fantasy/", include("apps.fantasy.urls")),
     path("", include(router.urls)),
 ]

@@ -23,10 +23,10 @@
 
 from dataclasses import dataclass
 
-from django.core.exceptions import ValidationError
 from django.db import models, transaction
 from django.db.models import Count, QuerySet
 
+from apps.fantasy.errors import FantasyError
 from apps.fantasy.models import (
     FantasyRound,
     FantasySeries,
@@ -56,8 +56,10 @@ class Chip(models.TextChoices):
     WILDCARD = "wildcard", "Wildcard"
 
 
-class ChipError(ValidationError):
+class ChipError(FantasyError):
     """Фишку нельзя сыграть: уже потрачена в серии, недоступна или тур занят другой."""
+
+    default_code = "chip_unavailable"
 
 
 @dataclass(frozen=True, slots=True)
@@ -137,7 +139,7 @@ def play_chip(team: FantasyTeam, fantasy_round: FantasyRound, chip: str) -> None
     locked = FantasyTeam.objects.select_for_update().get(pk=team.pk)
     spent_on = locked.chips_used.get(chip)
     if spent_on is not None and spent_on != fantasy_round.pk:
-        raise ChipError(f"Фишка «{Chip(chip).label}» уже сыграна в этой серии.")
+        raise ChipError(f"Фишка «{Chip(chip).label}» уже сыграна в этой серии.", code="chip_spent")
     # Одна фишка на тур. §4.1 этого прямо не запрещает, но и не разрешает совмещать, а
     # «скамейка в дело» вместе с тройным капитаном — это разовый всплеск, который не с чем
     # сравнивать в таблице лиги. Запрет обратим (снять его позже никого не обидит),

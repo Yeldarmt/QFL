@@ -12,6 +12,18 @@ from typing import Any
 from rest_framework.exceptions import ValidationError
 
 
+class InvalidParameterError(ValidationError):
+    """Ошибка в query-параметре запроса.
+
+    Свой класс, а не голый `ValidationError`, ради машинного кода: клиент отличает
+    «неверный параметр» от «неверное тело запроса» по коду, а не по тому, какие ключи
+    оказались в `fields`. Разбор параметров живёт в одном месте, поэтому и код один.
+    """
+
+    default_code = "invalid_parameter"
+    default_detail = "Ошибка в параметрах запроса."
+
+
 def int_param(params: dict[str, str] | Any, name: str) -> int | None:
     """Целочисленный параметр или `None`, если он не передан.
 
@@ -23,7 +35,7 @@ def int_param(params: dict[str, str] | Any, name: str) -> int | None:
     try:
         return int(raw)
     except (TypeError, ValueError):
-        raise ValidationError({name: f"ожидается целое число, получено {raw!r}"}) from None
+        raise InvalidParameterError({name: f"ожидается целое число, получено {raw!r}"}) from None
 
 
 def choice_param(params: dict[str, str] | Any, name: str, allowed: Iterable[str]) -> str | None:
@@ -37,5 +49,5 @@ def choice_param(params: dict[str, str] | Any, name: str, allowed: Iterable[str]
         return None
     allowed = tuple(allowed)
     if raw not in allowed:
-        raise ValidationError({name: f"допустимые значения: {', '.join(allowed)}"})
+        raise InvalidParameterError({name: f"допустимые значения: {', '.join(allowed)}"})
     return raw

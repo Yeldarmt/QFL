@@ -19,6 +19,28 @@ paths:
               schema:
                 $ref: '#/components/schemas/Config'
           description: ''
+  /api/v1/fantasy/series/current/:
+    get:
+      operationId: v1_fantasy_series_current_retrieve
+      description: Серия, в которую играют сейчас (§6.3).
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FantasySeries'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
   /api/v1/matches/:
     get:
       operationId: v1_matches_list
@@ -67,6 +89,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PaginatedMatchListList'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
           description: ''
   /api/v1/matches/{id}/:
     get:
@@ -132,6 +160,12 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/Round'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
           description: ''
   /api/v1/players/:
     get:
@@ -199,6 +233,12 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/Standing'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
           description: ''
   /api/v1/standings/{id}/:
     get:
@@ -288,6 +328,29 @@ paths:
           description: ''
 components:
   schemas:
+    ApiError:
+      type: object
+      properties:
+        code:
+          type: string
+          description: 'Машинный код отказа: по нему клиент выбирает подпись из локалей.'
+        detail:
+          type: string
+          description: 'Пояснение для разработчика и админки. Пользователю не показывается:
+            текст русский, а интерфейс по умолчанию казахский.'
+        fields:
+          type:
+          - object
+          - 'null'
+          additionalProperties:
+            type: array
+            items:
+              type: string
+          description: Сообщения по полям, если отказ относится к полям запроса.
+      required:
+      - code
+      - detail
+      - fields
     Config:
       type: object
       properties:
@@ -354,6 +417,112 @@ components:
         * `second_yellow` - Вторая жёлтая
         * `red_card` - Красная карточка
         * `substitution` - Замена
+    FantasyRoundShort:
+      type: object
+      description: 'Тур серии там, где он вложен: номер, дедлайн, статус очков.'
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        round:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        deadline_at:
+          type: string
+          format: date-time
+        status:
+          $ref: '#/components/schemas/FantasyRoundStatusEnum'
+      required:
+      - deadline_at
+      - id
+      - round
+    FantasyRoundStatusEnum:
+      enum:
+      - upcoming
+      - locked
+      - live
+      - provisional
+      - final
+      type: string
+      description: |-
+        * `upcoming` - Впереди
+        * `locked` - Составы заморожены
+        * `live` - Идут матчи
+        * `provisional` - Очки предварительные
+        * `final` - Очки зафиксированы
+    FantasySeries:
+      type: object
+      description: |-
+        Серия целиком: витрина, обратный отсчёт и доступность Wildcard в одном ответе.
+
+        Текущий тур вложен, а не вынесен отдельным запросом: обратный отсчёт до дедлайна нужен
+        каждому экрану фэнтези (§8), и второй поход в сеть ради двух полей на слабой сети (§3.2)
+        заметен.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        name_kk:
+          type: string
+          maxLength: 200
+        name_ru:
+          type: string
+          maxLength: 200
+        name_en:
+          type: string
+          maxLength: 200
+        season:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        start_round:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        end_round:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        budget:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,5}(?:\.\d{0,1})?$
+        status:
+          $ref: '#/components/schemas/FantasySeriesStatusEnum'
+        wildcard_available:
+          type: boolean
+          description: 'Даёт ли серия Wildcard (§4.1: длиннее восьми туров) — по числу
+            созданных туров.'
+          readOnly: true
+        current_round:
+          oneOf:
+          - $ref: '#/components/schemas/FantasyRoundShort'
+          - type: 'null'
+          readOnly: true
+      required:
+      - budget
+      - current_round
+      - end_round
+      - id
+      - name
+      - name_ru
+      - season
+      - start_round
+      - wildcard_available
+    FantasySeriesStatusEnum:
+      enum:
+      - draft
+      - active
+      - finished
+      type: string
+      description: |-
+        * `draft` - Черновик
+        * `active` - Идёт
+        * `finished` - Завершена
     FieldTypeEnum:
       enum:
       - natural

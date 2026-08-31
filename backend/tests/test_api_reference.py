@@ -15,12 +15,6 @@ from apps.matches.models import Match
 from apps.standings.models import StandingZone
 
 
-@pytest.fixture
-def seeded_api(db: None) -> Client:
-    call_command("seed_mock")
-    return Client()
-
-
 @pytest.mark.django_db
 def test_matches_list_filters_by_round(seeded_api: Client) -> None:
     response = seeded_api.get("/api/v1/matches/", {"round": 1})

@@ -6,6 +6,7 @@ import 'package:dio/dio.dart';
 import 'package:retrofit/retrofit.dart';
 
 import '../models/config.dart';
+import '../models/fantasy_series.dart';
 import '../models/match_detail.dart';
 import '../models/match_list.dart';
 import '../models/paginated_match_list_list.dart';
@@ -25,6 +26,10 @@ abstract class V1Client {
 
   @GET('/api/v1/config/')
   Future<Config> v1ConfigRetrieve();
+
+  /// Серия, в которую играют сейчас (§6.3).
+  @GET('/api/v1/fantasy/series/current/')
+  Future<FantasySeries> v1FantasySeriesCurrentRetrieve();
 
   /// [cursor] - Нәтижелерді беттеуге арналған курсор мәні.
   ///

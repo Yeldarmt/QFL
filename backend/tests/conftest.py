@@ -12,6 +12,8 @@ from decimal import Decimal
 import pytest
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
+from django.core.management import call_command
+from django.test import Client
 from pytest_django.fixtures import SettingsWrapper
 
 from apps.catalog.models import Player, Team, Tournament
@@ -42,6 +44,17 @@ def isolated_cache(settings: SettingsWrapper) -> None:
         }
     }
     cache.clear()
+
+
+@pytest.fixture
+def seeded_api(db: None) -> Client:
+    """Клиент к API с загруженными фикстурами сезона: сеть не трогается.
+
+    Живёт здесь, а не в файле тестов справочной части: с недели 5 те же данные нужны
+    тестам ошибок и эндпоинтов фэнтези, а вторая копия фикстуры разошлась бы с первой.
+    """
+    call_command("seed_mock")
+    return Client()
 
 
 @pytest.fixture

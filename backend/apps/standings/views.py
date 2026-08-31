@@ -7,6 +7,7 @@ from rest_framework import viewsets
 from apps.matches import services
 from apps.standings.models import Standing
 from apps.standings.serializers import StandingSerializer
+from config.exceptions import API_ERROR
 from config.query_params import int_param
 
 
@@ -15,7 +16,8 @@ from config.query_params import int_param
 # обещает поведение, которого нет в коде.
 @extend_schema_view(
     list=extend_schema(
-        parameters=[OpenApiParameter("season", int, description="Сезон, по умолчанию текущий")]
+        parameters=[OpenApiParameter("season", int, description="Сезон, по умолчанию текущий")],
+        responses={200: StandingSerializer(many=True), 400: API_ERROR},
     )
 )
 class StandingViewSet(viewsets.ReadOnlyModelViewSet[Standing]):

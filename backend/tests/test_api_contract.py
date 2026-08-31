@@ -112,3 +112,68 @@ def test_blank_string_is_not_a_value_of_any_enum(schema: dict[str, Any]) -> None
 
     assert variants == {"FieldTypeEnum", "NullEnum"}
     assert schema["components"]["schemas"]["NullEnum"] == {"type": "null"}
+
+
+def test_error_shape_is_part_of_the_contract(schema: dict[str, Any]) -> None:
+    """Ошибка, которую клиент обязан обработать, описана компонентом, а не устно.
+
+    До недели 5 ошибочных ответов в схеме не было ни одного, и форму тела клиент знал
+    только из чужой памяти. Теперь `ApiError` — такая же часть контракта, как успешный
+    ответ: из него генерируется модель, а не разбор `Map` руками.
+    """
+    api_error = schema["components"]["schemas"]["ApiError"]
+
+    assert set(api_error["properties"]) == {"code", "detail", "fields"}
+    assert set(api_error["required"]) == {"code", "detail", "fields"}
+
+
+def test_error_fields_are_nullable_in_the_declared_oas_version(schema: dict[str, Any]) -> None:
+    """`fields` пуст у отказов, не относящихся к полям, — и это выражено средствами 3.1.
+
+    Та же ловушка, что с `next`/`previous` у страницы: `nullable: true` в 3.1 молча
+    игнорируется, и сгенерированный клиент считал бы поле обязательным объектом, падая на
+    разборе штатного отказа вроде `round_locked`.
+    """
+    fields = schema["components"]["schemas"]["ApiError"]["properties"]["fields"]
+
+    assert fields["type"] == ["object", "null"]
+    assert "nullable" not in fields
+
+
+@pytest.mark.parametrize(
+    ("path", "code"),
+    [
+        ("/api/v1/matches/", "400"),
+        ("/api/v1/matches/rounds/", "400"),
+        ("/api/v1/standings/", "400"),
+        ("/api/v1/fantasy/series/current/", "404"),
+    ],
+)
+def test_operations_declare_the_error_they_can_return(
+    schema: dict[str, Any], path: str, code: str
+) -> None:
+    """Отказ, который эндпоинт действительно отдаёт, объявлен у него в схеме.
+
+    Объявляется ровно то, что происходит: список матчей отвечает 400 на нечисловой
+    `?season=`, а серия — 404, пока ни одна не запущена. Приписывать 400 эндпоинту без
+    параметров значило бы описать в контракте отказ, которого не бывает.
+    """
+    response = schema["paths"][path]["get"]["responses"][code]
+    ref = response["content"]["application/json"]["schema"]["$ref"]
+
+    assert ref.rsplit("/", 1)[-1] == "ApiError"
+
+
+def test_match_status_enum_keeps_its_name(schema: dict[str, Any]) -> None:
+    """Имя перечисления — часть контракта: по нему назван класс в Dart-клиенте.
+
+    `drf-spectacular` выводит имя из имени поля, и появление статуса у тура серии и у самой
+    серии развело три набора хешем — `StatusEnum` матча стал `Status6ddEnum`. Сборка
+    приложения упала бы на переименованном классе, а схема при этом осталась бы валидной.
+    Имена закреплены в `ENUM_NAME_OVERRIDES` (`config/schema.py`), и тест сторожит их.
+    """
+    schemas = schema["components"]["schemas"]
+
+    assert "StatusEnum" in schemas, "перечисление статусов матча переименовалось"
+    assert {"FantasyRoundStatusEnum", "FantasySeriesStatusEnum"} <= set(schemas)
+    assert not [name for name in schemas if name.startswith("Status") and name != "StatusEnum"]

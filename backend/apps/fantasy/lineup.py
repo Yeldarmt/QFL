@@ -22,10 +22,10 @@
 from collections import Counter
 from dataclasses import dataclass
 
-from django.core.exceptions import ValidationError
 from django.db import transaction
 
 from apps.catalog.models import Player
+from apps.fantasy.errors import FantasyError
 from apps.fantasy.models import FantasyRound, FantasySquad, FantasyTeam
 from apps.fantasy.scoring import series_positions
 from apps.fantasy.transfers import Chip, TransferOutcome, record_transfers
@@ -43,8 +43,10 @@ CAPTAIN_MULTIPLIER = 2
 TRIPLE_CAPTAIN_MULTIPLIER = 3
 
 
-class FormationError(ValidationError):
+class FormationError(FantasyError):
     """Стартовая одиннадцатка не соответствует схеме §4.1."""
+
+    default_code = "formation_invalid"
 
 
 @dataclass(frozen=True, slots=True)
