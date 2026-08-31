@@ -54,7 +54,7 @@
 
 ## Этапы
 
-### Этап 1: Мост доменных ошибок и каркас `/api/v1/fantasy/`  [status: done]  `logic-only`
+### Этап 1: Мост доменных ошибок и каркас `/api/v1/fantasy/`  [status: done]  `logic-only`  `a271f52`
 Общая база `DomainError` и глобальный `EXCEPTION_HANDLER` в `config/exceptions.py` приводят любой
 обработанный отказ к конверту `{code, detail, fields}`; конверт описан в схеме компонентом `ApiError`.
 Словарь кодов фэнтези — `apps/fantasy/errors.py`. Первый эндпоинт `GET /fantasy/series/current/`
@@ -64,7 +64,7 @@
 - [x] pro-review: **Approve** (0 critical, 0 major, 2 minor, 1 nit) — обе minor починены (`checks/stage-1-pro-review.md`)
 - [x] i18n-sweep: находок нет (`checks/stage-1-i18n-sweep.md`)
 - [ ] user-review
-- [ ] commit: `QFL-W5: доменные ошибки движка отдаются кодом 400, а не 500`
+- [x] commit: `a271f52` QFL-W5: доменные ошибки движка отдаются кодом 400, а не 500
 Полная запись: `STAGES-ARCHIVE.md`.
 
 ### Этап 2: Валидация состава на сервере — пятнадцать, бюджет, три из клуба  [status: todo]  `logic-only`
