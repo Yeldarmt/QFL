@@ -24,9 +24,13 @@ sealed class ApiException implements Exception {
         return const ApiCancelled();
       case DioExceptionType.badResponse:
         final status = error.response?.statusCode ?? 0;
-        return status == 404
-            ? const ApiNotFound()
-            : ApiBadStatus(statusCode: status);
+        // Конверт отказа разбирается раньше, чем код ответа: машинный код
+        // говорит о причине больше, чем «400» или «404», и подпись
+        // пользователю собирается именно по нему.
+        return _domainErrorOf(error.response?.data, status) ??
+            (status == 404
+                ? const ApiNotFound()
+                : ApiBadStatus(statusCode: status));
       case DioExceptionType.unknown:
         // Обрыв соединения на web приходит именно сюда: браузер не отдаёт
         // причину, и Dio не может отличить его от прочих неизвестных сбоев.
@@ -55,6 +59,49 @@ final class ApiNotFound extends ApiException {
   const ApiNotFound();
 }
 
+/// Отказ по правилам предметной области: бэкенд назвал причину машинным кодом.
+///
+/// Отдельно от [ApiBadStatus] потому, что показывать их надо по-разному. «400»
+/// пользователю не говорит ничего, и до этого класса весь фэнтези-слой отвечал
+/// на перерасход бюджета и на четвёртого игрока из одного клуба одинаковым
+/// «не удалось загрузить». Код же однозначен, и подпись к нему лежит в ARB
+/// (`core/l10n/error_labels.dart`) — сообщение сервера пользователю не
+/// показывается, оно русское, а интерфейс по умолчанию казахский (§3.1).
+final class ApiDomainError extends ApiException {
+  /// Создаёт отказ с машинным кодом [code].
+  const ApiDomainError({
+    required this.code,
+    required this.statusCode,
+    this.detail,
+    this.fields,
+  });
+
+  /// Машинный код отказа: `budget_exceeded`, `round_locked`, `code_invalid`.
+  ///
+  /// По нему выбирается подпись. Незнакомый код — не повод молчать: подпись
+  /// тогда общая, но факт отказа пользователь видит.
+  final String code;
+
+  /// HTTP-код ответа. Нужен, чтобы отличить отказ по правилу (400) от
+  /// исчерпанной ставки (429) и от протухшего токена (401) при одинаковой
+  /// форме тела.
+  final int statusCode;
+
+  /// Пояснение сервера. Для логов, админки и разбора инцидентов —
+  /// **пользователю не показывается**.
+  final String? detail;
+
+  /// Сообщения по полям запроса, если отказ относится к полям.
+  ///
+  /// Здесь лежит готовый текст, а не код: DRF переводит стандартные валидаторы
+  /// сам, а `code` каждого поля теряется в конверте (`config/exceptions.py`).
+  /// Это второй канал локализации мимо ARB, принятый сознательно на kickoff
+  /// этапа 1 недели 6: возврат кодов полей означал бы ломающее изменение формы
+  /// `fields`, то есть `/api/v2` (§11). Форма показывает эти строки под своими
+  /// полями ввода как есть.
+  final Map<String, List<String>>? fields;
+}
+
 /// Бэкенд ответил кодом ошибки.
 final class ApiBadStatus extends ApiException {
   /// Создаёт ошибку с кодом ответа бэкенда.
@@ -74,4 +121,49 @@ final class ApiCancelled extends ApiException {
 final class ApiUnexpected extends ApiException {
   /// Создаёт неопознанную ошибку.
   const ApiUnexpected();
+}
+
+/// Разбирает конверт отказа `{code, detail, fields}`; `null` — тело не такое.
+///
+/// Ни одна ветка не бросает намеренно. Тело приходит с чужой стороны и бывает
+/// каким угодно: HTML-страница nginx вместо JSON, пустой ответ, ошибка прокси.
+/// Исключение здесь заменило бы понятный отказ бэкенда падением разбора —
+/// поэтому непонятное тело означает «конверта нет», а вызывающий возвращается
+/// к разбору по HTTP-коду.
+ApiDomainError? _domainErrorOf(Object? data, int statusCode) {
+  if (data is! Map) return null;
+
+  final code = data['code'];
+  if (code is! String || code.isEmpty) return null;
+
+  final detail = data['detail'];
+  return ApiDomainError(
+    code: code,
+    statusCode: statusCode,
+    detail: detail is String ? detail : null,
+    fields: _fieldsOf(data['fields']),
+  );
+}
+
+/// Сообщения по полям из конверта; `null` — их нет или они не той формы.
+///
+/// Ожидается `{"phone": ["Слишком длинно."]}`. Значение не списком строк
+/// приводится к строке, а не выбрасывается: показать «что-то не так с этим
+/// полем» полезнее, чем промолчать, а форму ответа задаёт сервер, который
+/// может её однажды уточнить.
+Map<String, List<String>>? _fieldsOf(Object? raw) {
+  if (raw is! Map) return null;
+
+  final fields = <String, List<String>>{};
+  for (final entry in raw.entries) {
+    final key = entry.key;
+    if (key is! String) continue;
+
+    final value = entry.value;
+    final messages = value is List
+        ? [for (final item in value) '$item']
+        : [if (value != null) '$value'];
+    if (messages.isNotEmpty) fields[key] = messages;
+  }
+  return fields.isEmpty ? null : fields;
 }

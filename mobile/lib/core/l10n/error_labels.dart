@@ -1,0 +1,77 @@
+import 'package:qfl/core/api/api_exception.dart';
+import 'package:qfl/l10n/app_l10n.dart';
+
+/// Подписи машинных кодов отказа, которые бэкенд кладёт в конверт ошибки.
+///
+/// Код нужен именно машинный: сообщения отказов на сервере русские, а интерфейс
+/// по умолчанию казахский (§3.1), поэтому `detail` пользователю не показывается
+/// вовсе — он для логов и разбора инцидентов. Подпись собирает клиент, и это
+/// единственный способ показать причину на языке интерфейса
+/// (`backend/apps/fantasy/errors.py:8-11` объявляет тот же договор со стороны
+/// сервера).
+///
+/// Перевод кода в подпись — явный `switch`, как в `enum_labels.dart`. Ключ
+/// локали НЕ склеивается из кода (`'error_$code'`): такой ключ не проверяется
+/// ни компилятором, ни `gen-l10n`, и опечатка всплывает у пользователя, а не на
+/// сборке. Цена приёма — эта простыня; выгода — незаведённый ключ ловится
+/// сборкой.
+///
+/// Реестр выверен по коду бэкенда на kickoff этапа 1 недели 6
+/// (`grep default_code=` и `code="…"` по `backend/apps` и `backend/config`),
+/// а не по памяти: прежний счёт в плане недели расходился с действительным.
+extension ApiDomainErrorLabel on ApiDomainError {
+  /// Подпись отказа на текущем языке.
+  ///
+  /// Незнакомый код — не повод молчать: показывается общая подпись, а сам код
+  /// пользователю не выводится, он ему ничего не сообщает. Такое случается при
+  /// двух живых версиях приложения, когда сервер уже завёл новый отказ.
+  String label(AppL10n l10n) => switch (code) {
+        // Состав: пятнадцать, скамейка, схема, бюджет, клубы (§4.1).
+        'squad_size' => l10n.errorSquadSize,
+        'squad_bench' => l10n.errorSquadBench,
+        'squad_duplicate' => l10n.errorSquadDuplicate,
+        'squad_scheme' => l10n.errorSquadScheme,
+        'squad_invalid' => l10n.errorSquadInvalid,
+        'formation_invalid' => l10n.errorFormationInvalid,
+        'player_not_in_series' => l10n.errorPlayerNotInSeries,
+        'budget_exceeded' => l10n.errorBudgetExceeded,
+        'club_limit' => l10n.errorClubLimit,
+
+        // Команда и тур.
+        'team_not_found' => l10n.errorTeamNotFound,
+        'team_exists' => l10n.errorTeamExists,
+        'squad_hidden' => l10n.errorSquadHidden,
+        'round_not_found' => l10n.errorRoundNotFound,
+        'round_foreign_series' => l10n.errorRoundForeignSeries,
+        'round_locked' => l10n.errorRoundLocked,
+        'series_not_started' => l10n.errorSeriesNotStarted,
+
+        // Фишки (§4.1).
+        'chip_unavailable' => l10n.errorChipUnavailable,
+        'chip_spent' => l10n.errorChipSpent,
+
+        // Лиги (§4.4).
+        'league_code_invalid' => l10n.errorLeagueCodeInvalid,
+        'league_foreign_series' => l10n.errorLeagueForeignSeries,
+        'league_full' => l10n.errorLeagueFull,
+        'league_not_found' => l10n.errorLeagueNotFound,
+
+        // Вход (§4.5).
+        'phone_invalid' => l10n.errorPhoneInvalid,
+        'sms_quota_exceeded' => l10n.errorSmsQuotaExceeded,
+        'code_expired' => l10n.errorCodeExpired,
+        'code_invalid' => l10n.errorCodeInvalid,
+        'apple_token_invalid' => l10n.errorAppleTokenInvalid,
+
+        // Разбор параметров запроса.
+        'invalid_parameter' => l10n.errorInvalidParameter,
+
+        // Запасные коды сервера: `error` — отказ без своего класса,
+        // остальные три — базы иерархий, до которых доходит только то, что
+        // забыли уточнить. Все означают дефект, а не действие пользователя,
+        // и подписываются одинаково.
+        'error' || 'domain_error' || 'fantasy_error' || 'account_error' =>
+          l10n.errorGeneric,
+        _ => l10n.errorGeneric,
+      };
+}

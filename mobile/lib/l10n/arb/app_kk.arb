@@ -557,5 +557,122 @@
   "statSubstitutions": "Ауыстырулар",
   "@statSubstitutions": {
     "description": "Показатель сводки матча: сделанные замены."
+  },
+
+  "errorSquadSize": "Құрамда 15 ойыншы болуы керек",
+  "@errorSquadSize": {
+    "description": "Отказ: в составе не пятнадцать игроков (§4.1). Первый ключ группы подписей машинных кодов отказа; реестр выверен по коду бэкенда (grep default_code= и code=\"…\" по backend/apps и backend/config), а не по памяти — kickoff этапа 1 недели 6."
+  },
+  "errorSquadBench": "Қосалқы құрамда 4 ойыншы болуы керек",
+  "@errorSquadBench": {
+    "description": "Отказ: на скамейке не четверо (§4.1)."
+  },
+  "errorSquadDuplicate": "Бір ойыншы құрамда екі орын ала алмайды",
+  "@errorSquadDuplicate": {
+    "description": "Отказ: один игрок попал и в старт, и на скамейку."
+  },
+  "errorSquadScheme": "Бұл схема жарамайды: бір қақпашы, кемінде үш қорғаушы және кемінде бір шабуылшы қажет",
+  "@errorSquadScheme": {
+    "description": "Отказ: стартовая расстановка нарушает §4.1. Правило названо целиком — иначе пользователь подбирает схему наугад."
+  },
+  "errorSquadInvalid": "Құрам ережеге сай емес",
+  "@errorSquadInvalid": {
+    "description": "Отказ состава без уточнения: базовый код SquadError, когда причина не названа отдельным кодом."
+  },
+  "errorFormationInvalid": "Негізгі құрам немесе капитан дұрыс таңдалмаған",
+  "@errorFormationInvalid": {
+    "description": "Отказ: не одиннадцать в старте, либо повязка не на игроке старта, либо капитан и вице — один человек."
+  },
+  "errorPlayerNotInSeries": "Бұл ойыншы серияда жоқ",
+  "@errorPlayerNotInSeries": {
+    "description": "Отказ: у игрока нет цены в этой серии, купить его нельзя."
+  },
+  "errorBudgetExceeded": "Бюджет жетпейді",
+  "@errorBudgetExceeded": {
+    "description": "Отказ: состав дороже бюджета серии (§4.1)."
+  },
+  "errorClubLimit": "Құрамда бір клубтан үш ойыншыдан артық болмайды",
+  "@errorClubLimit": {
+    "description": "Отказ: превышен лимит игроков из одного клуба (§4.1)."
+  },
+  "errorTeamNotFound": "Команда табылмады",
+  "@errorTeamNotFound": {
+    "description": "Отказ: команды в этой серии нет — своей ещё не создано либо запрошена чужая."
+  },
+  "errorTeamExists": "Бұл серияда команда бұрын құрылған",
+  "@errorTeamExists": {
+    "description": "Отказ: повторное создание команды. Серия у пользователя одна."
+  },
+  "errorSquadHidden": "Басқа команданың құрамы тур дедлайнынан кейін ашылады",
+  "@errorSquadHidden": {
+    "description": "Отказ: чужая расшифровка запрошена до дедлайна. Не ошибка, а правило — до дедлайна чужой состав был бы подсказкой."
+  },
+  "errorRoundNotFound": "Серияда мұндай тур жоқ",
+  "@errorRoundNotFound": {
+    "description": "Отказ: запрошен номер тура, которого в серии не существует."
+  },
+  "errorRoundForeignSeries": "Бұл тур басқа сериядан",
+  "@errorRoundForeignSeries": {
+    "description": "Отказ: тур и команда из разных серий."
+  },
+  "errorRoundLocked": "Дедлайн өтті: тур құрамы бекітілді",
+  "@errorRoundLocked": {
+    "description": "Отказ: правка состава после дедлайна (§4.1). Главный отказ экрана «Моя команда»."
+  },
+  "errorSeriesNotStarted": "Серия әлі басталған жоқ",
+  "@errorSeriesNotStarted": {
+    "description": "Отказ: активной серии сейчас нет."
+  },
+  "errorChipUnavailable": "Бұл фишка қазір қолжетімсіз",
+  "@errorChipUnavailable": {
+    "description": "Отказ: фишка не подходит серии или туру — например, Wildcard в серии короче девяти туров (§4.1)."
+  },
+  "errorChipSpent": "Бұл фишка серияда бұрын ойналған",
+  "@errorChipSpent": {
+    "description": "Отказ: фишка одна на серию (§4.1)."
+  },
+  "errorLeagueCodeInvalid": "Шақыру коды жарамады",
+  "@errorLeagueCodeInvalid": {
+    "description": "Отказ: кода нет или он набран с ошибкой. Один отказ на оба случая намеренно — иначе перебор кодов становится оракулом существования лиг."
+  },
+  "errorLeagueForeignSeries": "Бұл лига басқа серияда ойнайды",
+  "@errorLeagueForeignSeries": {
+    "description": "Отказ: код от лиги прошлой серии. Отдельно от неверного кода — иначе человек ищет опечатку там, где её нет."
+  },
+  "errorLeagueFull": "Лига толды",
+  "@errorLeagueFull": {
+    "description": "Отказ: в мини-лиге сто участников (§4.4)."
+  },
+  "errorLeagueNotFound": "Лига табылмады",
+  "@errorLeagueNotFound": {
+    "description": "Отказ: лиги с таким идентификатором нет или она не своя."
+  },
+  "errorPhoneInvalid": "Телефон нөмірін тексеріңіз",
+  "@errorPhoneInvalid": {
+    "description": "Отказ: номер не разобрался. Канон знает бэкенд, клиент формат не проверяет."
+  },
+  "errorSmsQuotaExceeded": "Кодты тым жиі сұрадыңыз. Сәлден соң қайталаңыз",
+  "@errorSmsQuotaExceeded": {
+    "description": "Отказ: исчерпана ставка sms_code (5 в час). Каждое сообщение — прямые деньги (§6.3)."
+  },
+  "errorCodeExpired": "Кодтың мерзімі өтті. Жаңасын сұраңыз",
+  "@errorCodeExpired": {
+    "description": "Отказ: код истёк, не запрашивался или попытки по нему исчерпаны. Отличается от «не совпал» — действие пользователя разное."
+  },
+  "errorCodeInvalid": "Код сәйкес келмеді",
+  "@errorCodeInvalid": {
+    "description": "Отказ: код введён неверно, попытки ещё остались."
+  },
+  "errorAppleTokenInvalid": "Apple арқылы кіру сәтсіз аяқталды",
+  "@errorAppleTokenInvalid": {
+    "description": "Отказ: identity-токен Apple не прошёл проверку."
+  },
+  "errorInvalidParameter": "Сұрау дұрыс құрылмаған",
+  "@errorInvalidParameter": {
+    "description": "Отказ: параметр запроса не разобрался. Пользователь такого обычно не видит — это дефект клиента."
+  },
+  "errorGeneric": "Бірдеңе дұрыс болмады. Қайталап көріңіз",
+  "@errorGeneric": {
+    "description": "Подпись отказа, у которого нет своей: незнакомый клиенту код и запасные коды сервера (error, domain_error, fantasy_error, account_error) — все означают дефект, а не действие пользователя. Машинный код в тексте не показывается: он ничего пользователю не сообщает."
   }
 }
