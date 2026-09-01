@@ -1,0 +1,181 @@
+"""Команда пользователя глазами API: создание, поиск, состав тура и расшифровка очков.
+
+Вьюхи не должны знать ни как команда находится по токену, ни из чего собирается
+расшифровка (§11). Здесь — четыре ответа, которых просит HTTP-слой, и ни одного правила
+игры: правила живут в `lineup.py` и `transfers.py`, а этот модуль их только зовёт.
+
+Владение выражено одним способом на весь модуль — парой «пользователь + серия». Команда
+никогда не ищется по идентификатору из запроса (инвариант входа 1): подстановка чужого
+`team_id` иначе означала бы правку чужого состава и трату чужих фишек.
+"""
+
+from dataclasses import dataclass
+
+from django.db.models import QuerySet
+
+from apps.accounts.models import User
+from apps.fantasy import series as series_selectors
+from apps.fantasy.errors import FantasyError
+from apps.fantasy.models import (
+    FantasyPointsEntry,
+    FantasyRound,
+    FantasyRoundScore,
+    FantasySeries,
+    FantasySquad,
+    FantasyTeam,
+)
+from apps.fantasy.transfers import chip_of_round, free_transfers_for
+from apps.matches.models import Match
+
+
+class TeamExistsError(FantasyError):
+    """В одной серии у пользователя одна команда."""
+
+    default_code = "team_exists"
+
+
+def team_of(user: User, series: FantasySeries) -> FantasyTeam | None:
+    """Команда пользователя в серии или `None`, если он её ещё не завёл."""
+    return FantasyTeam.objects.filter(user=user, series=series).first()
+
+
+def create_team(user: User, series: FantasySeries, name: str) -> FantasyTeam:
+    """Завести команду пользователя в серии.
+
+    Отдельным действием, а не побочным эффектом первой записи состава: имя команды видит не
+    только владелец (§4.5 профиль, таблицы лиг), и автоматическое «Команда 42» всё равно
+    потребовало бы переименования — то есть экономии на эндпоинте не выходит.
+
+    Повторный вызов — отказ, а не вторая команда: на паре «пользователь + серия» стоит
+    `UniqueConstraint`, и без проверки он же вернулся бы пользователю пятисоткой
+    `IntegrityError` вместо понятного отказа (§10 DoD).
+
+    `budget_left` остаётся нулём и заполняется первой записью состава (`lineup._charge_budget`):
+    остаток выводится из бюджета серии и цены набора, и выставить его заранее значило бы
+    завести второе место, знающее эту формулу.
+    """
+    if team_of(user, series) is not None:
+        raise TeamExistsError(
+            f"У пользователя уже есть команда в серии «{series.name}».",
+        )
+    return FantasyTeam.objects.create(user=user, series=series, name=name)
+
+
+@dataclass(frozen=True, slots=True)
+class RoundSquad:
+    """Состав команды на тур и то, откуда он взялся.
+
+    Второе поле не украшение. Строки следующего тура появляются только в момент заморозки
+    текущего (`lineup.carry_over_squads`), а правится всегда открытый тур — то есть между
+    дедлайном и заморозкой открытый тур своих строк не имеет вовсе. Без наследования экран
+    «Моя команда» (§8) был бы пустым у каждого, кто не выставил состав вручную, хотя играть
+    человек будет именно тем составом, который здесь показан.
+    """
+
+    rows: list[FantasySquad]
+    is_inherited: bool
+
+
+def squad_of(team: FantasyTeam, fantasy_round: FantasyRound) -> RoundSquad:
+    """Состав команды на тур: свой, а если его ещё нет — тот, который тур унаследует."""
+    rows = _squad_rows(team, fantasy_round)
+    if rows:
+        return RoundSquad(rows=rows, is_inherited=False)
+
+    previous = fantasy_round.previous_in_series()
+    if previous is None:
+        return RoundSquad(rows=rows, is_inherited=False)
+    return RoundSquad(rows=_squad_rows(team, previous), is_inherited=True)
+
+
+def _squad_rows(team: FantasyTeam, fantasy_round: FantasyRound) -> list[FantasySquad]:
+    """Строки состава списком, а не `QuerySet`.
+
+    Наличие строк проверяет вызывающий, и `exists()` рядом с последующей сериализацией
+    означал бы два одинаковых запроса вместо одного.
+    """
+    return list(
+        FantasySquad.objects.filter(team=team, round=fantasy_round)
+        .select_related("player", "player__team")
+        .order_by("-is_starter", "bench_order", "pk")
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class RoundPoints:
+    """Расшифровка очков команды за тур (§4.3).
+
+    Состав едет вместе с начислениями намеренно: строка «−1 за пропущенный» не значит
+    ничего, пока неизвестно, был ли игрок в старте, вышел ли со скамейки заменой и носил ли
+    повязку. Двумя запросами клиент собирал бы то же самое, но уже на слабой сети (§3.2).
+    """
+
+    fantasy_round: FantasyRound
+    team: FantasyTeam
+    squad: RoundSquad
+    entries: QuerySet[FantasyPointsEntry]
+    matches: QuerySet[Match]
+    score: FantasyRoundScore | None
+    chip: str | None
+
+
+def round_points(team: FantasyTeam, fantasy_round: FantasyRound) -> RoundPoints:
+    """Собрать расшифровку тура: состав, начисления построчно и итог.
+
+    Отменённые начисления (`is_voided`) не отфильтровываются: пользователь, у которого очки
+    упали после VAR, обязан увидеть зачёркнутый гол, а не необъяснимо уменьшившееся число —
+    на этом держится доверие ко всему продукту (§4.3).
+    """
+    entries = (
+        FantasyPointsEntry.objects.filter(team=team, round=fantasy_round)
+        .select_related("player")
+        .order_by("player_id", "pk")
+    )
+    return RoundPoints(
+        fantasy_round=fantasy_round,
+        team=team,
+        squad=squad_of(team, fantasy_round),
+        entries=entries,
+        # Матчи списком рядом, а не вложенными в каждое начисление: строк за тур порядка
+        # полусотни, матчей — восемь, и вложенная копия матча в каждой строке была бы
+        # ответом вшестеро толще ради тех же данных (§3.2 — слабая сеть).
+        matches=Match.objects.filter(fantasy_points__in=entries)
+        .select_related("home_team", "away_team", "stadium")
+        .distinct()
+        .order_by("kickoff_at", "pk"),
+        score=FantasyRoundScore.objects.filter(team=team, round=fantasy_round).first(),
+        chip=chip_of_round(team, fantasy_round),
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class MyTeam:
+    """Экран «Моя команда» (§8) целиком: команда, открытый тур, состав, цена правки.
+
+    Собирается здесь, а не во вьюхе, по той же причине, по которой здесь живёт всё
+    остальное: «какой тур сейчас правится» и «сколько трансферов бесплатны» — вопросы к
+    предметной области, а не к HTTP.
+
+    Открытых туров может не быть вовсе (серия закончилась) — тогда пусты и тур, и состав,
+    и остаток трансферов. Ноль вместо `null` обещал бы, что бесплатных не осталось.
+    """
+
+    team: FantasyTeam
+    fantasy_round: FantasyRound | None
+    squad: RoundSquad | None
+    free_transfers: int | None
+    chip: str | None
+
+
+def my_team(team: FantasyTeam) -> MyTeam:
+    """Собрать состояние команды на открытый тур серии."""
+    fantasy_round = series_selectors.current_round(team.series)
+    if fantasy_round is None:
+        return MyTeam(team=team, fantasy_round=None, squad=None, free_transfers=None, chip=None)
+    return MyTeam(
+        team=team,
+        fantasy_round=fantasy_round,
+        squad=squad_of(team, fantasy_round),
+        free_transfers=free_transfers_for(team, fantasy_round),
+        chip=chip_of_round(team, fantasy_round),
+    )

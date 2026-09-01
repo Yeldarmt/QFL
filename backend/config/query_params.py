@@ -7,9 +7,22 @@
 """
 
 from collections.abc import Iterable
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from rest_framework.exceptions import ValidationError
+
+
+class InvalidParameterError(ValidationError):
+    """Ошибка в query-параметре запроса.
+
+    Свой класс, а не голый `ValidationError`, ради машинного кода: клиент отличает
+    «неверный параметр» от «неверное тело запроса» по коду, а не по тому, какие ключи
+    оказались в `fields`. Разбор параметров живёт в одном месте, поэтому и код один.
+    """
+
+    default_code = "invalid_parameter"
+    default_detail = "Ошибка в параметрах запроса."
 
 
 def int_param(params: dict[str, str] | Any, name: str) -> int | None:
@@ -23,7 +36,7 @@ def int_param(params: dict[str, str] | Any, name: str) -> int | None:
     try:
         return int(raw)
     except (TypeError, ValueError):
-        raise ValidationError({name: f"ожидается целое число, получено {raw!r}"}) from None
+        raise InvalidParameterError({name: f"ожидается целое число, получено {raw!r}"}) from None
 
 
 def choice_param(params: dict[str, str] | Any, name: str, allowed: Iterable[str]) -> str | None:
@@ -37,5 +50,29 @@ def choice_param(params: dict[str, str] | Any, name: str, allowed: Iterable[str]
         return None
     allowed = tuple(allowed)
     if raw not in allowed:
-        raise ValidationError({name: f"допустимые значения: {', '.join(allowed)}"})
+        raise InvalidParameterError({name: f"допустимые значения: {', '.join(allowed)}"})
     return raw
+
+
+def decimal_param(params: dict[str, str] | Any, name: str) -> Decimal | None:
+    """Десятичный параметр или `None`, если он не передан.
+
+    Заведён под `?max_price=` прайс-листа (§6.3). Через `Decimal`, а не `float`: цена
+    игрока хранится `DecimalField`, и сравнение с двоичной дробью отсекало бы игрока
+    ценой ровно в границу фильтра — то есть фильтр «до 5.0» терял бы пятимиллионных.
+
+    `InvalidOperation` ловится вместе с остальными: `Decimal("abc")` бросает именно его,
+    а `Decimal(None)` — `TypeError`.
+    """
+    raw = params.get(name)
+    if raw is None or raw == "":
+        return None
+    try:
+        value = Decimal(raw)
+    except (TypeError, ValueError, InvalidOperation):
+        raise InvalidParameterError({name: f"ожидается число, получено {raw!r}"}) from None
+    if not value.is_finite():
+        # `Decimal("NaN")` и `Decimal("Infinity")` разбираются успешно, а в SQL уезжают
+        # ошибкой уровня базы, то есть пятисоткой на кривом параметре запроса.
+        raise InvalidParameterError({name: f"ожидается конечное число, получено {raw!r}"})
+    return value

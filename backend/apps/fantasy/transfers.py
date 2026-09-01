@@ -23,10 +23,10 @@
 
 from dataclasses import dataclass
 
-from django.core.exceptions import ValidationError
 from django.db import models, transaction
 from django.db.models import Count, QuerySet
 
+from apps.fantasy.errors import FantasyError
 from apps.fantasy.models import (
     FantasyRound,
     FantasySeries,
@@ -56,8 +56,10 @@ class Chip(models.TextChoices):
     WILDCARD = "wildcard", "Wildcard"
 
 
-class ChipError(ValidationError):
+class ChipError(FantasyError):
     """Фишку нельзя сыграть: уже потрачена в серии, недоступна или тур занят другой."""
+
+    default_code = "chip_unavailable"
 
 
 @dataclass(frozen=True, slots=True)
@@ -126,6 +128,7 @@ def play_chip(team: FantasyTeam, fantasy_round: FantasyRound, chip: str) -> None
     Повторный вызов на том же туре — не ошибка, а то же самое состояние: пользователь,
     нажавший кнопку дважды, не должен получать отказ там, где ничего не изменилось.
     """
+    fantasy_round.assert_same_series(team)
     fantasy_round.assert_open()
     if chip not in Chip.values:
         raise ChipError(f"Неизвестная фишка: {chip!r}.")
@@ -137,7 +140,7 @@ def play_chip(team: FantasyTeam, fantasy_round: FantasyRound, chip: str) -> None
     locked = FantasyTeam.objects.select_for_update().get(pk=team.pk)
     spent_on = locked.chips_used.get(chip)
     if spent_on is not None and spent_on != fantasy_round.pk:
-        raise ChipError(f"Фишка «{Chip(chip).label}» уже сыграна в этой серии.")
+        raise ChipError(f"Фишка «{Chip(chip).label}» уже сыграна в этой серии.", code="chip_spent")
     # Одна фишка на тур. §4.1 этого прямо не запрещает, но и не разрешает совмещать, а
     # «скамейка в дело» вместе с тройным капитаном — это разовый всплеск, который не с чем
     # сравнивать в таблице лиги. Запрет обратим (снять его позже никого не обидит),
@@ -166,6 +169,7 @@ def cancel_chip(team: FantasyTeam, fantasy_round: FantasyRound) -> str | None:
     отбирает одну из них до конца серии. Момент фиксации тот же, что у состава: до дедлайна
     правится, после — факт.
     """
+    fantasy_round.assert_same_series(team)
     fantasy_round.assert_open()
     locked = FantasyTeam.objects.select_for_update().get(pk=team.pk)
     played: str | None = next(
@@ -246,9 +250,15 @@ def transfer_costs(fantasy_round: FantasyRound) -> dict[int, int]:
 
 @transaction.atomic
 def record_transfers(
-    team: FantasyTeam, fantasy_round: FantasyRound, player_ids: frozenset[int]
+    team: FantasyTeam,
+    fantasy_round: FantasyRound,
+    player_ids: frozenset[int],
+    positions: dict[int, str] | None = None,
 ) -> TransferOutcome:
     """Переписать трансферы команды в туре по диффу состава против прошлого тура (§4.1).
+
+    [positions] — замороженные позиции серии, если вызывающий их уже прочитал (`set_squad`
+    читает: по ним же он проверяет схему). Иначе спрашиваются здесь.
 
     Первый тур серии трансферов не порождает: прошлого состава нет, и пятнадцать пришедших
     игроков — это сбор команды, а не пятнадцать трансферов по −4. Так же читается и приход
@@ -257,7 +267,7 @@ def record_transfers(
     Диффом считается **множество**, а не последовательность правок: пользователь, убравший
     игрока и вернувшего его обратно, трансфера не сделал.
     """
-    before = frozenset(_last_squad_before(team, fantasy_round))
+    before = frozenset(last_squad_before(team, fantasy_round))
     FantasyTransfer.objects.filter(team=team, round=fantasy_round).delete()
     if not before:
         # Сбор команды, а не трансферы, — но остаток бесплатных всё равно считается общей
@@ -265,9 +275,9 @@ def record_transfers(
         # столько же, сколько все остальные, и соврать ей на первом же экране нельзя.
         return price_transfers(team, fantasy_round)
 
-    pairs = _pair_departures(
-        before - player_ids, player_ids - before, series_positions(fantasy_round.series_id)
-    )
+    if positions is None:
+        positions = series_positions(fantasy_round.series_id)
+    pairs = _pair_departures(before - player_ids, player_ids - before, positions)
     FantasyTransfer.objects.bulk_create(
         FantasyTransfer(team=team, round=fantasy_round, player_out_id=out_id, player_in_id=in_id)
         for out_id, in_id in pairs
@@ -275,8 +285,13 @@ def record_transfers(
     return price_transfers(team, fantasy_round)
 
 
-def _last_squad_before(team: FantasyTeam, fantasy_round: FantasyRound) -> list[int]:
+def last_squad_before(team: FantasyTeam, fantasy_round: FantasyRound) -> list[int]:
     """Последний состав команды до этого тура — тот, против которого считается дифф.
+
+    Публичная, потому что спрашивают об этом двое и об одном и том же: дифф трансферов здесь
+    и проверка бюджета в `lineup` (бюджет перепроверяется ровно тогда, когда набор изменился,
+    то есть когда трансферы непусты). Две своих формулы «что было раньше» означали бы, что
+    однажды трансферы посчитаются от одного состава, а деньги — от другого.
 
     Ищется не «предыдущий тур серии», а **последний тур, в котором состав у команды есть**.
     Разница видна на туре через один: составы правятся у любого открытого тура, и

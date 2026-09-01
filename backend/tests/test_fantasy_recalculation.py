@@ -50,11 +50,15 @@ def _snapshot(fantasy_round: FantasyRound) -> list[tuple[Any, ...]]:
 
 
 def _totals(fantasy_round: FantasyRound) -> list[tuple[Any, ...]]:
-    """Итоги команд за тур — второе, что обязано совпасть при повторном пересчёте."""
+    """Итоги команд за тур — второе, что обязано совпасть при повторном пересчёте.
+
+    Место входит в сравнение наравне с очками: оно пишется тем же апсертом (этап 5 недели
+    5), а значит подчиняется тому же требованию §4.3 — повторный запуск ничего не меняет.
+    """
     return list(
         FantasyRoundScore.objects.filter(round=fantasy_round)
         .order_by("team_id")
-        .values_list("team_id", "points", "total")
+        .values_list("team_id", "points", "total", "rank")
     )
 
 
@@ -412,8 +416,10 @@ def test_writing_totals_does_not_grow_with_the_number_of_teams(
     Бюджет проверяется дважды, на двенадцати командах и на двадцати четырёх: свойство, ради
     которого тест написан, — независимость от числа команд, а не конкретное число запросов.
     В бюджет входят два запроса этапа 4 — позиции серии и составы тура, без которых
-    автозамены и капитана не посчитать, — и два запроса этапа 5: фишки команд этого тура и
-    штрафы за трансферы. Все четыре читаются один раз на тур, а не на команду.
+    автозамены и капитана не посчитать, — два запроса этапа 5 (фишки команд этого тура и
+    штрафы за трансферы) и один запрос этапа 6 недели 5: сумма ручных корректировок. Все
+    пять читаются один раз на тур, а не на команду; корректировки — агрегатом, а не строкой
+    на команду, именно поэтому потолок не пришлось поднимать.
     """
     FantasyRoundMatch.objects.create(round=fantasy_round, match=match)
     player = squad.add(home_team, Player.Position.MIDFIELDER)
@@ -496,3 +502,75 @@ def test_deadline_and_kickoff_stay_in_almaty_timezone(fantasy_round: FantasyRoun
     """Дедлайн хранится в UTC, но сравнивается с `timezone.now()` — не с наивной датой."""
     assert fantasy_round.deadline_at == datetime(2026, 8, 29, 12, 0, tzinfo=UTC)
     assert timezone.is_aware(fantasy_round.deadline_at)
+
+
+@pytest.mark.django_db
+def test_round_rank_is_shared_on_a_tie_and_the_next_place_is_skipped(
+    match: Match,
+    series: FantasySeries,
+    fantasy_round: FantasyRound,
+    squad: Squad,
+    home_team: Team,
+    fantasy_team_factory: Any,
+) -> None:
+    """Место за тур: равные суммы делят место, следующее пропускается — 1, 1, 3.
+
+    Решение kickoff этапа 5 недели 5, спортивная конвенция и поведение FPL. Проверяется
+    именно на ничьей: порядок «без пропусков» (1, 1, 2) отличается от принятого только на
+    ней, и тест из трёх разных сумм не отличил бы их вовсе.
+    """
+    FantasyRoundMatch.objects.create(round=fantasy_round, match=match)
+    scorer = squad.add(home_team, Player.Position.FORWARD)
+    idler = squad.add(home_team, Player.Position.FORWARD)
+    _goal(match, home_team, scorer, 30)
+    first = fantasy_team_factory(fantasy_round, (scorer,))
+    second = fantasy_team_factory(fantasy_round, (scorer,))
+    third = fantasy_team_factory(fantasy_round, (idler,))
+
+    recalculate_round(fantasy_round)
+
+    places = dict(
+        FantasyRoundScore.objects.filter(round=fantasy_round).values_list("team_id", "rank")
+    )
+    assert places[first.pk] == places[second.pk] == 1
+    assert places[third.pk] == 3
+
+
+@pytest.mark.django_db
+def test_round_rank_follows_the_totals_after_a_void(
+    match: Match,
+    series: FantasySeries,
+    fantasy_round: FantasyRound,
+    squad: Squad,
+    home_team: Team,
+    fantasy_team_factory: Any,
+) -> None:
+    """Место — функция от данных, как и очки: отмена гола по VAR меняет и его.
+
+    Держит главное свойство §4.3 применительно к новому полю: место не накапливается между
+    запусками, а выводится заново, — иначе таблица лиги показывала бы порядок, которого в
+    очках уже нет.
+    """
+    FantasyRoundMatch.objects.create(round=fantasy_round, match=match)
+    # Оба нападающие: сухой матч (§4.2) стоит полузащитнику очко, а нападающему ноль, и
+    # разница между голом и передачей ровно на это очко и сошлась бы в ничью.
+    scorer = squad.add(home_team, Player.Position.FORWARD)
+    assistant = squad.add(home_team, Player.Position.FORWARD)
+    goal = _goal(match, home_team, scorer, 30, assist_player=assistant)
+    leader = fantasy_team_factory(fantasy_round, (scorer,))
+    outsider = fantasy_team_factory(fantasy_round, (assistant,))
+
+    recalculate_round(fantasy_round)
+    places = dict(
+        FantasyRoundScore.objects.filter(round=fantasy_round).values_list("team_id", "rank")
+    )
+    assert (places[leader.pk], places[outsider.pk]) == (1, 2)
+
+    goal.is_voided = True
+    goal.save(update_fields=["is_voided"])
+    recalculate_round(fantasy_round)
+
+    places = dict(
+        FantasyRoundScore.objects.filter(round=fantasy_round).values_list("team_id", "rank")
+    )
+    assert places[leader.pk] == places[outsider.pk] == 1

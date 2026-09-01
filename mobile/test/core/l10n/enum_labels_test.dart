@@ -57,7 +57,10 @@ void main() {
     });
 
     test('виды турнира подписаны на всех языках', () {
-      expectLabelled(KindEnum.values, (value, l10n) => value.label(l10n));
+      expectLabelled(
+        TournamentKindEnum.values,
+        (value, l10n) => value.label(l10n),
+      );
     });
 
     test('неизвестный код даёт фолбэк, а не пустоту и не ключ', () {
@@ -72,7 +75,7 @@ void main() {
         expect(PositionEnum.$unknown.label(l10n), l10n.unknownCode);
         expect(EventTypeEnum.$unknown.label(l10n), l10n.unknownCode);
         expect(FieldTypeEnum.$unknown.label(l10n), l10n.unknownCode);
-        expect(KindEnum.$unknown.label(l10n), l10n.unknownCode);
+        expect(TournamentKindEnum.$unknown.label(l10n), l10n.unknownCode);
         expect(l10n.unknownCode, isNotEmpty);
       }
     });

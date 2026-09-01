@@ -67,11 +67,16 @@ extension FieldTypeLabel on FieldTypeEnum {
 }
 
 /// Подпись вида турнира.
-extension TournamentKindLabel on KindEnum {
+///
+/// Тип назван `TournamentKindEnum`, а не `KindEnum`: с появлением лиг (§4.4)
+/// полей `kind` в схеме стало два, и генератор развёл их по имени владельца.
+/// Значения на проводе прежние — переименование живёт в Dart-моделях и
+/// контракта не меняет.
+extension TournamentKindLabel on TournamentKindEnum {
   /// Подпись вида турнира на текущем языке.
   String label(AppL10n l10n) => switch (this) {
-        KindEnum.league => l10n.tournamentKindLeague,
-        KindEnum.cup => l10n.tournamentKindCup,
-        KindEnum.$unknown => l10n.unknownCode,
+        TournamentKindEnum.league => l10n.tournamentKindLeague,
+        TournamentKindEnum.cup => l10n.tournamentKindCup,
+        TournamentKindEnum.$unknown => l10n.unknownCode,
       };
 }

@@ -4,7 +4,7 @@
 
 import 'package:freezed_annotation/freezed_annotation.dart';
 
-import 'kind_enum.dart';
+import 'tournament_kind_enum.dart';
 
 part 'tournament.freezed.dart';
 part 'tournament.g.dart';
@@ -19,7 +19,7 @@ abstract class Tournament with _$Tournament {
     required String name,
     @JsonKey(name: 'name_ru')
     required String nameRu,
-    KindEnum? kind,
+    TournamentKindEnum? kind,
     @JsonKey(name: 'name_kk')
     String? nameKk,
     @JsonKey(name: 'name_en')

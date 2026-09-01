@@ -5,17 +5,39 @@
 import 'package:dio/dio.dart';
 import 'package:retrofit/retrofit.dart';
 
+import '../models/apple_sign_in.dart';
+import '../models/chip.dart';
 import '../models/config.dart';
+import '../models/fantasy_series.dart';
+import '../models/league.dart';
+import '../models/league_create.dart';
+import '../models/league_join.dart';
 import '../models/match_detail.dart';
 import '../models/match_list.dart';
+import '../models/me.dart';
+import '../models/my_team.dart';
+import '../models/paginated_league_standing_list.dart';
 import '../models/paginated_match_list_list.dart';
 import '../models/paginated_player_list.dart';
+import '../models/patched_me.dart';
+import '../models/patched_team_name.dart';
+import '../models/phone_code_request.dart';
+import '../models/phone_code_verify.dart';
 import '../models/player.dart';
+import '../models/player_price.dart';
 import '../models/player_with_season_stats.dart';
+import '../models/position.dart';
 import '../models/round.dart';
+import '../models/round_points.dart';
+import '../models/sort.dart';
+import '../models/squad_updated.dart';
+import '../models/squad_write.dart';
 import '../models/standing.dart';
 import '../models/status.dart';
 import '../models/team.dart';
+import '../models/team_name.dart';
+import '../models/token_pair.dart';
+import '../models/token_refresh_request.dart';
 
 part 'v1_client.g.dart';
 
@@ -23,8 +45,167 @@ part 'v1_client.g.dart';
 abstract class V1Client {
   factory V1Client(Dio dio, {String? baseUrl}) = _V1Client;
 
+  /// Вход через Apple Sign In (§4.5).
+  @POST('/api/v1/auth/apple/')
+  Future<TokenPair> v1AuthAppleCreate({
+    @Body() required AppleSignIn body,
+  });
+
+  /// Запрос кода подтверждения на телефон (§4.5).
+  @POST('/api/v1/auth/phone/request-code/')
+  Future<void> v1AuthPhoneRequestCodeCreate({
+    @Body() required PhoneCodeRequest body,
+  });
+
+  /// Проверка кода: аккаунт заводится или находится, выдаётся пара токенов.
+  @POST('/api/v1/auth/phone/verify/')
+  Future<TokenPair> v1AuthPhoneVerifyCreate({
+    @Body() required PhoneCodeVerify body,
+  });
+
+  /// Обновление пары по `refresh`-токену.
+  ///
+  /// Берётся у `simplejwt`, а не пишется своя: разбор и проверка подписи токена — та же.
+  /// библиотека, что их выдала. Обёртка нужна только контракту: ответ описывается той же.
+  /// моделью `TokenPair`, что и вход, иначе Dart-клиент получил бы под обновление токенов.
+  /// вторую структуру с теми же двумя полями.
+  @POST('/api/v1/auth/refresh/')
+  Future<TokenPair> v1AuthRefreshCreate({
+    @Body() required TokenRefreshRequest body,
+  });
+
   @GET('/api/v1/config/')
   Future<Config> v1ConfigRetrieve();
+
+  /// Мои лиги и создание мини-лиги (§6.3).
+  ///
+  /// Список не листается: лиг у человека единицы — общая, клубная и те мини-лиги, коды.
+  /// которых ему прислали. Курсорная пагинация здесь стоила бы клиенту второй ветки разбора.
+  /// ответа ради страниц, которых не бывает (тот же приём, что у прайс-листа серии).
+  @GET('/api/v1/fantasy/leagues/')
+  Future<List<League>> v1FantasyLeaguesList();
+
+  /// Мои лиги и создание мини-лиги (§6.3).
+  ///
+  /// Список не листается: лиг у человека единицы — общая, клубная и те мини-лиги, коды.
+  /// которых ему прислали. Курсорная пагинация здесь стоила бы клиенту второй ветки разбора.
+  /// ответа ради страниц, которых не бывает (тот же приём, что у прайс-листа серии).
+  @POST('/api/v1/fantasy/leagues/')
+  Future<League> v1FantasyLeaguesCreate({
+    @Body() required LeagueCreate body,
+  });
+
+  /// Таблица лиги (§4.4, §6.3): место, изменение за тур, очки за тур, всего.
+  ///
+  /// [limit] - Әр бетте қайтарылатын нәтиже саны.
+  ///
+  /// [offset] - Нәтижелер қайтарылатын бастапқы индекс.
+  @GET('/api/v1/fantasy/leagues/{league}/standings/')
+  Future<PaginatedLeagueStandingList> v1FantasyLeaguesStandingsList({
+    @Path('league') required int league,
+    @Query('limit') int? limit,
+    @Query('offset') int? offset,
+  });
+
+  /// Вступление в мини-лигу по коду приглашения (§6.3).
+  @POST('/api/v1/fantasy/leagues/join/')
+  Future<League> v1FantasyLeaguesJoinCreate({
+    @Body() required LeagueJoin body,
+  });
+
+  /// Моя команда в текущей серии: чтение, создание, переименование (§6.3).
+  ///
+  /// Создание отдельным методом, а не побочным эффектом первой записи состава (решение.
+  /// kickoff этапа 4): §6.3 такого пути не называет, но без него команду не заводит никто —.
+  /// `GET` отдавал бы 404 всем живым пользователям.
+  @GET('/api/v1/fantasy/my-team/')
+  Future<MyTeam> v1FantasyMyTeamRetrieve();
+
+  /// Моя команда в текущей серии: чтение, создание, переименование (§6.3).
+  ///
+  /// Создание отдельным методом, а не побочным эффектом первой записи состава (решение.
+  /// kickoff этапа 4): §6.3 такого пути не называет, но без него команду не заводит никто —.
+  /// `GET` отдавал бы 404 всем живым пользователям.
+  @POST('/api/v1/fantasy/my-team/')
+  Future<MyTeam> v1FantasyMyTeamCreate({
+    @Body() required TeamName body,
+  });
+
+  /// Моя команда в текущей серии: чтение, создание, переименование (§6.3).
+  ///
+  /// Создание отдельным методом, а не побочным эффектом первой записи состава (решение.
+  /// kickoff этапа 4): §6.3 такого пути не называет, но без него команду не заводит никто —.
+  /// `GET` отдавал бы 404 всем живым пользователям.
+  @PATCH('/api/v1/fantasy/my-team/')
+  Future<MyTeam> v1FantasyMyTeamPartialUpdate({
+    @Body() PatchedTeamName? body,
+  });
+
+  /// Фишка открытого тура: включить (`POST`) и снять (`DELETE`) до дедлайна (§4.1).
+  ///
+  /// Снятие — своим методом, а не `chip: null` в теле: необязательное поле в теле запроса.
+  /// дало бы в Dart-клиенте nullable-тип там, где значение обязательно.
+  @POST('/api/v1/fantasy/my-team/chip/')
+  Future<MyTeam> v1FantasyMyTeamChipCreate({
+    @Body() required Chip body,
+  });
+
+  /// Фишка открытого тура: включить (`POST`) и снять (`DELETE`) до дедлайна (§4.1).
+  ///
+  /// Снятие — своим методом, а не `chip: null` в теле: необязательное поле в теле запроса.
+  /// дало бы в Dart-клиенте nullable-тип там, где значение обязательно.
+  @DELETE('/api/v1/fantasy/my-team/chip/')
+  Future<MyTeam> v1FantasyMyTeamChipDestroy();
+
+  /// Запись состава на открытый тур (§6.3).
+  ///
+  /// `PUT`, а не `POST`: состав тура — одна сущность, которую правка заменяет целиком, и.
+  /// повторная отправка того же тела обязана не менять ничего (`record_transfers` на это.
+  /// и рассчитан).
+  @PUT('/api/v1/fantasy/my-team/squad/')
+  Future<SquadUpdated> v1FantasyMyTeamSquadUpdate({
+    @Body() required SquadWrite body,
+  });
+
+  /// Прайс-лист серии: кого можно купить и за сколько (§6.3).
+  ///
+  /// Публичный по той же причине, что и витрина серии: цены — часть правил, которые смотрят.
+  /// до регистрации (§4.5).
+  ///
+  /// [maxPrice] - Цена не выше указанной.
+  ///
+  /// [position] - Позиция в серии.
+  ///
+  /// [sort] - Порядок: по цене или по фамилии на языке запроса.
+  ///
+  /// [team] - Клуб, замороженный серией.
+  @GET('/api/v1/fantasy/players/')
+  Future<List<PlayerPrice>> v1FantasyPlayersList({
+    @Query('max_price') double? maxPrice,
+    @Query('position') Position? position,
+    @Query('sort') Sort? sort,
+    @Query('team') int? team,
+  });
+
+  /// Расшифровка очков команды за тур (§4.3, §6.3).
+  ///
+  /// Тур спрашивается номером в серии команды, а не идентификатором строки: номер — то, что.
+  /// видит пользователь, и он однозначен внутри серии (`FantasyRound` уникален по паре).
+  ///
+  /// Чужая расшифровка отдаётся только после дедлайна тура (инвариант входа 9): до него.
+  /// чужой состав — это подсказка, которой §4.1 не предполагает, и получить её чтением было.
+  /// бы так же выгодно, как правкой.
+  ///
+  /// [team] - Чужая команда; по умолчанию своя. Чужая доступна только после дедлайна.
+  @GET('/api/v1/fantasy/rounds/{round}/points/')
+  Future<RoundPoints> v1FantasyRoundsPointsRetrieve({
+    @Path('round') required int round,
+    @Query('team') int? team,
+  });
+
+  /// Серия, в которую играют сейчас (§6.3).
+  @GET('/api/v1/fantasy/series/current/')
+  Future<FantasySeries> v1FantasySeriesCurrentRetrieve();
 
   /// [cursor] - Нәтижелерді беттеуге арналған курсор мәні.
   ///
@@ -60,6 +241,26 @@ abstract class V1Client {
   @GET('/api/v1/matches/rounds/')
   Future<List<Round>> v1MatchesRoundsList({
     @Query('season') int? season,
+  });
+
+  /// Свой профиль: имя, любимый клуб, язык (§4.5).
+  ///
+  /// `IsAuthenticated` выписан явно, хотя иначе и не работает: глобальный дефолт API —.
+  /// `AllowAny` (справочная часть открыта, §4.5), и молчаливое наследование на пути, который.
+  /// отдаёт личные данные, читалось бы как забытое разрешение. Ровно этот дефолт назван риском.
+  /// в карте фичи (R8).
+  @GET('/api/v1/me/')
+  Future<Me> v1MeRetrieve();
+
+  /// Свой профиль: имя, любимый клуб, язык (§4.5).
+  ///
+  /// `IsAuthenticated` выписан явно, хотя иначе и не работает: глобальный дефолт API —.
+  /// `AllowAny` (справочная часть открыта, §4.5), и молчаливое наследование на пути, который.
+  /// отдаёт личные данные, читалось бы как забытое разрешение. Ровно этот дефолт назван риском.
+  /// в карте фичи (R8).
+  @PATCH('/api/v1/me/')
+  Future<Me> v1MePartialUpdate({
+    @Body() PatchedMe? body,
   });
 
   /// [cursor] - Нәтижелерді беттеуге арналған курсор мәні.

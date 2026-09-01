@@ -1,6 +1,7 @@
 """Базовые настройки QFL. Специфика окружений — в dev.py / prod.py."""
 
 import os
+from datetime import timedelta
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parents[2]
@@ -140,16 +141,37 @@ AUTH_USER_MODEL = "accounts.User"
 
 REST_FRAMEWORK = {
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    # Одна форма ошибки на весь API: `{code, detail, fields}` (§6.3, решение W5).
+    "EXCEPTION_HANDLER": "config.exceptions.qfl_exception_handler",
     "DEFAULT_AUTHENTICATION_CLASSES": (
         "rest_framework_simplejwt.authentication.JWTAuthentication",
     ),
     "DEFAULT_PERMISSION_CLASSES": ("rest_framework.permissions.AllowAny",),
+    # Только JSON. Дефолт DRF принимает ещё форму и multipart, и цена этого — не вкусовая:
+    # каждый тип попадает в `requestBody` схемы отдельной веткой, а генератор Dart-клиента
+    # выбирает из них multipart и строит вызовы `@MultiPart` с `@Part` вместо тела-модели.
+    # Проверено на первом же теле запроса в контракте (этап 3 недели 5, риск R3). Загрузки
+    # файлов у API нет, поэтому форма ему не нужна ни для чего.
+    "DEFAULT_PARSER_CLASSES": ("rest_framework.parsers.JSONParser",),
+    # Сколько наших прокси стоит перед приложением. Без этого значения DRF считает
+    # отправителя по ВСЕЙ строке `X-Forwarded-For` — заголовку, который присылает клиент, —
+    # и любые ставки снимаются подстановкой случайного значения с одной машины. Для запроса
+    # SMS-кода это прямые деньги (§6.3). Ноль означает «верить только `REMOTE_ADDR`»; за
+    # nginx поставить 1. Ошибка в большую сторону даёт обход ставок, в меньшую — общий
+    # счётчик на всех, то есть заметный отказ вместо тихой дыры.
+    "NUM_PROXIES": env_int("QFL_NUM_PROXIES", 0),
     "DEFAULT_PAGINATION_CLASS": "config.pagination.CreatedAtCursorPagination",
     "PAGE_SIZE": 20,
     # Ставки без классов не работают вовсе, а API публичный (`AllowAny`).
     "DEFAULT_THROTTLE_CLASSES": (
         "rest_framework.throttling.AnonRateThrottle",
         "rest_framework.throttling.UserRateThrottle",
+        # Ставка по имени — глобально, а не списком на вьюхе: `ScopedRateThrottle` пропускает
+        # любой запрос к вьюхе без `throttle_scope`, поэтому здесь он ничего не ограничивает
+        # сверх уже объявленного. Объявлять же его на самой вьюхе значило бы ЗАМЕНИТЬ там
+        # общие ставки: `throttle_classes` перекрывает дефолт целиком, и запрос SMS-кода
+        # молча вышел бы из-под `anon` — то есть ужесточение обернулось бы послаблением.
+        "rest_framework.throttling.ScopedRateThrottle",
     ),
     "DEFAULT_THROTTLE_RATES": {
         # Запас с расчётом на живой матч: клиент опрашивает `/matches/live/` раз в 30 сек,
@@ -167,6 +189,12 @@ SPECTACULAR_SETTINGS = {
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
     "OAS_VERSION": "3.1.0",
+    # Имена перечислений закреплены руками — почему именно так, объяснено в `config/schema.py`.
+    "ENUM_NAME_OVERRIDES": {
+        "StatusEnum": "config.schema.MATCH_STATUS",
+        "FantasyRoundStatusEnum": "config.schema.FANTASY_ROUND_STATUS",
+        "FantasySeriesStatusEnum": "config.schema.FANTASY_SERIES_STATUS",
+    },
 }
 
 # Сезон, который синхронизируют задачи ingest. В настройках, а не константой в задачах:
@@ -197,6 +225,66 @@ QFL_SLOW_RESPONSE_SEC = float(env("QFL_SLOW_RESPONSE_SEC", "5"))
 # сезона-2026: у 18 туров из 30 разрыв внутри тура не больше трёх дней, у остальных десяти
 # — от 19 и выше; в другом сезоне зазор поедет, поэтому настройка, а не константа.
 QFL_FANTASY_POSTPONED_GAP_DAYS = env_int("QFL_FANTASY_POSTPONED_GAP_DAYS", 7)
+
+SIMPLE_JWT = {
+    # Пара живёт по-разному: access короткий, потому что отзыва у него нет вовсе, а refresh
+    # длинный осознанно. Фэнтези открывают раз в тур (§4.2), и короткий refresh выгонял бы
+    # человека на повторный вход по SMS почти каждый заход — то есть прямо в счёт за
+    # сообщения (§6.3). Список отозванных токенов не ведётся: он стоит приложения в
+    # INSTALLED_APPS, двух таблиц, миграций и задачи-уборщика, а платежей в аккаунте нет
+    # (решение kickoff этапа 3 недели 5).
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=env_int("QFL_JWT_ACCESS_MINUTES", 30)),
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=env_int("QFL_JWT_REFRESH_DAYS", 90)),
+    # Ротация без чёрного списка: каждый вызов `auth/refresh/` выдаёт новую пару, но старый
+    # refresh дослуживает свой срок. Без хранилища отозванных иначе и не выйдет, и обещать
+    # в контракте «выход на всех устройствах» мы поэтому не будем.
+    "ROTATE_REFRESH_TOKENS": True,
+}
+
+# Отправка SMS (§6.3): console | mobizon | smsc — выбор боевого поставщика за заказчиком
+# (§12), поэтому это переменная окружения, как и `QFL_DATA_PROVIDER`.
+QFL_SMS_PROVIDER = env("QFL_SMS_PROVIDER", "console")
+# Ключ поставщика. В репозиторий не попадает (§11) — только имя переменной в `.env.example`.
+SMS_API_KEY = env("SMS_API_KEY", "")
+
+# Жизненный цикл кода подтверждения. Пять минут и пять попыток: шестизначный код при пяти
+# попытках угадывается с вероятностью 1 к 20 000, а окно перебора закрывает ещё и TTL.
+QFL_SMS_CODE_TTL_SEC = env_int("QFL_SMS_CODE_TTL_SEC", 300)
+QFL_SMS_CODE_ATTEMPTS = env_int("QFL_SMS_CODE_ATTEMPTS", 5)
+
+# Сколько кодов можно запросить НА ОДИН НОМЕР. Ставка `sms_code` ниже считается по адресу и
+# поэтому не ловит главный сценарий, ради которого §6.3 требует троттлинг: бомбинг чужого
+# номера с разных адресов — это и деньги, и травля человека, который приложением не
+# пользуется (решение kickoff этапа 3 недели 5).
+QFL_SMS_PER_PHONE_HOUR = env_int("QFL_SMS_PER_PHONE_HOUR", 3)
+QFL_SMS_PER_PHONE_DAY = env_int("QFL_SMS_PER_PHONE_DAY", 10)
+
+
+# Пары «номер:код» для ревью App Store и ручной проверки входа: ревьюер Apple не получит SMS
+# на казахстанский номер, а разработчик иначе читает код из `make logs`. В проде переменная
+# пуста — и тогда обходного пути не существует ВОВСЕ, а не «существует, но с недостижимым
+# номером»; разница принципиальна, потому что первое проверяется тестом.
+# Строкой, а не разобранным словарём: разбирать её здесь значило бы импортировать код
+# приложения в модуль настроек, то есть выполнять `apps.*` до загрузки реестра приложений.
+QFL_SMS_TEST_CODES = env("QFL_SMS_TEST_CODES", "")
+# Осознанное разрешение фиксированных кодов вне DEBUG — для ревью App Store, которое идёт по
+# боевой сборке. Отдельным переключателем, потому что забытая переменная и намеренно
+# включённый тестовый вход требуют разного отношения: первое обязано не работать, второе
+# обязано работать. Без него пары игнорируются, даже если переменная выше заполнена.
+QFL_SMS_TEST_CODES_PROD = env_bool("QFL_SMS_TEST_CODES_PROD")
+
+# Apple Sign In (§4.5). Боевые идентификаторы приходят окружением: `.p8`, Team ID и Key ID в
+# репозиторий не кладутся (§11). Проверка identity-токена в них и не нуждается — она идёт по
+# ПУБЛИЧНЫМ ключам Apple; приватный ключ нужен только серверному обмену кода авторизации,
+# которого у нас нет.
+QFL_APPLE_CLIENT_IDS = env_list("QFL_APPLE_CLIENT_IDS", "")
+QFL_APPLE_JWKS_URL = env("QFL_APPLE_JWKS_URL", "https://appleid.apple.com/auth/keys")
+QFL_APPLE_ISSUER = env("QFL_APPLE_ISSUER", "https://appleid.apple.com")
+# Ключи Apple ротирует, поэтому набор кешируется, а не читается один раз на процесс.
+QFL_APPLE_JWKS_TTL_SEC = env_int("QFL_APPLE_JWKS_TTL_SEC", 86400)
+# Не чаще раза в минуту перечитывать набор из-за незнакомого `kid`: иначе анонимный эндпоинт
+# входа через Apple превращается в рычаг, которым нас заставляют ходить наружу по запросу.
+QFL_APPLE_JWKS_REFRESH_COOLDOWN_SEC = env_int("QFL_APPLE_JWKS_REFRESH_COOLDOWN_SEC", 60)
 
 LOGGING = {
     "version": 1,

@@ -5,7 +5,9 @@
 вручную. Без этих двух экранов оба требования выполнить нечем.
 
 Модели серии, туров и составов зарегистрированы для чтения и разбора спорных случаев:
-на неделе 4 их наполняет код, а не человек.
+их наполняет код, а не человек. Единственное исключение — ручная корректировка очков
+(§4.3): её человек как раз вносит, и экран для неё устроен так, чтобы след правки нельзя
+было ни потерять, ни переписать.
 """
 
 from typing import Any, ClassVar
@@ -13,11 +15,14 @@ from typing import Any, ClassVar
 from django.contrib import admin
 from django.db import transaction
 from django.db.models import QuerySet
+from django.forms import ModelForm
 from django.http import HttpRequest
+from django.utils import timezone
 
 from apps.fantasy.models import (
     FantasyLeague,
     FantasyLeagueEntry,
+    FantasyPointsAdjustment,
     FantasyPointsEntry,
     FantasyRound,
     FantasyRoundMatch,
@@ -29,7 +34,7 @@ from apps.fantasy.models import (
     PlayerPrice,
     ScoringRules,
 )
-from apps.fantasy.recalculation import SETTLED_STATUSES, recalculate_round
+from apps.fantasy.recalculation import SETTLED_STATUSES, apply_adjustments, recalculate_round
 from apps.fantasy.tasks import recalculate_round_points
 
 
@@ -65,20 +70,25 @@ class ScoringRulesAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
 
 @admin.register(PlayerPrice)
 class PlayerPriceAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
-    """Цены и фэнтези-позиции на старте серии выставляет администратор (§4.1).
+    """Цены, фэнтези-позиции и клубы на старте серии выставляет администратор (§4.1).
 
     Позиция правится здесь же и списком: она заморожена на серию, и когда справочник
     ошибается в амплуа игрока, единственное место, где это чинится, — этот экран.
+
+    Клуб — такой же снимок, и он на экране по той же причине, плюс одна своя: заполняется он
+    сам, из справочника, но на нём стоит лимит «не больше трёх из одного клуба» (§4.1). Игрок,
+    перешедший в другой клуб КПЛ посреди серии, остаётся здесь в прежнем — и решение, менять
+    ли снимок (то есть переписывать ли лимит уже собранным составам), принимает человек.
     """
 
-    list_display = ("player", "series", "position", "price")
-    list_filter = ("series", "position")
+    list_display = ("player", "series", "position", "club", "price")
+    list_filter = ("series", "position", "club")
     list_editable = ("position", "price")
     search_fields = ("player__last_name", "player__first_name")
-    raw_id_fields = ("player", "series")
+    raw_id_fields = ("player", "series", "club")
 
     def get_queryset(self, request: HttpRequest) -> QuerySet[PlayerPrice]:
-        return super().get_queryset(request).select_related("player", "series")
+        return super().get_queryset(request).select_related("player", "series", "club")
 
 
 @admin.register(FantasyRound)
@@ -97,7 +107,7 @@ class FantasyRoundAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
     list_filter = ("series", "status")
     actions = ("recalculate_rounds", "finalize_rounds")
 
-    @admin.action(description="Пересчитать очки тура")
+    @admin.action(description="Пересчитать очки тура", permissions=("change",))
     def recalculate_rounds(self, request: HttpRequest, queryset: QuerySet[FantasyRound]) -> None:
         """Внеочередной пересчёт — то, чем администратор пользуется после правки протокола.
 
@@ -109,7 +119,9 @@ class FantasyRoundAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
             recalculate_round_points.delay(round_id)
         self.message_user(request, f"Поставлено в очередь пересчётов: {len(queued)}.")
 
-    @admin.action(description="Пересчитать и зафиксировать очки тура (final)")
+    @admin.action(
+        description="Пересчитать и зафиксировать очки тура (final)", permissions=("change",)
+    )
     def finalize_rounds(self, request: HttpRequest, queryset: QuerySet[FantasyRound]) -> None:
         """Фиксация всегда идёт поверх свежего пересчёта, и в одной транзакции с ним.
 
@@ -159,11 +171,124 @@ class FantasyRoundMatchAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
     raw_id_fields = ("round", "match")
 
 
+@admin.register(FantasyPointsAdjustment)
+class FantasyPointsAdjustmentAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
+    """Ручная корректировка очков — единственный экран, где человек меняет чужой счёт (§4.3).
+
+    Экран устроен вокруг одного требования: правку нельзя потерять и нельзя переписать.
+    Отсюда три запрета. **Изменить строку нельзя** — иначе «дельта −3, комментарий: ошибка
+    протокола» через месяц превращалась бы в «+3, комментарий: уточнение» без следа, и лог
+    переставал бы быть логом. **Удалить строку нельзя** — по той же причине. **Отменить
+    можно** действием: сумма перестаёт учитываться, запись остаётся с автором и временем
+    отмены. Благодаря этому сама таблица и есть требуемый §4.3 лог; штатный `LogEntry`
+    админка пишет сверху и остаётся вторым, независимым следом.
+
+    Автор не спрашивается формой, а берётся из сессии: поле, которое можно заполнить руками,
+    в логе не стоит ничего.
+
+    После каждой правки итоги тура применяются сразу (`apply_adjustments`), а не ждут
+    регулярного пересчёта. Ждать нечего в прямом смысле: зафиксированный тур пересчёт не
+    трогает вовсе, а именно он и есть главный случай корректировки.
+    """
+
+    list_display = (
+        "created_at",
+        "round",
+        "team",
+        "delta",
+        "comment",
+        "author",
+        "cancelled_at",
+        "cancelled_by",
+    )
+    list_filter = (
+        "round__series",
+        "round",
+        ("cancelled_at", admin.EmptyFieldListFilter),
+        # `RelatedOnly`, а не обычный фильтр по автору: обычный собирает выпадающий список из
+        # ВСЕХ пользователей, а `User` здесь — это игроки, которых десятки тысяч. Авторов
+        # корректировок при этом единицы, и список должен состоять из них.
+        ("author", admin.RelatedOnlyFieldListFilter),
+    )
+    search_fields = ("team__name", "comment")
+    raw_id_fields = ("team", "round")
+    # Автор и отмена в форму не попадают: первое ставит сессия, второе — действие.
+    fields = ("round", "team", "delta", "comment")
+    actions = ("cancel_adjustments",)
+
+    def get_queryset(self, request: HttpRequest) -> QuerySet[FantasyPointsAdjustment]:
+        return (
+            super().get_queryset(request).select_related("round", "team", "author", "cancelled_by")
+        )
+
+    def has_change_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        return False
+
+    def has_delete_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        return False
+
+    def save_model(
+        self,
+        request: HttpRequest,
+        obj: FantasyPointsAdjustment,
+        form: ModelForm,  # type: ignore[type-arg]
+        change: bool,
+    ) -> None:
+        with transaction.atomic():
+            obj.author = request.user  # type: ignore[assignment]
+            super().save_model(request, obj, form, change)
+            changed = apply_adjustments(obj.round)
+        self.message_user(
+            request,
+            f"Корректировка внесена. Итог тура пересчитан у команд: {len(changed)}.",
+        )
+
+    def has_cancel_permission(self, request: HttpRequest) -> bool:
+        """Право на отмену — это право менять корректировки, а не право их видеть.
+
+        Своё право, а не `change`, потому что `has_change_permission` здесь запрещён всем:
+        строка неизменяема по замыслу. Без этого метода действие осталось бы доступно
+        каждому, кто открыл список, — то есть роли «только смотреть лог», как только она
+        появится, хватило бы, чтобы переписать итоги тура.
+        """
+        return request.user.has_perm("fantasy.change_fantasypointsadjustment")
+
+    @admin.action(
+        description="Отменить корректировку (запись останется в логе)",
+        permissions=("cancel",),
+    )
+    def cancel_adjustments(
+        self, request: HttpRequest, queryset: QuerySet[FantasyPointsAdjustment]
+    ) -> None:
+        """Отменить выбранные корректировки: итог возвращается к расчётному, след остаётся.
+
+        Уже отменённые пропускаются молча, а не отменяются повторно: второй отменивший
+        затёр бы в логе имя первого.
+        """
+        cancelled = 0
+        rounds: dict[int, FantasyRound] = {}
+        with transaction.atomic():
+            for adjustment in queryset.filter(cancelled_at__isnull=True):
+                adjustment.cancelled_at = timezone.now()
+                adjustment.cancelled_by = request.user  # type: ignore[assignment]
+                adjustment.save(update_fields=["cancelled_at", "cancelled_by", "updated_at"])
+                rounds[adjustment.round_id] = adjustment.round
+                cancelled += 1
+            for fantasy_round in rounds.values():
+                apply_adjustments(fantasy_round)
+        self.message_user(
+            request,
+            f"Отменено корректировок: {cancelled}. Итоги затронутых туров: {len(rounds)}.",
+        )
+
+
 class ReadOnlyAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
     """Только чтение: эти таблицы наполняет движок, и правка руками их рассогласует.
 
-    Ручная корректировка очков (§4.3) появится отдельным экраном с обязательным
-    комментарием и логом — она не то же самое, что правка строки в таблице.
+    Ручная корректировка очков (§4.3) идёт отдельным экраном
+    (`FantasyPointsAdjustmentAdmin`) с обязательным комментарием и логом — она не то же
+    самое, что правка строки в таблице, и правкой строки быть не может: пересчёт считает
+    начисления заново каждые пять минут и стёр бы её молча.
     """
 
     def has_add_permission(self, request: HttpRequest) -> bool:
@@ -202,7 +327,7 @@ class FantasyPointsEntryAdmin(ReadOnlyAdmin):
 
 @admin.register(FantasyRoundScore)
 class FantasyRoundScoreAdmin(ReadOnlyAdmin):
-    list_display = ("team", "round", "points", "transfer_cost", "total", "rank")
+    list_display = ("team", "round", "points", "transfer_cost", "adjustment", "total", "rank")
     list_filter = ("round",)
 
 
@@ -214,8 +339,12 @@ class FantasyTransferAdmin(ReadOnlyAdmin):
 
 @admin.register(FantasyLeague)
 class FantasyLeagueAdmin(ReadOnlyAdmin):
-    list_display = ("name", "kind", "series", "owner")
+    # `__str__`, а не `name`: имя есть только у мини-лиги, у общей и клубной подпись
+    # собирается из вида и клуба (`FantasyLeague.__str__`), и колонка `name` была бы у них
+    # пустой.
+    list_display = ("__str__", "kind", "series", "owner", "invite_code")
     list_filter = ("series", "kind")
+    search_fields = ("name", "invite_code")
 
 
 @admin.register(FantasyLeagueEntry)

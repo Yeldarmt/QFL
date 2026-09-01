@@ -1,0 +1,113 @@
+"""Вьюхи аккаунтов. Бизнес-логики здесь нет (§11) — разбор тела, вызов сервиса, код ответа."""
+
+from drf_spectacular.utils import extend_schema
+from rest_framework import generics, status, views
+from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.request import Request
+from rest_framework.response import Response
+from rest_framework_simplejwt.views import TokenRefreshView as SimpleJwtTokenRefreshView
+
+from apps.accounts import services
+from apps.accounts.models import User
+from apps.accounts.serializers import (
+    AppleSignInSerializer,
+    MeSerializer,
+    PhoneCodeRequestSerializer,
+    PhoneCodeVerifySerializer,
+    TokenPairSerializer,
+    TokenRefreshRequestSerializer,
+)
+from config.exceptions import API_ERROR
+
+
+class PhoneCodeRequestView(views.APIView):
+    """Запрос кода подтверждения на телефон (§4.5)."""
+
+    permission_classes = (AllowAny,)
+    # Ставка объявлена в настройках (`sms_code`), а здесь только выбирается по имени. Список
+    # классов не переопределяется намеренно: `throttle_classes` заменил бы дефолт целиком и
+    # вывел бы этот путь из-под общей ставки `anon`.
+    throttle_scope = "sms_code"
+
+    @extend_schema(
+        request=PhoneCodeRequestSerializer,
+        responses={202: None, 400: API_ERROR, 429: API_ERROR},
+    )
+    def post(self, request: Request) -> Response:
+        payload = PhoneCodeRequestSerializer(data=request.data)
+        payload.is_valid(raise_exception=True)
+        services.request_phone_code(payload.validated_data["phone"])
+        # 202, а не 200 с телом: канонический номер в ответ не возвращается. Он подтвердил бы
+        # спрашивающему, что номер разобран, — а вместе с этим и то, какие номера существуют.
+        # Клиенту он и не нужен: код он вводит для того телефона, который сам же ввёл.
+        return Response(status=status.HTTP_202_ACCEPTED)
+
+
+class PhoneCodeVerifyView(views.APIView):
+    """Проверка кода: аккаунт заводится или находится, выдаётся пара токенов."""
+
+    permission_classes = (AllowAny,)
+
+    @extend_schema(
+        request=PhoneCodeVerifySerializer,
+        responses={200: TokenPairSerializer, 400: API_ERROR},
+    )
+    def post(self, request: Request) -> Response:
+        payload = PhoneCodeVerifySerializer(data=request.data)
+        payload.is_valid(raise_exception=True)
+        _, tokens = services.sign_in_by_phone(
+            payload.validated_data["phone"], payload.validated_data["code"]
+        )
+        return Response(TokenPairSerializer(tokens).data)
+
+
+class AppleSignInView(views.APIView):
+    """Вход через Apple Sign In (§4.5)."""
+
+    permission_classes = (AllowAny,)
+
+    @extend_schema(
+        request=AppleSignInSerializer,
+        responses={200: TokenPairSerializer, 400: API_ERROR},
+    )
+    def post(self, request: Request) -> Response:
+        payload = AppleSignInSerializer(data=request.data)
+        payload.is_valid(raise_exception=True)
+        _, tokens = services.sign_in_with_apple(payload.validated_data["identity_token"])
+        return Response(TokenPairSerializer(tokens).data)
+
+
+@extend_schema(
+    request=TokenRefreshRequestSerializer,
+    responses={200: TokenPairSerializer, 401: API_ERROR},
+)
+class TokenRefreshView(SimpleJwtTokenRefreshView):
+    """Обновление пары по `refresh`-токену.
+
+    Берётся у `simplejwt`, а не пишется своя: разбор и проверка подписи токена — та же
+    библиотека, что их выдала. Обёртка нужна только контракту: ответ описывается той же
+    моделью `TokenPair`, что и вход, иначе Dart-клиент получил бы под обновление токенов
+    вторую структуру с теми же двумя полями.
+    """
+
+
+class MeView(generics.RetrieveUpdateAPIView[User]):
+    """Свой профиль: имя, любимый клуб, язык (§4.5).
+
+    `IsAuthenticated` выписан явно, хотя иначе и не работает: глобальный дефолт API —
+    `AllowAny` (справочная часть открыта, §4.5), и молчаливое наследование на пути, который
+    отдаёт личные данные, читалось бы как забытое разрешение. Ровно этот дефолт назван риском
+    в карте фичи (R8).
+    """
+
+    serializer_class = MeSerializer
+    permission_classes = (IsAuthenticated,)
+    # Только чтение и частичная правка: §6.3 объявляет `GET/PATCH /me/`, а `PUT` от базового
+    # класса приехал бы в контракт лишним методом, требующим прислать профиль целиком.
+    http_method_names = ("get", "patch", "head", "options")
+
+    def get_object(self) -> User:
+        # Профиль всегда свой: идентификатор в пути не принимается, поэтому и подставить
+        # чужой нечем. `request.user` — единственный источник владения (инвариант входа 1).
+        user: User = self.request.user  # type: ignore[assignment]
+        return user

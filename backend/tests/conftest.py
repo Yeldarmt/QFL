@@ -12,6 +12,8 @@ from decimal import Decimal
 import pytest
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
+from django.core.management import call_command
+from django.test import Client
 from pytest_django.fixtures import SettingsWrapper
 
 from apps.catalog.models import Player, Team, Tournament
@@ -42,6 +44,17 @@ def isolated_cache(settings: SettingsWrapper) -> None:
         }
     }
     cache.clear()
+
+
+@pytest.fixture
+def seeded_api(db: None) -> Client:
+    """Клиент к API с загруженными фикстурами сезона: сеть не трогается.
+
+    Живёт здесь, а не в файле тестов справочной части: с недели 5 те же данные нужны
+    тестам ошибок и эндпоинтов фэнтези, а вторая копия фикстуры разошлась бы с первой.
+    """
+    call_command("seed_mock")
+    return Client()
 
 
 @pytest.fixture
@@ -108,6 +121,12 @@ class Squad:
     Без него каждый тест повторял бы четыре создания подряд, и разница между «позицией в
     серии» и «позицией в заявке» — то, ради чего половина этих тестов написана — тонула бы
     в подготовке.
+
+    **Клуб игрока и сторона в заявке здесь расходятся намеренно.** `team` — сторона матча:
+    от неё зависят сухой матч, пропущенные и всё, что считает `scoring`. Клуб по умолчанию
+    свой у каждого игрока, потому что лимит §4.1 «не больше трёх из одного клуба» иначе
+    отклонял бы любой состав фикстуры, и тест про капитана падал бы по причине, к капитану
+    отношения не имеющей. Тесты, которые про лимит, задают `club` явно.
     """
 
     def __init__(self, series: FantasySeries, match: Match) -> None:
@@ -121,16 +140,18 @@ class Squad:
         team: Team,
         series_position: str,
         *,
+        club: Team | None = None,
         lineup_position: str | None = None,
         starter: bool = True,
     ) -> Player:
         self._number += 1
+        club = club or self.own_club(self._number)
         player = Player.objects.create(
             first_name="Игрок",
             last_name=f"Номер{self._number}",
             position=series_position,
             jersey_number=self._number,
-            team=team,
+            team=club,
         )
         PlayerPrice.objects.create(
             series=self.series, player=player, price=Decimal("5.0"), position=series_position
@@ -146,10 +167,58 @@ class Squad:
         self.positions[player.pk] = series_position
         return player
 
+    @staticmethod
+    def own_club(number: int) -> Team:
+        """Отдельный клуб под одного игрока — нейтральный фон для лимита по клубам."""
+        return Team.objects.create(
+            name_kk=f"Клуб {number}",
+            name_ru=f"Клуб {number}",
+            name_en=f"Club {number}",
+            city="Алматы",
+        )
+
 
 @pytest.fixture
 def squad(series: FantasySeries, match: Match) -> Squad:
     return Squad(series, match)
+
+
+@pytest.fixture
+def series_roster(series: FantasySeries) -> dict[str, list[Player]]:
+    """Прайс-лист серии с запасом на каждой линии — то, из чего собирается состав.
+
+    Живёт здесь, а не в файле тестов эндпоинтов: тот же набор просят тесты прайс-листа,
+    записи состава и расшифровки очков, а разойдись копии — «состав из пятнадцати» в одном
+    файле значил бы не то же самое, что в другом.
+
+    Запас сверх схемы (§4.1: 2-5-5-3) нужен трансферам: без лишних игроков на линии замена
+    одного на другого невыразима. Клуб у каждого свой — лимит «три из одного» иначе отклонял
+    бы фикстуру, и тест про бюджет падал бы по причине, к бюджету отношения не имеющей.
+    """
+    counts = {
+        Player.Position.GOALKEEPER: 3,
+        Player.Position.DEFENDER: 7,
+        Player.Position.MIDFIELDER: 7,
+        Player.Position.FORWARD: 5,
+    }
+    roster: dict[str, list[Player]] = {}
+    number = 0
+    for position, count in counts.items():
+        roster[position] = []
+        for _ in range(count):
+            number += 1
+            player = Player.objects.create(
+                first_name="Игрок",
+                last_name=f"Прайс{number:02d}",
+                position=position,
+                jersey_number=number,
+                team=Squad.own_club(number),
+            )
+            PlayerPrice.objects.create(
+                series=series, player=player, price=Decimal("5.0"), position=position
+            )
+            roster[position].append(player)
+    return roster
 
 
 @pytest.fixture

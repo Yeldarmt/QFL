@@ -4,6 +4,124 @@ info:
   version: 1.0.0
   description: Фэнтези-футбол по Казахстанской Премьер-Лиге
 paths:
+  /api/v1/auth/apple/:
+    post:
+      operationId: v1_auth_apple_create
+      description: Вход через Apple Sign In (§4.5).
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppleSignIn'
+        required: true
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenPair'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+  /api/v1/auth/phone/request-code/:
+    post:
+      operationId: v1_auth_phone_request_code_create
+      description: Запрос кода подтверждения на телефон (§4.5).
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PhoneCodeRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '202':
+          description: No response body
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+  /api/v1/auth/phone/verify/:
+    post:
+      operationId: v1_auth_phone_verify_create
+      description: 'Проверка кода: аккаунт заводится или находится, выдаётся пара
+        токенов.'
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PhoneCodeVerify'
+        required: true
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenPair'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+  /api/v1/auth/refresh/:
+    post:
+      operationId: v1_auth_refresh_create
+      description: |-
+        Обновление пары по `refresh`-токену.
+
+        Берётся у `simplejwt`, а не пишется своя: разбор и проверка подписи токена — та же
+        библиотека, что их выдала. Обёртка нужна только контракту: ответ описывается той же
+        моделью `TokenPair`, что и вход, иначе Dart-клиент получил бы под обновление токенов
+        вторую структуру с теми же двумя полями.
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TokenRefreshRequest'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenPair'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
   /api/v1/config/:
     get:
       operationId: v1_config_retrieve
@@ -18,6 +136,548 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Config'
+          description: ''
+  /api/v1/fantasy/leagues/:
+    get:
+      operationId: v1_fantasy_leagues_list
+      description: |-
+        Мои лиги и создание мини-лиги (§6.3).
+
+        Список не листается: лиг у человека единицы — общая, клубная и те мини-лиги, коды
+        которых ему прислали. Курсорная пагинация здесь стоила бы клиенту второй ветки разбора
+        ответа ради страниц, которых не бывает (тот же приём, что у прайс-листа серии).
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/League'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+    post:
+      operationId: v1_fantasy_leagues_create
+      description: |-
+        Мои лиги и создание мини-лиги (§6.3).
+
+        Список не листается: лиг у человека единицы — общая, клубная и те мини-лиги, коды
+        которых ему прислали. Курсорная пагинация здесь стоила бы клиенту второй ветки разбора
+        ответа ради страниц, которых не бывает (тот же приём, что у прайс-листа серии).
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LeagueCreate'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/League'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+  /api/v1/fantasy/leagues/{league}/standings/:
+    get:
+      operationId: v1_fantasy_leagues_standings_list
+      description: 'Таблица лиги (§4.4, §6.3): место, изменение за тур, очки за тур,
+        всего.'
+      parameters:
+      - in: path
+        name: league
+        schema:
+          type: integer
+        required: true
+      - name: limit
+        required: false
+        in: query
+        description: Әр бетте қайтарылатын нәтиже саны.
+        schema:
+          type: integer
+      - name: offset
+        required: false
+        in: query
+        description: Нәтижелер қайтарылатын бастапқы индекс.
+        schema:
+          type: integer
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedLeagueStandingList'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+  /api/v1/fantasy/leagues/join/:
+    post:
+      operationId: v1_fantasy_leagues_join_create
+      description: Вступление в мини-лигу по коду приглашения (§6.3).
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LeagueJoin'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/League'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+  /api/v1/fantasy/my-team/:
+    get:
+      operationId: v1_fantasy_my_team_retrieve
+      description: |-
+        Моя команда в текущей серии: чтение, создание, переименование (§6.3).
+
+        Создание отдельным методом, а не побочным эффектом первой записи состава (решение
+        kickoff этапа 4): §6.3 такого пути не называет, но без него команду не заводит никто —
+        `GET` отдавал бы 404 всем живым пользователям.
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyTeam'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+    post:
+      operationId: v1_fantasy_my_team_create
+      description: |-
+        Моя команда в текущей серии: чтение, создание, переименование (§6.3).
+
+        Создание отдельным методом, а не побочным эффектом первой записи состава (решение
+        kickoff этапа 4): §6.3 такого пути не называет, но без него команду не заводит никто —
+        `GET` отдавал бы 404 всем живым пользователям.
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TeamName'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyTeam'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+    patch:
+      operationId: v1_fantasy_my_team_partial_update
+      description: |-
+        Моя команда в текущей серии: чтение, создание, переименование (§6.3).
+
+        Создание отдельным методом, а не побочным эффектом первой записи состава (решение
+        kickoff этапа 4): §6.3 такого пути не называет, но без него команду не заводит никто —
+        `GET` отдавал бы 404 всем живым пользователям.
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedTeamName'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyTeam'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+  /api/v1/fantasy/my-team/chip/:
+    post:
+      operationId: v1_fantasy_my_team_chip_create
+      description: |-
+        Фишка открытого тура: включить (`POST`) и снять (`DELETE`) до дедлайна (§4.1).
+
+        Снятие — своим методом, а не `chip: null` в теле: необязательное поле в теле запроса
+        дало бы в Dart-клиенте nullable-тип там, где значение обязательно.
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Chip'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyTeam'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+    delete:
+      operationId: v1_fantasy_my_team_chip_destroy
+      description: |-
+        Фишка открытого тура: включить (`POST`) и снять (`DELETE`) до дедлайна (§4.1).
+
+        Снятие — своим методом, а не `chip: null` в теле: необязательное поле в теле запроса
+        дало бы в Dart-клиенте nullable-тип там, где значение обязательно.
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyTeam'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+  /api/v1/fantasy/my-team/squad/:
+    put:
+      operationId: v1_fantasy_my_team_squad_update
+      description: |-
+        Запись состава на открытый тур (§6.3).
+
+        `PUT`, а не `POST`: состав тура — одна сущность, которую правка заменяет целиком, и
+        повторная отправка того же тела обязана не менять ничего (`record_transfers` на это
+        и рассчитан).
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SquadWrite'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SquadUpdated'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+  /api/v1/fantasy/players/:
+    get:
+      operationId: v1_fantasy_players_list
+      description: |-
+        Прайс-лист серии: кого можно купить и за сколько (§6.3).
+
+        Публичный по той же причине, что и витрина серии: цены — часть правил, которые смотрят
+        до регистрации (§4.5).
+      parameters:
+      - in: query
+        name: max_price
+        schema:
+          type: number
+          format: double
+        description: Цена не выше указанной
+      - in: query
+        name: position
+        schema:
+          type: string
+          enum:
+          - DEF
+          - FWD
+          - GK
+          - MID
+        description: Позиция в серии
+      - in: query
+        name: sort
+        schema:
+          type: string
+          enum:
+          - -price
+          - name
+          - price
+        description: 'Порядок: по цене или по фамилии на языке запроса'
+      - in: query
+        name: team
+        schema:
+          type: integer
+        description: Клуб, замороженный серией
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PlayerPrice'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+  /api/v1/fantasy/rounds/{round}/points/:
+    get:
+      operationId: v1_fantasy_rounds_points_retrieve
+      description: |-
+        Расшифровка очков команды за тур (§4.3, §6.3).
+
+        Тур спрашивается номером в серии команды, а не идентификатором строки: номер — то, что
+        видит пользователь, и он однозначен внутри серии (`FantasyRound` уникален по паре).
+
+        Чужая расшифровка отдаётся только после дедлайна тура (инвариант входа 9): до него
+        чужой состав — это подсказка, которой §4.1 не предполагает, и получить её чтением было
+        бы так же выгодно, как правкой.
+      parameters:
+      - in: path
+        name: round
+        schema:
+          type: integer
+        required: true
+      - in: query
+        name: team
+        schema:
+          type: integer
+        description: Чужая команда; по умолчанию своя. Чужая доступна только после
+          дедлайна.
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoundPoints'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+  /api/v1/fantasy/series/current/:
+    get:
+      operationId: v1_fantasy_series_current_retrieve
+      description: Серия, в которую играют сейчас (§6.3).
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FantasySeries'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
           description: ''
   /api/v1/matches/:
     get:
@@ -67,6 +727,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PaginatedMatchListList'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
           description: ''
   /api/v1/matches/{id}/:
     get:
@@ -132,6 +798,58 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/Round'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+  /api/v1/me/:
+    get:
+      operationId: v1_me_retrieve
+      description: |-
+        Свой профиль: имя, любимый клуб, язык (§4.5).
+
+        `IsAuthenticated` выписан явно, хотя иначе и не работает: глобальный дефолт API —
+        `AllowAny` (справочная часть открыта, §4.5), и молчаливое наследование на пути, который
+        отдаёт личные данные, читалось бы как забытое разрешение. Ровно этот дефолт назван риском
+        в карте фичи (R8).
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+          description: ''
+    patch:
+      operationId: v1_me_partial_update
+      description: |-
+        Свой профиль: имя, любимый клуб, язык (§4.5).
+
+        `IsAuthenticated` выписан явно, хотя иначе и не работает: глобальный дефолт API —
+        `AllowAny` (справочная часть открыта, §4.5), и молчаливое наследование на пути, который
+        отдаёт личные данные, читалось бы как забытое разрешение. Ровно этот дефолт назван риском
+        в карте фичи (R8).
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedMe'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
           description: ''
   /api/v1/players/:
     get:
@@ -199,6 +917,12 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/Standing'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
           description: ''
   /api/v1/standings/{id}/:
     get:
@@ -288,6 +1012,59 @@ paths:
           description: ''
 components:
   schemas:
+    ApiError:
+      type: object
+      properties:
+        code:
+          type: string
+          description: 'Машинный код отказа: по нему клиент выбирает подпись из локалей.'
+        detail:
+          type: string
+          description: 'Пояснение для разработчика и админки. Пользователю не показывается:
+            текст русский, а интерфейс по умолчанию казахский.'
+        fields:
+          type:
+          - object
+          - 'null'
+          additionalProperties:
+            type: array
+            items:
+              type: string
+          description: Сообщения по полям, если отказ относится к полям запроса.
+      required:
+      - code
+      - detail
+      - fields
+    AppleSignIn:
+      type: object
+      description: 'Вход через Apple: identity-токен, полученный приложением от iOS.'
+      properties:
+        identity_token:
+          type: string
+          description: Identity-токен Apple Sign In. Проверяется по публичным ключам
+            Apple.
+          maxLength: 8192
+      required:
+      - identity_token
+    Chip:
+      type: object
+      description: Тело включения фишки (§4.1). Снятие — `DELETE` того же пути, без
+        тела.
+      properties:
+        chip:
+          $ref: '#/components/schemas/ChipEnum'
+      required:
+      - chip
+    ChipEnum:
+      enum:
+      - triple_captain
+      - bench_boost
+      - wildcard
+      type: string
+      description: |-
+        * `triple_captain` - Тройной капитан
+        * `bench_boost` - Скамейка в дело
+        * `wildcard` - Wildcard
     Config:
       type: object
       properties:
@@ -354,6 +1131,112 @@ components:
         * `second_yellow` - Вторая жёлтая
         * `red_card` - Красная карточка
         * `substitution` - Замена
+    FantasyRoundShort:
+      type: object
+      description: 'Тур серии там, где он вложен: номер, дедлайн, статус очков.'
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        round:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        deadline_at:
+          type: string
+          format: date-time
+        status:
+          $ref: '#/components/schemas/FantasyRoundStatusEnum'
+      required:
+      - deadline_at
+      - id
+      - round
+    FantasyRoundStatusEnum:
+      enum:
+      - upcoming
+      - locked
+      - live
+      - provisional
+      - final
+      type: string
+      description: |-
+        * `upcoming` - Впереди
+        * `locked` - Составы заморожены
+        * `live` - Идут матчи
+        * `provisional` - Очки предварительные
+        * `final` - Очки зафиксированы
+    FantasySeries:
+      type: object
+      description: |-
+        Серия целиком: витрина, обратный отсчёт и доступность Wildcard в одном ответе.
+
+        Текущий тур вложен, а не вынесен отдельным запросом: обратный отсчёт до дедлайна нужен
+        каждому экрану фэнтези (§8), и второй поход в сеть ради двух полей на слабой сети (§3.2)
+        заметен.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        name_kk:
+          type: string
+          maxLength: 200
+        name_ru:
+          type: string
+          maxLength: 200
+        name_en:
+          type: string
+          maxLength: 200
+        season:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        start_round:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        end_round:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        budget:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,5}(?:\.\d{0,1})?$
+        status:
+          $ref: '#/components/schemas/FantasySeriesStatusEnum'
+        wildcard_available:
+          type: boolean
+          description: 'Даёт ли серия Wildcard (§4.1: длиннее восьми туров) — по числу
+            созданных туров.'
+          readOnly: true
+        current_round:
+          oneOf:
+          - $ref: '#/components/schemas/FantasyRoundShort'
+          - type: 'null'
+          readOnly: true
+      required:
+      - budget
+      - current_round
+      - end_round
+      - id
+      - name
+      - name_ru
+      - season
+      - start_round
+      - wildcard_available
+    FantasySeriesStatusEnum:
+      enum:
+      - draft
+      - active
+      - finished
+      type: string
+      description: |-
+        * `draft` - Черновик
+        * `active` - Идёт
+        * `finished` - Завершена
     FieldTypeEnum:
       enum:
       - natural
@@ -364,14 +1247,140 @@ components:
         * `natural` - Естественный газон
         * `artificial` - Искусственный газон
         * `hybrid` - Гибридный газон
-    KindEnum:
+    LanguageEnum:
       enum:
-      - league
-      - cup
+      - kk
+      - ru
+      - en
       type: string
       description: |-
-        * `league` - Лига
-        * `cup` - Кубок
+        * `kk` - Qazaqsha
+        * `ru` - Русский
+        * `en` - English
+    League:
+      type: object
+      description: |-
+        Лига в списке «Мои лиги» (§6.3).
+
+        Имя приходит ТОЛЬКО у мини-лиги, и это не экономия полей. Подпись общей и клубной лиги —
+        строка интерфейса, а строки интерфейса живут в ARB и переводятся (§3.1: казахский по
+        умолчанию); отдай их сервер — в казахском интерфейсе появилось бы русское «Общая лига»,
+        которое неоткуда перевести. Клиент собирает подпись сам: по `kind` — из локалей, по
+        `club` — из названий клуба, которые в ответе уже на трёх языках.
+
+        Код приглашения виден каждому участнику, а не только владельцу: приглашать друзей в
+        мини-лигу — то, ради чего она заведена (§2.1, главный механизм роста), и право звать
+        только у создателя означало бы, что лига перестаёт расти, как только он закрыл экран.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        kind:
+          allOf:
+          - $ref: '#/components/schemas/LeagueKindEnum'
+          readOnly: true
+        name:
+          type:
+          - string
+          - 'null'
+          readOnly: true
+        club:
+          oneOf:
+          - $ref: '#/components/schemas/TeamShort'
+          - type: 'null'
+          readOnly: true
+        invite_code:
+          type:
+          - string
+          - 'null'
+          readOnly: true
+        members_count:
+          type: integer
+          readOnly: true
+        my_place:
+          type: integer
+          readOnly: true
+          description: Место команды в этой лиге по сумме очков за серию.
+      required:
+      - club
+      - id
+      - invite_code
+      - kind
+      - members_count
+      - my_place
+      - name
+    LeagueCreate:
+      type: object
+      description: |-
+        Тело создания мини-лиги: только имя.
+
+        Серия телом не спрашивается по той же причине, что и при создании команды: лига
+        заводится в той серии, в которую играют сейчас, иначе клиент получил бы право завести
+        её в черновой или завершённой.
+      properties:
+        name:
+          type: string
+          maxLength: 64
+      required:
+      - name
+    LeagueJoin:
+      type: object
+      description: |-
+        Тело вступления: код приглашения.
+
+        Длина не проверяется полем: код набирают руками, и «не тот код» и «код не той длины» —
+        для человека одно и то же состояние, а разные ответы на них подсказывали бы перебору,
+        какой длины код искать.
+      properties:
+        code:
+          type: string
+          maxLength: 32
+      required:
+      - code
+    LeagueKindEnum:
+      enum:
+      - global
+      - mini
+      - club
+      type: string
+      description: |-
+        * `global` - Общая
+        * `mini` - Мини-лига
+        * `club` - Клубная
+    LeagueStanding:
+      type: object
+      description: |-
+        Строка таблицы лиги (§4.4): место, изменение за тур, очки за тур, всего.
+
+        Строка — это команда с посчитанными в запросе полями, поэтому `source="*"`: ссылка на
+        команду собирается из той же строки, а не отдельным объектом.
+      properties:
+        team:
+          allOf:
+          - $ref: '#/components/schemas/TeamRef'
+          readOnly: true
+        place:
+          type: integer
+          readOnly: true
+        place_change:
+          type:
+          - integer
+          - 'null'
+          readOnly: true
+        round_points:
+          type: integer
+          readOnly: true
+          description: Очки за последний тур серии, по которому есть итоги.
+        total:
+          type: integer
+          readOnly: true
+          description: Очки за всю серию.
+      required:
+      - place
+      - place_change
+      - round_points
+      - team
+      - total
     LineupSlot:
       type: object
       properties:
@@ -692,8 +1701,136 @@ components:
       - round
       - season
       - tournament
+    Me:
+      type: object
+      description: |-
+        Профиль: имя, любимый клуб, язык (§4.5).
+
+        Телефон и почта только на чтение: они — способ входа, а не поле анкеты, и менять их
+        правкой профиля нельзя, иначе владение новым номером никем не проверяется.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        phone:
+          type:
+          - string
+          - 'null'
+          readOnly: true
+        email:
+          type: string
+          format: email
+          readOnly: true
+          title: Email address
+        display_name:
+          type: string
+          maxLength: 120
+        favorite_team:
+          type:
+          - integer
+          - 'null'
+        language:
+          $ref: '#/components/schemas/LanguageEnum'
+      required:
+      - email
+      - id
+      - phone
+    MyTeam:
+      type: object
+      description: |-
+        Моя команда: всё, из чего собирается экран «Моя команда» (§8), одним ответом.
+
+        Бюджет, остаток бесплатных трансферов и обратный отсчёт §8 требует держать на виду
+        всегда — то есть каждый из них иначе стал бы отдельным запросом на слабой сети (§3.2).
+
+        Тур здесь — открытый тур серии, тот же, что отдаёт витрина: правится всегда он.
+        Завершённые туры смотрят расшифровкой очков, которая спрашивает свой тур явным номером.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        series:
+          type: integer
+          readOnly: true
+        budget_left:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,5}(?:\.\d{0,1})?$
+          readOnly: true
+        chips_used:
+          type: object
+          additionalProperties:
+            type: integer
+          readOnly: true
+          description: Фишка серии → тур, в котором она сыграна.
+        round:
+          oneOf:
+          - $ref: '#/components/schemas/FantasyRoundShort'
+          - type: 'null'
+          readOnly: true
+        squad:
+          oneOf:
+          - $ref: '#/components/schemas/Squad'
+          - type: 'null'
+          readOnly: true
+        free_transfers:
+          type:
+          - integer
+          - 'null'
+          readOnly: true
+          description: Бесплатных трансферов на входе в открытый тур; null — открытых
+            туров нет.
+        chip:
+          readOnly: true
+          description: |-
+            Фишка открытого тура.
+
+            * `triple_captain` - Тройной капитан
+            * `bench_boost` - Скамейка в дело
+            * `wildcard` - Wildcard
+          oneOf:
+          - $ref: '#/components/schemas/ChipEnum'
+          - $ref: '#/components/schemas/NullEnum'
+      required:
+      - budget_left
+      - chip
+      - chips_used
+      - free_transfers
+      - id
+      - name
+      - round
+      - series
+      - squad
     NullEnum:
       type: 'null'
+    PaginatedLeagueStandingList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type:
+          - string
+          - 'null'
+          format: uri
+          example: http://api.example.org/accounts/?offset=400&limit=100
+        previous:
+          type:
+          - string
+          - 'null'
+          format: uri
+          example: http://api.example.org/accounts/?offset=200&limit=100
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/LeagueStanding'
     PaginatedMatchListList:
       type: object
       required:
@@ -736,6 +1873,71 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Player'
+    PatchedMe:
+      type: object
+      description: |-
+        Профиль: имя, любимый клуб, язык (§4.5).
+
+        Телефон и почта только на чтение: они — способ входа, а не поле анкеты, и менять их
+        правкой профиля нельзя, иначе владение новым номером никем не проверяется.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        phone:
+          type:
+          - string
+          - 'null'
+          readOnly: true
+        email:
+          type: string
+          format: email
+          readOnly: true
+          title: Email address
+        display_name:
+          type: string
+          maxLength: 120
+        favorite_team:
+          type:
+          - integer
+          - 'null'
+        language:
+          $ref: '#/components/schemas/LanguageEnum'
+    PatchedTeamName:
+      type: object
+      description: |-
+        Тело создания и переименования команды: только имя.
+
+        Серия телом не спрашивается: команда заводится в той, в которую играют сейчас
+        (`series.current_series`). Позволь выбирать серию запросом — и клиент получил бы право
+        завести команду в черновой или уже завершённой.
+      properties:
+        name:
+          type: string
+          maxLength: 64
+    PhoneCodeRequest:
+      type: object
+      description: Запрос кода на номер.
+      properties:
+        phone:
+          type: string
+          description: Телефон в любом привычном виде.
+          maxLength: 20
+      required:
+      - phone
+    PhoneCodeVerify:
+      type: object
+      description: Проверка кода.
+      properties:
+        phone:
+          type: string
+          maxLength: 20
+        code:
+          type: string
+          maxLength: 10
+      required:
+      - code
+      - phone
     Player:
       type: object
       description: 'Игрок: профиль целиком (карточка §2.3 и состав клуба).'
@@ -814,6 +2016,44 @@ components:
       - name
       - position
       - team
+    PlayerPrice:
+      type: object
+      description: |-
+        Строка прайс-листа серии (§6.3): кого можно купить, за сколько и на какую линию.
+
+        Позиция и клуб берутся из самой строки, а не из справочника игрока: серия замораживает
+        оба (решение kickoff этапа 2), и именно по ним считаются схема состава и лимит «три из
+        одного клуба». Покажи здесь `Player.position` — и клиент дублировал бы валидацию (§11)
+        по одним правилам, а сервер отклонял бы состав по другим.
+
+        Очков в строке нет намеренно (решение kickoff этапа 4): они хранятся построчно НА
+        КОМАНДУ, и у игрока, которого не держит никто, начислений нет вовсе — пустое поле
+        читалось бы как честный ноль.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        player:
+          allOf:
+          - $ref: '#/components/schemas/PlayerShort'
+          readOnly: true
+        club:
+          oneOf:
+          - $ref: '#/components/schemas/TeamShort'
+          - type: 'null'
+          readOnly: true
+        price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,1})?$
+        position:
+          $ref: '#/components/schemas/PositionEnum'
+      required:
+      - club
+      - id
+      - player
+      - position
+      - price
     PlayerSeasonStats:
       type: object
       description: |-
@@ -1001,6 +2241,68 @@ components:
       - position
       - season_stats
       - team
+    PointsAdjustment:
+      type: object
+      description: |-
+        Ручная корректировка очков в расшифровке тура (§4.3).
+
+        Показывается пользователю, а не прячется в итоге, по той же причине, по которой §4.3
+        вообще требует расшифровки: сумма видимых строк обязана сходиться с итогом. Молчаливая
+        разница выглядела бы багом движка ровно в тот момент, когда движок как раз поправили.
+
+        `code`, а не `rule_code`: правилом начисления корректировка не является, в `ScoringRules`
+        её нет, и искать её там не нужно. Подпись клиент берёт из ARB по этому коду.
+
+        Комментария администратора здесь нет намеренно — он написан по-русски и остаётся
+        внутренним (решение kickoff этапа 6).
+      properties:
+        code:
+          type: string
+          readOnly: true
+        points:
+          type: integer
+          readOnly: true
+      required:
+      - code
+      - points
+    PointsEntry:
+      type: object
+      description: |-
+        Одно начисление: правило, игрок, матч, отменённость (§4.3).
+
+        `rule_code` — машинный код, а не подпись: текст правила клиент берёт из ARB (§6.1), и
+        русская строка в ответе означала бы русский интерфейс в казахском приложении.
+
+        Матч — идентификатором: сами матчи едут списком рядом, каждый по разу.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        player:
+          allOf:
+          - $ref: '#/components/schemas/PlayerShort'
+          readOnly: true
+        match:
+          type: integer
+        event:
+          type:
+          - integer
+          - 'null'
+        rule_code:
+          type: string
+          maxLength: 32
+        points:
+          type: integer
+          maximum: 32767
+          minimum: -32768
+        is_voided:
+          type: boolean
+      required:
+      - id
+      - match
+      - player
+      - points
+      - rule_code
     PositionEnum:
       enum:
       - GK
@@ -1042,6 +2344,170 @@ components:
       - last_kickoff_at
       - matches
       - round
+    RoundPoints:
+      type: object
+      description: |-
+        Расшифровка очков команды за тур (§6.3).
+
+        Итог тура (`points`, `transfer_cost`, `adjustment`, `total`, `rank`) приходит из
+        `FantasyRoundScore` и может отсутствовать: строки нет, пока тур не пересчитывали ни разу.
+        `null` здесь честнее нуля — «ещё не считали» и «набрал ноль» для пользователя разные вещи.
+      properties:
+        round:
+          allOf:
+          - $ref: '#/components/schemas/FantasyRoundShort'
+          readOnly: true
+        team:
+          allOf:
+          - $ref: '#/components/schemas/TeamRef'
+          readOnly: true
+        squad:
+          allOf:
+          - $ref: '#/components/schemas/Squad'
+          readOnly: true
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/PointsEntry'
+          readOnly: true
+        matches:
+          type: array
+          items:
+            $ref: '#/components/schemas/MatchList'
+          readOnly: true
+        chip:
+          readOnly: true
+          oneOf:
+          - $ref: '#/components/schemas/ChipEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        points:
+          type:
+          - integer
+          - 'null'
+          readOnly: true
+        transfer_cost:
+          type:
+          - integer
+          - 'null'
+          readOnly: true
+        adjustment:
+          oneOf:
+          - $ref: '#/components/schemas/PointsAdjustment'
+          - type: 'null'
+          readOnly: true
+        total:
+          type:
+          - integer
+          - 'null'
+          readOnly: true
+        rank:
+          type:
+          - integer
+          - 'null'
+          readOnly: true
+      required:
+      - adjustment
+      - chip
+      - entries
+      - matches
+      - points
+      - rank
+      - round
+      - squad
+      - team
+      - total
+      - transfer_cost
+    Squad:
+      type: object
+      description: Состав тура вместе с признаком «на этот тур состав ещё не выставляли».
+      properties:
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/SquadPlayer'
+          readOnly: true
+        is_inherited:
+          type: boolean
+          readOnly: true
+          description: 'Состав показан из прошлого тура: этот тур его унаследует,
+            если не править.'
+      required:
+      - is_inherited
+      - rows
+    SquadPlayer:
+      type: object
+      description: 'Игрок в составе на тур: место, порядок автозамены, повязка.'
+      properties:
+        player:
+          allOf:
+          - $ref: '#/components/schemas/PlayerShort'
+          readOnly: true
+        is_starter:
+          type: boolean
+        bench_order:
+          type:
+          - integer
+          - 'null'
+          maximum: 32767
+          minimum: 0
+        is_captain:
+          type: boolean
+        is_vice_captain:
+          type: boolean
+      required:
+      - is_starter
+      - player
+    SquadUpdated:
+      type: object
+      description: 'Ответ на правку состава: цена трансферов и остаток бюджета.'
+      properties:
+        transfers:
+          allOf:
+          - $ref: '#/components/schemas/TransferOutcome'
+          readOnly: true
+        budget_left:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,5}(?:\.\d{0,1})?$
+          readOnly: true
+      required:
+      - budget_left
+      - transfers
+    SquadWrite:
+      type: object
+      description: |-
+        Тело правки состава (§6.3).
+
+        Длины закреплены здесь, хотя те же числа проверяет `lineup.set_squad`. Дублирование
+        осознанное и разное по смыслу: сериализатор описывает ФОРМУ запроса в контракте, из
+        которой генерируется Dart-клиент, а движок держит ПРАВИЛО игры — его зовут и админка, и
+        задачи, и команды управления. Совпадение чисел охраняется тестом, а не договорённостью.
+
+        Идентификатора команды в теле нет и быть не может: команда берётся от токена (инвариант
+        входа 1). Лишний ключ DRF отбрасывает молча — это и есть критерий приёмки «чужой
+        `team_id` не действует».
+      properties:
+        starters:
+          type: array
+          items:
+            type: integer
+          maxItems: 11
+          minItems: 11
+        bench:
+          type: array
+          items:
+            type: integer
+          maxItems: 4
+          minItems: 4
+        captain:
+          type: integer
+        vice_captain:
+          type: integer
+      required:
+      - bench
+      - captain
+      - starters
+      - vice_captain
     Stadium:
       type: object
       properties:
@@ -1284,6 +2750,34 @@ components:
       - name
       - name_ru
       - stadium
+    TeamName:
+      type: object
+      description: |-
+        Тело создания и переименования команды: только имя.
+
+        Серия телом не спрашивается: команда заводится в той, в которую играют сейчас
+        (`series.current_series`). Позволь выбирать серию запросом — и клиент получил бы право
+        завести команду в черновой или уже завершённой.
+      properties:
+        name:
+          type: string
+          maxLength: 64
+      required:
+      - name
+    TeamRef:
+      type: object
+      description: 'Ссылка на команду: идентификатор и имя. Тур смотрят и у соперника
+        по лиге.'
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          maxLength: 64
+      required:
+      - id
+      - name
     TeamShort:
       type: object
       description: 'Клуб в списках матчей и таблице: минимум для карточки.'
@@ -1317,6 +2811,32 @@ components:
       - logo_url
       - name
       - name_ru
+    TokenPair:
+      type: object
+      description: Пара токенов. `access` живёт минуты, `refresh` — месяцы (см. `SIMPLE_JWT`).
+      properties:
+        access:
+          type: string
+          readOnly: true
+        refresh:
+          type: string
+          readOnly: true
+      required:
+      - access
+      - refresh
+    TokenRefreshRequest:
+      type: object
+      description: |-
+        Обновление пары: на вход только `refresh`.
+
+        Своим типом, а не сериализатором `simplejwt`: у того `access` объявлен полем ответа
+        (`read_only`), но остаётся в списке обязательных, и генератор Dart-клиента — который
+        `readOnly` не читает — потребовал бы присылать `access`, чтобы обновить `access`.
+      properties:
+        refresh:
+          type: string
+      required:
+      - refresh
     Tournament:
       type: object
       description: |-
@@ -1331,7 +2851,7 @@ components:
           maxLength: 64
           pattern: ^[-a-zA-Z0-9_]+$
         kind:
-          $ref: '#/components/schemas/KindEnum'
+          $ref: '#/components/schemas/TournamentKindEnum'
         name:
           type: string
           readOnly: true
@@ -1349,6 +2869,36 @@ components:
       - name
       - name_ru
       - slug
+    TournamentKindEnum:
+      enum:
+      - league
+      - cup
+      type: string
+      description: |-
+        * `league` - Лига
+        * `cup` - Кубок
+    TransferOutcome:
+      type: object
+      description: |-
+        Что вышло из правки состава: сколько трансферов, чего они стоили, что осталось.
+
+        Готовым числом из движка (`transfers.price_transfers`), а не пересчётом на клиенте:
+        цена трансфера зависит от накопления по всей серии и от сыгранного Wildcard, и вторая
+        формула разошлась бы с первой в первом же спорном туре.
+      properties:
+        transfers:
+          type: integer
+          readOnly: true
+        cost:
+          type: integer
+          readOnly: true
+        free_left:
+          type: integer
+          readOnly: true
+      required:
+      - cost
+      - free_left
+      - transfers
   securitySchemes:
     jwtAuth:
       type: http

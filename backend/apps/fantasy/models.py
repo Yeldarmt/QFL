@@ -12,12 +12,21 @@ from django.db import models
 from django.utils import timezone
 
 from apps.catalog.models import Player
+from apps.fantasy.errors import FantasyError
 from apps.fantasy.rules import ScoringRulesError, validate_rules
 from apps.models_base import LocalizedNameModel, TimestampedModel
 
 
-class RoundLockedError(ValidationError):
+class RoundLockedError(FantasyError):
     """Тур заморожен: дедлайн прошёл, правки закрыты (§4.1)."""
+
+    default_code = "round_locked"
+
+
+class ForeignSeriesError(FantasyError):
+    """Тур и команда принадлежат разным сериям."""
+
+    default_code = "round_foreign_series"
 
 
 class FantasySeries(LocalizedNameModel, TimestampedModel):
@@ -151,6 +160,21 @@ class FantasyRound(TimestampedModel):
                 f"Тур {self.round}: дедлайн прошёл {self.deadline_at:%d.%m %H:%M}."
             )
 
+    def assert_same_series(self, team: "FantasyTeam") -> None:
+        """Бросить `ForeignSeriesError`, если тур не из той серии, где играет команда.
+
+        Серия определяет всё, что делает состав осмысленным: свои цены, свои правила
+        начисления, свой порядок туров и своё накопление трансферов. Тур чужой серии обошёл
+        бы каждое из этих определений сразу — дешевле не пустить, чем потом объяснять очки.
+
+        Живёт рядом с `assert_open` и по той же причине: спрашивают об этом из трёх мест —
+        состав, включение фишки и её отмена, — и ответ обязан быть один.
+        """
+        if self.series_id != team.series_id:
+            raise ForeignSeriesError(
+                f"Тур {self.round} принадлежит другой серии, чем команда «{team.name}»."
+            )
+
     def previous_in_series(self) -> "FantasyRound | None":
         """Тур, сыгранный перед этим, — по дедлайну, а не по номеру.
 
@@ -214,6 +238,14 @@ class PlayerPrice(TimestampedModel):
     Цены выставляет администратор по статистике сезона. Динамическое изменение по
     популярности вне MVP, но `price_history` заведена заранее — так требует §4.1.
 
+    `club` — **клуб, замороженный на всю серию** (решение kickoff этапа 2 недели 5), и по той же
+    причине, что позиция ниже: на нём стоит лимит «не больше трёх игроков из одного клуба»
+    (§4.1), а `Player.team` парсер вправе поправить посреди серии. Читай лимит из справочника —
+    и состав, законный при выставлении, становился бы незаконным сам собой: следующая правка
+    состава, вплоть до смены капитанской повязки, получала бы отказ за трансфер, которого
+    пользователь не делал. Снимок берётся при заведении цены (`save` ниже) и дальше меняется
+    только рукой администратора — как и позиция.
+
     `position` — **фэнтези-позиция, замороженная на всю серию** (решение kickoff этапа 2).
     Она живёт здесь, а не читается каждый раз из `Player` или из заявки на матч, по двум
     причинам. Заявка позицию не хранит, а сообщает: 193 игрока из 513 за сезон-2026
@@ -230,6 +262,16 @@ class PlayerPrice(TimestampedModel):
     )
     price = models.DecimalField(max_digits=4, decimal_places=1)
     position = models.CharField(max_length=3, choices=Player.Position.choices)
+    # `PROTECT`, а не `SET_NULL` как у `Player.team`: снятый клуб обнулил бы снимок, и лимит
+    # по клубам молча ослаб бы на всю серию. `null=True` — не для удобства, а для игрока,
+    # которого справочник оставил без клуба: такой лимит не наполняет (см. `lineup`).
+    club = models.ForeignKey(
+        "catalog.Team",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="fantasy_prices",
+    )
     price_history = models.JSONField(default=list, blank=True)
 
     class Meta:
@@ -240,6 +282,24 @@ class PlayerPrice(TimestampedModel):
             models.UniqueConstraint(fields=["series", "player"], name="playerprice_unique_player"),
             models.CheckConstraint(condition=models.Q(price__gt=0), name="playerprice_positive"),
         ]
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        """Клуб берётся из справочника в момент заведения цены — и больше не следит за ним.
+
+        Тем же приёмом заполняется серия у `FantasyRoundMatch` выше: значение выводимо, и
+        спрашивать его у того, кто сохраняет строку, значило бы получить пустое поле от
+        админки.
+
+        Условие — **только вставка**, а не «клуб ещё не заполнен». Разница видна у игрока,
+        которого справочник оставил без клуба: снимок у него пустой законно (лимит §4.1 он не
+        наполняет), и загляни это условие в справочник при каждом сохранении — правка цены в
+        админке молча подтянула бы клуб, появившийся там позже. Лимит по клубам проверяется
+        при каждой записи состава, так что уже собранный состав получил бы `club_limit` без
+        единого действия пользователя — ровно то, от чего снимок и заводился.
+        """
+        if self._state.adding and self.club_id is None:
+            self.club_id = Player.objects.values_list("team_id", flat=True).get(pk=self.player_id)
+        super().save(*args, **kwargs)
 
     def __str__(self) -> str:
         return f"{self.player_id}: {self.price}"
@@ -436,12 +496,37 @@ class FantasyPointsEntry(TimestampedModel):
 
 
 class FantasyRoundScore(TimestampedModel):
-    """Итог команды за тур: очки, штраф за трансферы, место (§4.4)."""
+    """Итог команды за тур: очки, штраф за трансферы, место (§4.4).
+
+    `rank` — место команды за ЭТОТ тур в ОБЩЕЙ таблице серии, и ни в какой другой. Место в
+    мини-лиге считается среди её участников, из этого поля не выводится и здесь не хранится
+    (решение kickoff этапа 5 недели 5): поле висит на паре «команда + тур» и про лиги не
+    знает ничего. Пишет его пересчёт (`recalculation._write_scores`) — там итоги всех команд
+    тура уже собраны в памяти, поэтому место стоит ноль дополнительных запросов.
+
+    Пусто у команды, которая в туре не играла: строки итога у неё нет вовсе. Исключений два:
+    штраф за трансферы и ручная корректировка — они списаны решением человека, а не игрой, и
+    существуют до первого начисления.
+
+    `total` — единственное число, которое читают все витрины: таблица лиги, сумма за серию и
+    расшифровка (`leagues.py`, `teams.py`). Поэтому ручная корректировка складывается именно
+    сюда: иначе её пришлось бы прибавлять в трёх местах, и первое забытое место означало бы
+    разные очки одной команды на разных экранах.
+    """
 
     team = models.ForeignKey(FantasyTeam, on_delete=models.CASCADE, related_name="round_scores")
     round = models.ForeignKey(FantasyRound, on_delete=models.CASCADE, related_name="scores")
     points = models.SmallIntegerField(default=0)
     transfer_cost = models.PositiveSmallIntegerField(default=0)
+
+    # Сумма неотменённых ручных корректировок тура (§4.3). Хранится отдельно от `total`, а не
+    # растворяется в нём, по двум причинам. Во-первых, узкий путь применения корректировки
+    # (`recalculation.apply_adjustments`) обязан работать и на зафиксированном туре, где
+    # начислений заново не считают: без прежней суммы под рукой он не смог бы заменить её на
+    # новую, не пересчитывая всё. Во-вторых, расшифровка обязана показать пользователю, откуда
+    # взялась разница между суммой видимых строк и итогом (§4.3).
+    adjustment = models.SmallIntegerField(default=0)
+
     total = models.SmallIntegerField(default=0)
     rank = models.PositiveIntegerField(null=True, blank=True)
 
@@ -457,11 +542,120 @@ class FantasyRoundScore(TimestampedModel):
         return f"Команда {self.team_id}, тур {self.round_id}: {self.total}"
 
 
+class FantasyPointsAdjustment(TimestampedModel):
+    """Ручная корректировка очков команды за тур — с обязательным комментарием и логом (§4.3).
+
+    **Почему отдельная таблица, а не правка начисления или итога.** Пересчёт есть функция от
+    данных: он удаляет начисления тура и считает их заново каждые пять минут, поэтому правка
+    строки `FantasyPointsEntry` исчезла бы молча — то есть сломала бы ровно ту метрику (§1.3,
+    ноль расхождений с ручным расчётом), ради которой экран и заводится. Здесь корректировка
+    становится **входными данными** пересчёта, а не его результатом: сколько раз его ни
+    запусти, он сложит ту же сумму поверх тех же начислений, и свойство §4.3 остаётся целым.
+
+    **Строка неизменяема после создания.** Править её нельзя (`has_change_permission = False`
+    в админке), отменять — можно, и отмена не удаляет запись, а проставляет `cancelled_at`.
+    Благодаря этому сама таблица и есть требуемый §4.3 лог: автор, время, тур, команда, дельта
+    и комментарий видны в ней, а не собираются по журналу админки. Вторая сущность для лога
+    не нужна.
+
+    Автор и отменивший держатся `PROTECT`: удаление сотрудника не имеет права стирать след
+    того, кто менял пользователю очки.
+    """
+
+    team = models.ForeignKey(
+        FantasyTeam, on_delete=models.CASCADE, related_name="points_adjustments"
+    )
+    round = models.ForeignKey(
+        FantasyRound, on_delete=models.CASCADE, related_name="points_adjustments"
+    )
+
+    # Со знаком: корректировка и добавляет, и снимает очки. Ноль запрещён констрейнтом —
+    # запись, ничего не меняющая, означала бы либо опечатку, либо комментарий не по адресу.
+    delta = models.SmallIntegerField()
+
+    # Обязателен по §4.3 и по существу: корректировка без причины неотличима от произвола, а
+    # разбирать спор через полгода будет не тот человек, который её внёс.
+    comment = models.TextField()
+
+    author = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="fantasy_adjustments_made",
+    )
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+    cancelled_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="fantasy_adjustments_cancelled",
+    )
+
+    class Meta:
+        verbose_name = "корректировка очков"
+        verbose_name_plural = "корректировки очков"
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["round", "team"])]
+        constraints = [
+            models.CheckConstraint(
+                condition=~models.Q(delta=0), name="fantasypointsadjustment_delta_not_zero"
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(comment=""), name="fantasypointsadjustment_comment_required"
+            ),
+            # Отмена — это пара «когда и кто». Половина пары означала бы запись, по которой
+            # нельзя ответить на главный вопрос лога: кто это сделал.
+            models.CheckConstraint(
+                condition=models.Q(cancelled_at__isnull=True, cancelled_by__isnull=True)
+                | models.Q(cancelled_at__isnull=False, cancelled_by__isnull=False),
+                name="fantasypointsadjustment_cancellation_complete",
+            ),
+        ]
+
+    @property
+    def is_cancelled(self) -> bool:
+        return self.cancelled_at is not None
+
+    def clean(self) -> None:
+        """Проверки формы админки: непустой комментарий, ненулевая дельта, своя серия.
+
+        Констрейнты выше ловят то же самое, но `IntegrityError` — это 500 и потерянная форма,
+        а здесь человек должен увидеть, что именно он заполнил не так.
+        """
+        errors: dict[str, str] = {}
+        if not self.comment.strip():
+            errors["comment"] = "Комментарий обязателен: корректировка без причины неразбираема."
+        if self.delta == 0:
+            errors["delta"] = "Ноль ничего не меняет — либо укажите дельту, либо не сохраняйте."
+        if self.team_id and self.round_id and self.team.series_id != self.round.series_id:
+            errors["round"] = "Тур принадлежит другой серии, чем команда."
+        if errors:
+            raise ValidationError(errors)
+
+    def __str__(self) -> str:
+        sign = "+" if self.delta > 0 else ""
+        return f"{sign}{self.delta} команде {self.team_id} за тур {self.round_id}"
+
+
 class FantasyLeague(TimestampedModel):
     """Лига: общая, мини или клубная (§4.4).
 
-    Наполнение таблиц и вступление по коду — неделя 5; модель заводится сейчас, чтобы
-    миграции не переписывались задним числом.
+    Строкой в БД лига существует ради одного — идентификатора, на который ссылается
+    `/fantasy/leagues/{id}/standings/`. Кто в ней состоит, строками НЕ хранится, кроме
+    мини-лиг: общая лига — это все команды серии, клубная — команды тех, у кого
+    `User.favorite_team` равен клубу (решение kickoff этапа 5 недели 5). Материализованное
+    участие пришлось бы переносить при каждой правке любимого клуба в `PATCH /me/`, а
+    забытый перенос оставляет человека в лиге клуба, который он разлюбил, — не падение, а
+    тихая ложь на экране.
+
+    Общую и клубные лиги заводит `manage.py setup_fantasy_leagues`, мини-лиги — сами
+    пользователи. Три вида различаются набором заполненных полей, и различие держат
+    констрейнты ниже, а не соглашение: у мини-лиги есть владелец и код приглашения, у
+    клубной — клуб, у общей — ни того, ни другого.
+
+    Владелец мини-лиги удаляется вместе с ней (`CASCADE`, заведён на W4): удаления
+    аккаунта в продукте пока нет, а когда появится — лигу на сотню человек придётся не
+    ронять вместе с владельцем, а передавать. Отдельная задача, здесь только отметка.
     """
 
     class Kind(models.TextChoices):
@@ -493,20 +687,84 @@ class FantasyLeague(TimestampedModel):
         verbose_name = "лига"
         verbose_name_plural = "лиги"
         ordering = ["series", "kind", "name"]
+        # Значения `Kind` здесь литералами: имена из тела класса в тело `Meta` не видны
+        # (вложенный класс не создаёт замыкания по внешнему), а держать ради этого
+        # перечисление на уровне модуля значило бы разнести его с полем, которое им
+        # ограничено. Литералы обязаны совпадать с `Kind` — за этим следит тест.
         constraints = [
             models.UniqueConstraint(
                 fields=["invite_code"],
                 condition=~models.Q(invite_code=""),
                 name="fantasyleague_unique_invite_code",
-            )
+            ),
+            # Общая лига в серии одна, клубная — одна на клуб. Без этого повторный запуск
+            # `setup_fantasy_leagues` заводил бы вторую общую лигу, и половина участников
+            # видела бы одну таблицу, половина — другую.
+            models.UniqueConstraint(
+                fields=["series"],
+                condition=models.Q(kind="global"),
+                name="fantasyleague_one_global_per_series",
+            ),
+            models.UniqueConstraint(
+                fields=["series", "team"],
+                condition=models.Q(kind="club"),
+                name="fantasyleague_one_club_per_series",
+            ),
+            # Клуб есть только у клубной лиги: по нему выводится состав участников, и
+            # клубная лига без клуба означала бы таблицу, в которую не попадает никто.
+            models.CheckConstraint(
+                condition=(
+                    models.Q(kind="club", team__isnull=False)
+                    | (~models.Q(kind="club") & models.Q(team__isnull=True))
+                ),
+                name="fantasyleague_club_has_team",
+            ),
+            # Имя, владелец и код приглашения — только у мини-лиги. Код у общей или клубной
+            # означал бы вступление по коду туда, куда состоят автоматически, а имя —
+            # строку интерфейса, живущую в базе: подпись общей и клубной лиги собирает
+            # клиент из локалей и названия клуба (§3.1), и заполненное здесь имя было бы
+            # русским текстом, который некому перевести и незачем показывать.
+            models.CheckConstraint(
+                condition=(
+                    (
+                        models.Q(kind="mini", owner__isnull=False)
+                        & ~models.Q(invite_code="")
+                        & ~models.Q(name="")
+                    )
+                    | (
+                        ~models.Q(kind="mini")
+                        & models.Q(owner__isnull=True, invite_code="", name="")
+                    )
+                ),
+                name="fantasyleague_mini_fields_only",
+            ),
         ]
 
     def __str__(self) -> str:
+        """Подпись для админки и логов. У общей и клубной лиги имени нет — оно собирается.
+
+        Собирается здесь, а не хранится в `name`: строка интерфейса, положенная в базу,
+        уехала бы клиенту по-русски мимо локалей (§3.1) и устарела бы при переименовании
+        клуба. Пользователь этой строки не видит никогда — он видит подпись из ARB.
+        """
+        if self.kind == self.Kind.CLUB:
+            return f"Клубная лига: {self.team}"
+        if self.kind == self.Kind.GLOBAL:
+            return f"Общая лига: {self.series}"
         return self.name
 
 
 class FantasyLeagueEntry(TimestampedModel):
-    """Участие команды в лиге (§4.4)."""
+    """Участие команды в МИНИ-лиге (§4.4).
+
+    Только в мини-лиге: в общую и клубную состоят по факту, а не по строке (см.
+    `FantasyLeague`). Строка здесь появляется единственным способом — вступлением по коду
+    (`leagues.join_by_code`), и повторное вступление её не удваивает.
+
+    Совпадение серий лиги и команды строкой не проверяется: это два внешних ключа в разные
+    стороны, а `CheckConstraint` умеет говорить только о полях одной строки. Проверка живёт
+    в сервисе и покрыта тестом — та же дыра и то же лечение, что у состава на тур.
+    """
 
     league = models.ForeignKey(FantasyLeague, on_delete=models.CASCADE, related_name="entries")
     team = models.ForeignKey(FantasyTeam, on_delete=models.CASCADE, related_name="league_entries")

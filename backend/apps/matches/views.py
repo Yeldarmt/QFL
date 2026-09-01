@@ -16,6 +16,7 @@ from apps.matches.serializers import (
     MatchListSerializer,
     RoundSerializer,
 )
+from config.exceptions import API_ERROR
 from config.pagination import KickoffCursorPagination
 from config.query_params import choice_param, int_param
 
@@ -38,7 +39,11 @@ LIVE_CACHE_SEC = 10
                 description="Статус матча",
                 enum=Match.Status.values,
             ),
-        ]
+        ],
+        # Нечисловой `?season=` — ошибка клиента, а не наша авария
+        # (`config/query_params.py`). Форма ошибки общая на весь API — значит и
+        # в контракте она общая.
+        responses={200: MatchListSerializer(many=True), 400: API_ERROR},
     )
 )
 class MatchViewSet(viewsets.ReadOnlyModelViewSet[Match]):
@@ -85,7 +90,7 @@ class MatchViewSet(viewsets.ReadOnlyModelViewSet[Match]):
 
     @extend_schema(
         parameters=[OpenApiParameter("season", int, description="Сезон, по умолчанию текущий")],
-        responses=RoundSerializer(many=True),
+        responses={200: RoundSerializer(many=True), 400: API_ERROR},
     )
     @action(detail=False, methods=["get"], pagination_class=None)
     def rounds(self, request: Request) -> Response:
