@@ -25,6 +25,23 @@ abstract final class AppTheme {
       outlineVariant: AppColors.outline,
       error: AppColors.error,
       onError: AppColors.onError,
+      // Контейнерные роли задаются явно, иначе они приезжают из
+      // `ColorScheme.dark()` — стоковыми цветами Material, чужими палитре §8.
+      // Виджет, попросивший `errorContainer`, получал бы цвет Material 3
+      // посреди нашего тёмного интерфейса, и заметить это можно только
+      // глазами на живом экране.
+      secondaryContainer: AppColors.surfaceRaised,
+      surfaceContainer: AppColors.surface,
+      onSecondaryContainer: AppColors.textPrimary,
+      surfaceContainerHigh: AppColors.surfaceRaised,
+      // Тревожный фон выводится из палитры, а не придумывается: это её же
+      // `error`, положенный поверх её же `surface`. Сплошной `error` под
+      // текстом кричал бы там, где сообщение объясняет, а не бедствует.
+      errorContainer: Color.alphaBlend(
+        AppColors.error.withValues(alpha: 0.18),
+        AppColors.surface,
+      ),
+      onErrorContainer: AppColors.textPrimary,
     );
 
     return ThemeData(
@@ -93,10 +110,23 @@ abstract final class AppTheme {
           backgroundColor: AppColors.accent,
           foregroundColor: AppColors.onAccent,
           textStyle: AppTypography.textTheme.labelLarge,
-          minimumSize: const Size.fromHeight(48),
+          minimumSize: const Size.fromHeight(AppSizes.buttonHeight),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppRadius.md),
           ),
+        ),
+      ),
+      // Первый диалог в приложении появился на неделе 6 (подтверждение ухода с
+      // несохранёнными правками). Без темы он берёт радиус 28 и `headlineSmall`
+      // из умолчаний Material — то есть скругление мимо шкалы `AppRadius` и
+      // единственный в интерфейсе размер заголовка, которого нет в типографике.
+      dialogTheme: DialogThemeData(
+        backgroundColor: AppColors.surface,
+        surfaceTintColor: Colors.transparent,
+        titleTextStyle: AppTypography.textTheme.titleMedium,
+        contentTextStyle: AppTypography.textTheme.bodyMedium,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.lg),
         ),
       ),
       textButtonTheme: TextButtonThemeData(

@@ -15,6 +15,9 @@ class TeamHeader extends StatelessWidget {
   const TeamHeader({
     required this.team,
     required this.onDeadlinePassed,
+    this.isDirty = false,
+    this.isSaving = false,
+    this.onSave,
     super.key,
   });
 
@@ -23,6 +26,20 @@ class TeamHeader extends StatelessWidget {
 
   /// Дедлайн прошёл, пока экран открыт.
   final VoidCallback onDeadlinePassed;
+
+  /// В составе есть несохранённые правки: кнопка сохранения показывается.
+  ///
+  /// Кнопка живёт в шапке, а не полосой над навигацией (решение kickoff 4b):
+  /// §8 держит здесь бюджет, трансферы и отсчёт — всё, на что человек смотрит,
+  /// решая, менять ли состав, — и результат решения жмётся там же.
+  final bool isDirty;
+
+  /// Запрос сохранения в полёте: кнопка ждёт ответа и второго `PUT` не шлёт.
+  final bool isSaving;
+
+  /// Сохранить состав; `null` — сохранить его пока нельзя, и почему именно,
+  /// объясняет плашка над полем.
+  final VoidCallback? onSave;
 
   @override
   Widget build(BuildContext context) {
@@ -46,7 +63,34 @@ class TeamHeader extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(team.name, style: theme.textTheme.titleMedium),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(team.name, style: theme.textTheme.titleMedium),
+                ),
+                if (isDirty)
+                  FilledButton(
+                    // Тема растягивает кнопки на всю ширину
+                    // (`Size.fromHeight`): форм в приложении больше, чем кнопок
+                    // в строке. Здесь кнопка стоит рядом с названием команды, и
+                    // бесконечная ширина в `Row` не просто некрасива — она
+                    // роняет вёрстку. Переопределяется только ширина: 64 —
+                    // умолчание Material, высота остаётся общей.
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(64, AppSizes.buttonHeight),
+                    ),
+                    onPressed: isSaving ? null : onSave,
+                    child: isSaving
+                        // Того же размера, что и текст кнопки: подмена на
+                        // спиннер не должна дёргать всю шапку.
+                        ? const SizedBox.square(
+                            dimension: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : Text(l10n.fantasySave),
+                  ),
+              ],
+            ),
             const SizedBox(height: AppSpacing.sm),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,

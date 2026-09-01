@@ -174,7 +174,7 @@
   "errorSquadSize": "В составе должно быть 15 игроков",
   "errorSquadBench": "На скамейке должно быть 4 игрока",
   "errorSquadDuplicate": "Игрок не может занимать в составе два места",
-  "errorSquadScheme": "Такая схема не подходит: нужен один вратарь, не меньше трёх защитников и хотя бы один нападающий",
+  "errorSquadScheme": "Такая схема не подходит: нужен 1 вратарь, не меньше 3 защитников и хотя бы 1 нападающий",
   "errorSquadInvalid": "Состав не проходит по правилам",
   "errorFormationInvalid": "Стартовая одиннадцатка или капитан выбраны неверно",
   "errorPlayerNotInSeries": "Этого игрока нет в серии",
@@ -227,5 +227,59 @@
   "fantasyCaptain": "Капитан",
   "fantasyViceCaptain": "Вице-капитан",
   "fantasyCaptainShort": "К",
-  "fantasyViceCaptainShort": "ВК"
+  "fantasyViceCaptainShort": "ВК",
+
+  "fantasySave": "Сохранить",
+
+  "fantasySaved": "Состав сохранён",
+
+  "fantasySaveFailed": "Состав не сохранён. Попробуйте ещё раз",
+
+  "fantasyUnsavedNotice": "Изменения не сохранены",
+
+  "fantasySquadProblemGoalkeeper": "В стартовом составе должен быть ровно один вратарь",
+
+  "fantasySquadProblemDefenders": "В стартовом составе должно быть не меньше 3 защитников",
+
+  "fantasySquadProblemForwards": "В стартовом составе должен быть хотя бы 1 нападающий",
+
+  "fantasySquadProblemCaptain": "Назначьте капитана",
+
+  "fantasySquadProblemViceCaptain": "Назначьте вице-капитана",
+
+  "fantasySwapHint": "Выберите второго игрока для замены",
+
+  "fantasyCaptainFromStarters": "Капитан выбирается из стартового состава",
+
+  "fantasyMakeCaptain": "Назначить капитаном",
+
+  "fantasyMakeViceCaptain": "Назначить вице-капитаном",
+
+  "fantasyCancelSelection": "Отмена",
+
+  "unsavedChangesTitle": "Несохранённые изменения",
+
+  "unsavedChangesBody": "Если выйти, изменения пропадут.",
+
+  "unsavedChangesLeave": "Выйти",
+
+  "unsavedChangesStay": "Остаться",
+
+  "fantasyBenchOrderSemantics": "Очередь замены: {order}",
+  "@fantasyBenchOrderSemantics": {
+    "placeholders": {
+      "order": {
+        "type": "int"
+      }
+    }
+  },
+
+  "fantasyPlayerSelected": "{name} выбран",
+  "@fantasyPlayerSelected": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  }
 }

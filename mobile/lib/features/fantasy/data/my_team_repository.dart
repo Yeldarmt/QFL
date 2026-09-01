@@ -37,4 +37,12 @@ class MyTeamRepository {
   Future<MyTeam> createTeam(String name) => callApi(
     () => _api.v1.v1FantasyMyTeamCreate(body: TeamName(name: name)),
   );
+
+  /// Записывает состав [squad] на открытый тур.
+  ///
+  /// Тур в теле не называется и назван быть не может: сервер пишет состав в
+  /// свой открытый тур (`views.py:257`), и передать другой значило бы дать
+  /// клиенту право выбрать, за какой тур он играет.
+  Future<SquadUpdated> setSquad(SquadWrite squad) =>
+      callApi(() => _api.v1.v1FantasyMyTeamSquadUpdate(body: squad));
 }

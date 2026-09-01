@@ -42,6 +42,8 @@ class SquadLayout {
     required this.starters,
     required this.bench,
     required this.isInherited,
+    this.captainId,
+    this.viceCaptainId,
   });
 
   /// Раскладка состава [squad]; `null` — команда есть, но состав не выставлен.
@@ -51,22 +53,16 @@ class SquadLayout {
   /// одну картинку.
   factory SquadLayout.of(Squad? squad) {
     final rows = squad?.rows ?? const <SquadPlayer>[];
-    final bench = rows.where((row) => !row.isStarter).toList()
-      // Порядок автозамены задаёт бэкенд числом; строки без него встают в
-      // конец, а не в начало: `benchOrder` пуст у вратаря скамейки, который
-      // выходит только вместо вратаря и в общую очередь не встаёт.
-      ..sort(
-        (a, b) =>
-            (a.benchOrder ?? benchSize).compareTo(b.benchOrder ?? benchSize),
-      );
 
     return SquadLayout(
       starters: groupByPosition(
         rows.where((row) => row.isStarter),
         (row) => row.player.position,
       ),
-      bench: bench,
+      bench: benchInOrder(rows),
       isInherited: squad?.isInherited ?? false,
+      captainId: playerIdWhere(rows, (row) => row.isCaptain ?? false),
+      viceCaptainId: playerIdWhere(rows, (row) => row.isViceCaptain ?? false),
     );
   }
 
@@ -79,6 +75,16 @@ class SquadLayout {
   /// Состав перешёл из прошлого тура и будет унаследован, если его не править.
   final bool isInherited;
 
+  /// Капитан, чьи очки удваиваются (§4.1); `null` — не назначен.
+  ///
+  /// Идентификатором, а не флагом на строке игрока: в режиме правки повязка
+  /// живёт в несохранённом составе и с флагом из ответа сервера расходится, а
+  /// поле обязано рисовать одну и ту же повязку в обоих режимах.
+  final int? captainId;
+
+  /// Вице-капитан; `null` — не назначен.
+  final int? viceCaptainId;
+
   /// Сколько игроков уже выставлено.
   int get filled =>
       starters.fold(0, (total, group) => total + group.$2.length) +
@@ -86,4 +92,33 @@ class SquadLayout {
 
   /// Состав ещё не собран.
   bool get isEmpty => filled == 0;
+}
+
+/// Запасные из [rows] в порядке выхода на замену.
+///
+/// Общая для раскладки и для правки состава (`SquadDraft`): порядок скамейки
+/// решает, кто выйдет вместо не сыгравшего (`lineup.py:182`), и две копии
+/// этого правила однажды показали бы очередь, отличную от той, по которой
+/// считает бэкенд.
+///
+/// Строки без номера очереди встают в конец. В базе таких быть не может —
+/// `CheckConstraint fantasysquad_bench_order_for_bench_only` требует его у
+/// каждого запасного, — но в контракте поле необязательное, и запас здесь
+/// защищает от расхождения контракта с базой, а не от известного случая.
+List<SquadPlayer> benchInOrder(Iterable<SquadPlayer> rows) =>
+    rows.where((row) => !row.isStarter).toList()
+      ..sort(
+        (a, b) =>
+            (a.benchOrder ?? benchSize).compareTo(b.benchOrder ?? benchSize),
+      );
+
+/// Идентификатор первого игрока, для которого [test] истинно; `null` — нет.
+int? playerIdWhere(
+  Iterable<SquadPlayer> rows,
+  bool Function(SquadPlayer) test,
+) {
+  for (final row in rows) {
+    if (test(row)) return row.player.id;
+  }
+  return null;
 }

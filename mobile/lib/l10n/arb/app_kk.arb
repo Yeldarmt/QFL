@@ -654,7 +654,7 @@
   "@errorSquadDuplicate": {
     "description": "Отказ: один игрок попал и в старт, и на скамейку."
   },
-  "errorSquadScheme": "Бұл схема жарамайды: бір қақпашы, кемінде үш қорғаушы және кемінде бір шабуылшы қажет",
+  "errorSquadScheme": "Бұл схема жарамайды: 1 қақпашы, кемінде 3 қорғаушы және кемінде 1 шабуылшы қажет",
   "@errorSquadScheme": {
     "description": "Отказ: стартовая расстановка нарушает §4.1. Правило названо целиком — иначе пользователь подбирает схему наугад."
   },
@@ -898,5 +898,115 @@
   "fantasyViceCaptainShort": "ВК",
   "@fantasyViceCaptainShort": {
     "description": "Пометка вице-капитана на карточке игрока."
+  },
+
+  "fantasySave": "Сақтау",
+  "@fantasySave": {
+    "description": "Кнопка сохранения состава в шапке экрана. Появляется только когда есть несохранённые правки."
+  },
+
+  "fantasySaved": "Құрам сақталды",
+  "@fantasySaved": {
+    "description": "Подтверждение успешного сохранения состава."
+  },
+
+  "fantasySaveFailed": "Құрам сақталмады. Қайталап көріңіз",
+  "@fantasySaveFailed": {
+    "description": "Сохранение не удалось по причине без доменного кода: обрыв связи или сбой сервера. Отказ по правилу показывается подписью своего кода (error_labels.dart)."
+  },
+
+  "fantasyUnsavedNotice": "Өзгерістер сақталмады",
+  "@fantasyUnsavedNotice": {
+    "description": "Плашка над полем: правки остались на экране, но на сервер не ушли. Показывается после отказа сохранения — молча терять состав нельзя."
+  },
+
+  "fantasySquadProblemGoalkeeper": "Негізгі құрамда тек бір қақпашы болуы керек",
+  "@fantasySquadProblemGoalkeeper": {
+    "description": "Перестановка не принята: схема §4.1 требует ровно одного вратаря в старте."
+  },
+
+  "fantasySquadProblemDefenders": "Негізгі құрамда кемінде 3 қорғаушы болуы керек",
+  "@fantasySquadProblemDefenders": {
+    "description": "Перестановка не принята: схема §4.1 требует минимум трёх защитников."
+  },
+
+  "fantasySquadProblemForwards": "Негізгі құрамда кемінде 1 шабуылшы болуы керек",
+  "@fantasySquadProblemForwards": {
+    "description": "Перестановка не принята: схема §4.1 требует минимум одного нападающего."
+  },
+
+  "fantasySquadProblemCaptain": "Капитан етіңіз",
+  "@fantasySquadProblemCaptain": {
+    "description": "Состав нельзя сохранить: капитан не назначен. Бывает после того, как капитан ушёл на скамейку и повязка перешла к вице. Глагол тот же, что на кнопке (fantasyMakeCaptain), — подсказка называет ровно то действие, которое кнопка выполняет."
+  },
+
+  "fantasySquadProblemViceCaptain": "Вице-капитан етіңіз",
+  "@fantasySquadProblemViceCaptain": {
+    "description": "Состав нельзя сохранить: вице-капитан не назначен. Сервер требует обоих и разными (lineup.py:381)."
+  },
+
+  "fantasySwapHint": "Ауыстыру үшін екінші ойыншыны таңдаңыз",
+  "@fantasySwapHint": {
+    "description": "Подсказка после выбора первого игрока: перестановка — это обмен двоих, свободных мест в составе нет."
+  },
+
+  "fantasyCaptainFromStarters": "Капитан негізгі құрамнан таңдалады",
+  "@fantasyCaptainFromStarters": {
+    "description": "Почему кнопки повязок недоступны у выбранного запасного (§4.1)."
+  },
+
+  "fantasyMakeCaptain": "Капитан ету",
+  "@fantasyMakeCaptain": {
+    "description": "Действие над выбранным игроком: надеть повязку капитана."
+  },
+
+  "fantasyMakeViceCaptain": "Вице-капитан ету",
+  "@fantasyMakeViceCaptain": {
+    "description": "Действие над выбранным игроком: надеть повязку вице-капитана."
+  },
+
+  "fantasyCancelSelection": "Болдырмау",
+  "@fantasyCancelSelection": {
+    "description": "Снять выделение с игрока, ничего не меняя."
+  },
+
+  "unsavedChangesTitle": "Сақталмаған өзгерістер",
+  "@unsavedChangesTitle": {
+    "description": "Заголовок диалога при уходе с экрана, где осталась несохранённая правка. Ключи общие (не про состав): диалог живёт в оболочке приложения, и тот же вопрос зададут трансферы и создание лиги."
+  },
+
+  "unsavedChangesBody": "Шықсаңыз, өзгерістер жоғалады.",
+  "@unsavedChangesBody": {
+    "description": "Пояснение диалога об уходе. Без слова «состав»: спрашивает оболочка, а не экран фэнтези."
+  },
+
+  "unsavedChangesLeave": "Шығу",
+  "@unsavedChangesLeave": {
+    "description": "Уйти с экрана, потеряв несохранённую правку."
+  },
+
+  "unsavedChangesStay": "Қалу",
+  "@unsavedChangesStay": {
+    "description": "Остаться на экране и дописать начатое."
+  },
+
+  "fantasyBenchOrderSemantics": "Ауыстыру кезегі: {order}",
+  "@fantasyBenchOrderSemantics": {
+    "description": "Скринридеру: какой по счёту запасной выйдет вместо не сыгравшего (§4.1). На карточке показывается одной цифрой.",
+    "placeholders": {
+      "order": {
+        "type": "int"
+      }
+    }
+  },
+
+  "fantasyPlayerSelected": "{name} таңдалды",
+  "@fantasyPlayerSelected": {
+    "description": "Заголовок панели действий над выбранным игроком.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
   }
 }

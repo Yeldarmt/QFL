@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:qfl/core/navigation/unsaved_changes.dart';
 import 'package:qfl/features/onboarding/language_prompt.dart';
 import 'package:qfl/l10n/app_l10n.dart';
 
@@ -7,7 +9,13 @@ import 'package:qfl/l10n/app_l10n.dart';
 ///
 /// Каждый таб держит собственный стек: возврат с экрана клуба в «Матчи» не
 /// должен ронять историю соседнего таба.
-class AppShell extends StatelessWidget {
+///
+/// Она же спрашивает подтверждение перед уходом с экрана, где осталась
+/// несохранённая правка (`unsavedChangesProvider`). Спрашивает именно
+/// оболочка, потому что смену таба выполняет она: экран о ней узнаёт уже
+/// постфактум, когда спрашивать поздно. Про содержание правки оболочка при
+/// этом ничего не знает — только про флаг.
+class AppShell extends ConsumerWidget {
   /// Создаёт оболочку вокруг активного таба.
   const AppShell({required this.navigationShell, super.key});
 
@@ -15,7 +23,7 @@ class AppShell extends StatelessWidget {
   final StatefulNavigationShell navigationShell;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppL10n.of(context);
 
     return Scaffold(
@@ -25,12 +33,7 @@ class AppShell extends StatelessWidget {
       body: LanguagePromptHost(child: navigationShell),
       bottomNavigationBar: NavigationBar(
         selectedIndex: navigationShell.currentIndex,
-        // `initialLocation: true` на повторном тапе возвращает таб в корень —
-        // привычное поведение нижней навигации.
-        onDestinationSelected: (index) => navigationShell.goBranch(
-          index,
-          initialLocation: index == navigationShell.currentIndex,
-        ),
+        onDestinationSelected: (index) => _select(context, ref, index),
         destinations: [
           NavigationDestination(
             icon: const Icon(Icons.shield_outlined),
@@ -60,5 +63,41 @@ class AppShell extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  /// Переключает таб, спросив про несохранённое.
+  ///
+  /// `initialLocation: true` на повторном тапе возвращает таб в корень —
+  /// привычное поведение нижней навигации.
+  Future<void> _select(BuildContext context, WidgetRef ref, int index) async {
+    final isSameTab = index == navigationShell.currentIndex;
+    if (!isSameTab && ref.read(unsavedChangesProvider)) {
+      if (!await _confirmLeaving(context)) return;
+      ref.read(unsavedChangesProvider.notifier).discard();
+    }
+    navigationShell.goBranch(index, initialLocation: isSameTab);
+  }
+
+  /// Спрашивает, уходить ли, потеряв правку.
+  Future<bool> _confirmLeaving(BuildContext context) async {
+    final l10n = AppL10n.of(context);
+    final leave = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(l10n.unsavedChangesTitle),
+        content: Text(l10n.unsavedChangesBody),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(l10n.unsavedChangesStay),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(l10n.unsavedChangesLeave),
+          ),
+        ],
+      ),
+    );
+    return leave ?? false;
   }
 }

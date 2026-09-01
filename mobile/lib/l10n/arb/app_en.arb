@@ -174,7 +174,7 @@
   "errorSquadSize": "A squad must have 15 players",
   "errorSquadBench": "The bench must have 4 players",
   "errorSquadDuplicate": "A player can’t take two places in the squad",
-  "errorSquadScheme": "This formation doesn’t work: one goalkeeper, at least three defenders and at least one forward",
+  "errorSquadScheme": "This formation doesn’t work: 1 goalkeeper, at least 3 defenders and at least 1 forward",
   "errorSquadInvalid": "The squad doesn’t meet the rules",
   "errorFormationInvalid": "The starting eleven or the captain is set incorrectly",
   "errorPlayerNotInSeries": "This player isn’t in the series",
@@ -227,5 +227,59 @@
   "fantasyCaptain": "Captain",
   "fantasyViceCaptain": "Vice-captain",
   "fantasyCaptainShort": "C",
-  "fantasyViceCaptainShort": "VC"
+  "fantasyViceCaptainShort": "VC",
+
+  "fantasySave": "Save",
+
+  "fantasySaved": "Squad saved",
+
+  "fantasySaveFailed": "Squad not saved. Try again",
+
+  "fantasyUnsavedNotice": "Changes are not saved",
+
+  "fantasySquadProblemGoalkeeper": "The starting eleven must have exactly one goalkeeper",
+
+  "fantasySquadProblemDefenders": "The starting eleven must have at least 3 defenders",
+
+  "fantasySquadProblemForwards": "The starting eleven must have at least 1 forward",
+
+  "fantasySquadProblemCaptain": "Choose a captain",
+
+  "fantasySquadProblemViceCaptain": "Choose a vice-captain",
+
+  "fantasySwapHint": "Pick a second player to swap",
+
+  "fantasyCaptainFromStarters": "The captain is chosen from the starting eleven",
+
+  "fantasyMakeCaptain": "Choose captain",
+
+  "fantasyMakeViceCaptain": "Choose vice-captain",
+
+  "fantasyCancelSelection": "Cancel",
+
+  "unsavedChangesTitle": "Unsaved changes",
+
+  "unsavedChangesBody": "Leaving now discards your changes.",
+
+  "unsavedChangesLeave": "Leave",
+
+  "unsavedChangesStay": "Stay",
+
+  "fantasyBenchOrderSemantics": "Substitution order: {order}",
+  "@fantasyBenchOrderSemantics": {
+    "placeholders": {
+      "order": {
+        "type": "int"
+      }
+    }
+  },
+
+  "fantasyPlayerSelected": "{name} selected",
+  "@fantasyPlayerSelected": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  }
 }

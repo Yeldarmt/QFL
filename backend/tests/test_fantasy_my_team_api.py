@@ -204,6 +204,31 @@ def test_squad_is_written_and_priced(
 
 
 @pytest.mark.django_db
+def test_the_same_body_sent_twice_changes_nothing(
+    api: Client, open_round: FantasyRound, series_roster: dict[str, list[Player]]
+) -> None:
+    """Критерий приёмки этапа 4b: повторная отправка того же тела не удваивает ничего.
+
+    Двойной тап по «сохранить» и повтор запроса на плохой сети дают этот сценарий даром,
+    а `PUT` обязан быть идемпотентным — на это рассчитан и докстринг вьюхи, и
+    `record_transfers`, переписывающий трансферы диффом множества. Клиент второй запрос не
+    шлёт (кнопка гаснет на время ответа), но полагаться на клиента здесь нельзя: он не
+    источник истины (§11).
+    """
+    headers = auth()
+    post(api, MY_TEAM, {"name": "Қыран"}, headers)
+    body = squad_body(series_roster)
+
+    first = put(api, SQUAD, body, headers)
+    second = put(api, SQUAD, body, headers)
+
+    assert (first.status_code, second.status_code) == (200, 200), second.content
+    assert first.json() == second.json()
+    # Ни второго набора строк состава, ни второго списания бюджета.
+    assert FantasySquad.objects.filter(round=open_round).count() == 15
+
+
+@pytest.mark.django_db
 def test_foreign_team_id_in_the_body_is_ignored(
     api: Client, open_round: FantasyRound, series_roster: dict[str, list[Player]]
 ) -> None:

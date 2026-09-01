@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qfl/api/export.dart';
 import 'package:qfl/core/api/api_providers.dart';
 import 'package:qfl/core/api/retry_policy.dart';
+import 'package:qfl/core/auth/session_providers.dart';
 import 'package:qfl/features/fantasy/data/my_team_repository.dart';
 
 /// Репозиторий моей команды.
@@ -22,7 +23,15 @@ final myTeamProvider = AsyncNotifierProvider<MyTeamController, MyTeam?>(
 /// Загрузка и заведение команды. Логика здесь, а не в виджете (§11).
 class MyTeamController extends AsyncNotifier<MyTeam?> {
   @override
-  Future<MyTeam?> build() => ref.watch(myTeamRepositoryProvider).fetchMyTeam();
+  Future<MyTeam?> build() async {
+    // Команда принадлежит вошедшему, поэтому провайдер зависит от сессии, а не
+    // только от репозитория. Без этой зависимости команда пережила бы и выход,
+    // и вход другим номером: провайдер живёт всё время работы приложения, и
+    // следующий пользователь увидел бы чужую — а с этапа 4b ещё и правил бы её,
+    // отправляя чужой состав в СВОЮ команду (её сервер берёт от токена).
+    if (!ref.watch(sessionProvider)) return null;
+    return ref.read(myTeamRepositoryProvider).fetchMyTeam();
+  }
 
   /// Перечитывает команду с сервера.
   Future<void> refresh() async {
