@@ -23,11 +23,12 @@ sealed class ApiException implements Exception {
       case DioExceptionType.cancel:
         return const ApiCancelled();
       case DioExceptionType.badResponse:
-        final status = error.response?.statusCode ?? 0;
+        final response = error.response;
+        final status = response?.statusCode ?? 0;
         // Конверт отказа разбирается раньше, чем код ответа: машинный код
         // говорит о причине больше, чем «400» или «404», и подпись
         // пользователю собирается именно по нему.
-        return _domainErrorOf(error.response?.data, status) ??
+        return _domainErrorOf(response) ??
             (status == 404
                 ? const ApiNotFound()
                 : ApiBadStatus(statusCode: status));
@@ -74,6 +75,7 @@ final class ApiDomainError extends ApiException {
     required this.statusCode,
     this.detail,
     this.fields,
+    this.retryAfter,
   });
 
   /// Машинный код отказа: `budget_exceeded`, `round_locked`, `code_invalid`.
@@ -100,6 +102,18 @@ final class ApiDomainError extends ApiException {
   /// `fields`, то есть `/api/v2` (§11). Форма показывает эти строки под своими
   /// полями ввода как есть.
   final Map<String, List<String>>? fields;
+
+  /// Сколько ждать до следующей попытки, если сервер это назвал.
+  ///
+  /// Единственный источник — заголовок `Retry-After` на 429: DRF выставляет
+  /// его сам, когда ставка исчерпана, и это точное время, а не догадка.
+  /// Экран входа берёт его для паузы на кнопке повтора — иначе после отказа
+  /// по ставке кнопка оживала бы через свои шестьдесят секунд и приносила
+  /// второй такой же отказ.
+  ///
+  /// `null` означает «сервер не сказал», а не «ждать не нужно»: вызывающий
+  /// остаётся на своей паузе.
+  final Duration? retryAfter;
 }
 
 /// Бэкенд ответил кодом ошибки.
@@ -130,7 +144,8 @@ final class ApiUnexpected extends ApiException {
 /// Исключение здесь заменило бы понятный отказ бэкенда падением разбора —
 /// поэтому непонятное тело означает «конверта нет», а вызывающий возвращается
 /// к разбору по HTTP-коду.
-ApiDomainError? _domainErrorOf(Object? data, int statusCode) {
+ApiDomainError? _domainErrorOf(Response<Object?>? response) {
+  final data = response?.data;
   if (data is! Map) return null;
 
   final code = data['code'];
@@ -139,10 +154,28 @@ ApiDomainError? _domainErrorOf(Object? data, int statusCode) {
   final detail = data['detail'];
   return ApiDomainError(
     code: code,
-    statusCode: statusCode,
+    statusCode: response?.statusCode ?? 0,
     detail: detail is String ? detail : null,
     fields: _fieldsOf(data['fields']),
+    retryAfter: _retryAfterOf(response?.headers),
   );
+}
+
+/// Пауза из заголовка `Retry-After`; `null` — заголовка нет или он не
+/// в секундах.
+///
+/// Разбираются только секунды. RFC 9110 разрешает и вторую форму — HTTP-дату, —
+/// но DRF всегда пишет секунды (`Retry-After` он собирает из `Throttled.wait`),
+/// и разбор даты означал бы код под форму, которой наш сервер не присылает.
+/// Незнакомая форма поэтому даёт `null`, и вызывающий остаётся на своей паузе,
+/// а не на нулевой.
+///
+/// Ноль и отрицательное — тоже `null`: «ждать не нужно» от исчерпанной ставки
+/// не приходит, а пауза нулевой длины выглядела бы сломанной блокировкой.
+Duration? _retryAfterOf(Headers? headers) {
+  final raw = headers?.value('retry-after');
+  final seconds = int.tryParse(raw?.trim() ?? '');
+  return seconds == null || seconds <= 0 ? null : Duration(seconds: seconds);
 }
 
 /// Сообщения по полям из конверта; `null` — их нет или они не той формы.

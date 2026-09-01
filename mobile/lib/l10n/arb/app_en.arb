@@ -14,6 +14,21 @@
   "accountRequiredBody": "Fantasy and leagues open once you sign in. Matches and the table are available without an account.",
   "accountRequiredAction": "Sign in",
   "signInTitle": "Sign in",
+  "signInPhoneLabel": "Phone number",
+  "signInPhoneHint": "+7 701 234 56 78",
+  "signInPhoneHelp": "We\u2019ll text you the code",
+  "signInRequestCode": "Send code",
+  "signInCodeTitle": "Enter the code",
+  "signInCodeSentTo": "The code went to {phone}",
+  "signInChangePhone": "Change number",
+  "signInCodeLabel": "Code from the text",
+  "signInSubmit": "Sign in",
+  "signInResend": "Send the code again",
+  "signInResendIn": "Resend in {seconds}s",
+  "signInFailed": "Couldn\u2019t sign in. Try again later",
+  "profileAccountSectionTitle": "Account",
+  "profilePhoneTitle": "Phone",
+  "profileSignOut": "Sign out",
 
   "comingSoonBody": "This section is under construction.",
 
@@ -183,6 +198,7 @@
   "errorCodeExpired": "The code has expired. Request a new one",
   "errorCodeInvalid": "The code didn’t match",
   "errorAppleTokenInvalid": "Apple sign-in failed",
+  "errorThrottled": "Too many requests. Try again later",
   "errorInvalidParameter": "The request is malformed",
   "errorGeneric": "Something went wrong. Try again"
 }

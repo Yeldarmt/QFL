@@ -33,6 +33,27 @@ void main() {
     expect(container.read(sessionProvider), isFalse);
   });
 
+  test('вход сохраняет пару целиком и открывает разделы', () async {
+    final (container, tokens) = await sessionWith(null);
+
+    await container
+        .read(sessionProvider.notifier)
+        .signIn(const TokenPair(access: 'a2', refresh: 'r2'));
+
+    expect(container.read(sessionProvider), isTrue);
+    // Обе части, а не только `access`: обновление на бэкенде идёт с ротацией,
+    // и пара без `refresh` однажды отправила бы человека на повторный вход по
+    // SMS, а это прямые деньги (§6.3).
+    expect(tokens.current?.access, 'a2');
+    expect(tokens.current?.refresh, 'r2');
+    // И в самом хранилище, а не только в памяти: следующий запуск должен
+    // найти вход на месте.
+    expect(
+      await const FlutterSecureStorage().readAll(),
+      {'auth.access': 'a2', 'auth.refresh': 'r2'},
+    );
+  });
+
   test('выход стирает пару и снимает вход', () async {
     final (container, tokens) =
         await sessionWith(const TokenPair(access: 'a1', refresh: 'r1'));

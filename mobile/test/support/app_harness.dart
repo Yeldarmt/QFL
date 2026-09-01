@@ -15,6 +15,7 @@ import 'package:qfl/core/cache/cache_database.dart';
 import 'package:qfl/core/cache/cache_providers.dart';
 import 'package:qfl/core/settings/settings_providers.dart';
 import 'package:qfl/core/settings/settings_store.dart';
+import 'package:qfl/core/time/time_providers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_backend.dart';
@@ -34,6 +35,10 @@ import 'fake_backend.dart';
 ///
 /// [tokens] задают сохранённый вход: без них приложение стартует так же, как
 /// после установки, — фэнтези и лиги просят аккаунт.
+///
+/// [now] подменяет часы приложения. Нужен там, где тест проверяет обратный
+/// отсчёт: настенное время `tester.pump` не двигает, и без подмены пауза
+/// повтора кода в тесте не кончалась бы никогда.
 Future<SettingsStore> pumpApp(
   WidgetTester tester, {
   String? language,
@@ -41,6 +46,7 @@ Future<SettingsStore> pumpApp(
   FakeBackend? backend,
   CacheDatabase? database,
   TokenPair? tokens,
+  DateTime Function()? now,
 }) async {
   final store = await _store(
     language: language,
@@ -52,6 +58,7 @@ Future<SettingsStore> pumpApp(
       await _tokenStore(tokens),
       backend: backend,
       database: database,
+      now: now,
     ),
   );
   await tester.pumpAndSettle();
@@ -93,6 +100,7 @@ Widget _app(
   TokenStore tokens, {
   required FakeBackend? backend,
   required CacheDatabase? database,
+  DateTime Function()? now,
 }) {
   final api = backend ?? (FakeBackend(const {})..offline = true);
   final cache = database ?? _memoryDatabase();
@@ -112,6 +120,7 @@ Widget _app(
         ),
       ),
       cacheDatabaseProvider.overrideWithValue(cache),
+      if (now != null) clockProvider.overrideWithValue(now),
     ],
     child: const QflApp(),
   );

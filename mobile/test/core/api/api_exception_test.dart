@@ -8,6 +8,7 @@ DioException _dioError(
   int? statusCode,
   Object? error,
   Object? data,
+  Map<String, List<String>>? headers,
 }) {
   final request = RequestOptions(path: '/api/v1/config/');
   return DioException(
@@ -20,21 +21,27 @@ DioException _dioError(
             requestOptions: request,
             statusCode: statusCode,
             data: data,
+            headers: headers == null ? null : Headers.fromMap(headers),
           ),
   );
 }
 
 /// Ответ бэкенда на отказ — конверт `{code, detail, fields}`.
-DioException _refusal(String code, {int status = 400, Object? fields}) =>
-    _dioError(
-      DioExceptionType.badResponse,
-      statusCode: status,
-      data: {
-        'code': code,
-        'detail': 'Текст для логов, пользователю не показывается.',
-        'fields': fields,
-      },
-    );
+DioException _refusal(
+  String code, {
+  int status = 400,
+  Object? fields,
+  String? retryAfter,
+}) => _dioError(
+  DioExceptionType.badResponse,
+  statusCode: status,
+  data: {
+    'code': code,
+    'detail': 'Текст для логов, пользователю не показывается.',
+    'fields': fields,
+  },
+  headers: retryAfter == null ? null : {'Retry-After': [retryAfter]},
+);
 
 void main() {
   group('ApiException.fromDio', () {
@@ -255,6 +262,50 @@ void main() {
         ApiException.fromDio(_dioError(DioExceptionType.connectionError)),
         isA<ApiUnavailable>(),
       );
+    });
+  });
+
+  group('Retry-After', () {
+    ApiDomainError parse(String? header) => ApiException.fromDio(
+          _refusal('throttled', status: 429, retryAfter: header),
+        ) as ApiDomainError;
+
+    test('секунды из заголовка доезжают паузой', () {
+      // Экран входа держит на этой паузе кнопку повтора: своя минута после
+      // отказа по ставке привела бы ко второму такому же отказу.
+      expect(parse('300').retryAfter, const Duration(seconds: 300));
+    });
+
+    test('пробелы вокруг значения не мешают', () {
+      expect(parse(' 45 ').retryAfter, const Duration(seconds: 45));
+    });
+
+    test('без заголовка паузы нет', () {
+      // `null` означает «сервер не сказал», и вызывающий остаётся на своей
+      // паузе — а не на нулевой.
+      expect(parse(null).retryAfter, isNull);
+    });
+
+    test('HTTP-дата вместо секунд не разбирается', () {
+      // RFC разрешает и такую форму, но DRF её не присылает. Разбор даты был
+      // бы кодом под форму, которой наш сервер не отдаёт; вместо неверной
+      // паузы вызывающий получает `null`.
+      expect(parse('Wed, 01 Sep 2026 12:00:00 GMT').retryAfter, isNull);
+    });
+
+    test('ноль и отрицательное игнорируются', () {
+      // Пауза нулевой длины на кнопке выглядела бы сломанной блокировкой.
+      expect(parse('0').retryAfter, isNull);
+      expect(parse('-5').retryAfter, isNull);
+    });
+
+    test('отказ по правилу приходит без паузы', () {
+      // Заголовок ставит только throttle: у отказа по бизнес-правилу
+      // повторять нечего, и ждать тоже нечего.
+      final refusal =
+          ApiException.fromDio(_refusal('code_invalid')) as ApiDomainError;
+
+      expect(refusal.retryAfter, isNull);
     });
   });
 

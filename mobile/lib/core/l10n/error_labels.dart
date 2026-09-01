@@ -62,6 +62,13 @@ extension ApiDomainErrorLabel on ApiDomainError {
         'code_expired' => l10n.errorCodeExpired,
         'code_invalid' => l10n.errorCodeInvalid,
         'apple_token_invalid' => l10n.errorAppleTokenInvalid,
+        // Ставка на адрес, а не на номер: `sms_quota_exceeded` выше считает
+        // сам телефон (три кода в час), а этот код приходит от throttle DRF
+        // `sms_code` — пять запросов в час с одного адреса, ответ 429. Разные
+        // подписи потому, что действие пользователя разное: квоту номера он
+        // исчерпал сам, ставку адреса можно исчерпать чужими запросами из
+        // общего Wi-Fi, и «слишком часто ВЫ запрашивали» тогда неправда.
+        'throttled' => l10n.errorThrottled,
 
         // Разбор параметров запроса.
         'invalid_parameter' => l10n.errorInvalidParameter,

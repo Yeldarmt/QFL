@@ -14,6 +14,21 @@
   "accountRequiredBody": "Фэнтези и лиги открываются после входа. Матчи и таблица доступны и без аккаунта.",
   "accountRequiredAction": "Войти",
   "signInTitle": "Вход",
+  "signInPhoneLabel": "Номер телефона",
+  "signInPhoneHint": "+7 701 234 56 78",
+  "signInPhoneHelp": "Пришлём код в SMS",
+  "signInRequestCode": "Отправить код",
+  "signInCodeTitle": "Введите код",
+  "signInCodeSentTo": "Код отправлен на {phone}",
+  "signInChangePhone": "Изменить номер",
+  "signInCodeLabel": "Код из SMS",
+  "signInSubmit": "Войти",
+  "signInResend": "Выслать код ещё раз",
+  "signInResendIn": "Повтор через {seconds} с",
+  "signInFailed": "Не удалось войти. Попробуйте позже",
+  "profileAccountSectionTitle": "Аккаунт",
+  "profilePhoneTitle": "Телефон",
+  "profileSignOut": "Выйти из аккаунта",
 
   "comingSoonBody": "Этот раздел в разработке.",
 
@@ -183,6 +198,7 @@
   "errorCodeExpired": "Код больше не действует. Запросите новый",
   "errorCodeInvalid": "Код не совпал",
   "errorAppleTokenInvalid": "Вход через Apple не удался",
+  "errorThrottled": "Слишком много запросов. Попробуйте позже",
   "errorInvalidParameter": "Запрос составлен неверно",
   "errorGeneric": "Что-то пошло не так. Попробуйте ещё раз"
 }

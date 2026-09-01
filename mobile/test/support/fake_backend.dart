@@ -29,6 +29,13 @@ class FakeBackend implements HttpClientAdapter {
   /// проверяется листание по курсору и обновление живого счёта.
   final Map<String, List<Object?>> sequences = {};
 
+  /// Заголовки ответа по путям — сверх `Content-Type`.
+  ///
+  /// Нужны исчерпанной ставке: паузу до следующей попытки сервер называет
+  /// заголовком `Retry-After`, и без него обратный отсчёт на кнопке повтора
+  /// проверялся бы только на своей паузе, а не на серверной.
+  final Map<String, Map<String, List<String>>> headers = {};
+
   /// Сети нет: любой запрос падает так же, как при выключенном интернете.
   bool offline = false;
 
@@ -82,7 +89,7 @@ class FakeBackend implements HttpClientAdapter {
     return ResponseBody.fromString(
       body == null ? '{}' : jsonEncode(body),
       status,
-      headers: _jsonHeaders,
+      headers: {..._jsonHeaders, ...?headers[path]},
     );
   }
 

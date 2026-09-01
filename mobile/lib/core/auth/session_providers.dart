@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:qfl/api/models/token_pair.dart';
 import 'package:qfl/core/auth/token_store.dart';
 
 /// Хранилище токенов.
@@ -26,6 +27,16 @@ final sessionProvider = NotifierProvider<SessionController, bool>(
 class SessionController extends Notifier<bool> {
   @override
   bool build() => ref.read(tokenStoreProvider).hasSession;
+
+  /// Вход: пара сохраняется, фэнтези и лиги открываются.
+  ///
+  /// Запись в хранилище и состояние экранов меняются здесь вместе, а не по
+  /// отдельности: сохранённая пара без снятого требования аккаунта означала бы
+  /// вошедшего пользователя, которому таб всё ещё предлагает войти.
+  Future<void> signIn(TokenPair pair) async {
+    await ref.read(tokenStoreProvider).save(pair);
+    state = true;
+  }
 
   /// Выход: пара стирается, фэнтези и лиги снова просят войти.
   ///

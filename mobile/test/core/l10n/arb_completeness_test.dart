@@ -102,6 +102,10 @@ void main() {
             // приходят готовыми (название бэкенд уже локализовал), в строке
             // локали живёт только разделитель.
             'leagueSeasonSummary',
+            // Пример номера в пустом поле входа: цифры, код страны и
+            // пробелы. Живёт в ARB, потому что формат номера локализуем в
+            // принципе, но для трёх наших локалей он один и тот же.
+            'signInPhoneHint',
             if (language == AppLanguage.en) ...{
               // Сокращения колонок таблицы: у лиги казахских нет, поэтому в
               // казахской локали стоят международные — те же, что в
@@ -116,6 +120,8 @@ void main() {
               'standingsColumnPoints',
             },
             if (language == AppLanguage.ru) ...{
+              'profileAccountSectionTitle', // аккаунт
+              'profilePhoneTitle', // телефон
               'standingsColumnClub', // клуб
               'standingsColumnForm', // форма
               'teamTitle', // клуб
