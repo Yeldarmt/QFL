@@ -204,6 +204,16 @@ class MyTeamSerializer(serializers.Serializer[MyTeam]):
         allow_null=True,
         help_text="Бесплатных трансферов на входе в открытый тур; null — открытых туров нет.",
     )
+    transfer_baseline = serializers.ListField(
+        child=serializers.IntegerField(),
+        read_only=True,
+        allow_null=True,
+        help_text=(
+            "Набор игроков, против которого считается дифф трансферов открытого тура. "
+            "Пустой список — сравнивать не с чем, состав собирается впервые; "
+            "null — открытых туров нет. Разбор — в докстроке `teams.MyTeam`."
+        ),
+    )
     chip = serializers.ChoiceField(
         choices=Chip.choices, read_only=True, allow_null=True, help_text="Фишка открытого тура."
     )

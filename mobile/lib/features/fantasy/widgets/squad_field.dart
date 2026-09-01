@@ -7,9 +7,6 @@ import 'package:qfl/features/fantasy/data/squad_layout.dart';
 import 'package:qfl/features/fantasy/data/squad_problem_label.dart';
 import 'package:qfl/l10n/app_l10n.dart';
 
-/// Как поле рисует карточку игрока: в режиме правки её можно тащить.
-typedef _SlotBuilder = Widget Function(SquadPlayer player, {int? benchOrder});
-
 /// Правка состава: что выделено на поле и что делать с жестами.
 ///
 /// Отдельный объект, а не пять параметров поля: `null` вместо него — это и
@@ -109,7 +106,7 @@ class SquadField extends StatelessWidget {
             text: problem.label(l10n),
             isAlert: true,
           ),
-        _SectionTitle(
+        SectionTitle(
           title: l10n.fantasyStartersTitle,
           trailing: l10n.fantasySquadCount(layout.filled, squadSize),
         ),
@@ -117,13 +114,12 @@ class SquadField extends StatelessWidget {
           const _EmptySquad()
         else ...[
           for (final (position, players) in layout.starters)
-            _PositionRow(
+            PositionRow(
               position: position,
-              players: players,
-              slotOf: _playerSlot,
+              slots: [for (final player in players) _playerSlot(player)],
             ),
           const SizedBox(height: AppSpacing.lg),
-          _SectionTitle(title: l10n.fantasyBenchTitle),
+          SectionTitle(title: l10n.fantasyBenchTitle),
           _BenchRow(players: layout.bench, slotOf: _playerSlot),
         ],
       ],
@@ -197,10 +193,18 @@ class _EditableSlot extends StatelessWidget {
 }
 
 /// Заголовок секции поля с необязательным счётчиком справа.
-class _SectionTitle extends StatelessWidget {
-  const _SectionTitle({required this.title, this.trailing});
+///
+/// Публичный по той же причине, что и `PositionRow`: собранное поле и
+/// собираемое (`AssemblyField`) пишут заголовок одинаково, и вторая копия
+/// разошлась бы с первой в размере шрифта раньше, чем это заметили бы.
+class SectionTitle extends StatelessWidget {
+  /// Создаёт заголовок секции.
+  const SectionTitle({required this.title, this.trailing, super.key});
 
+  /// Текст заголовка.
   final String title;
+
+  /// Счётчик справа; `null` — его нет.
   final String? trailing;
 
   @override
@@ -310,10 +314,11 @@ class _EmptySquad extends StatelessWidget {
           // схему выбирают вместе с игроками, а размер состава задан §4.1 и
           // известен до первого выбора.
           for (final (position, count) in squadScheme)
-            _PositionRow(
+            PositionRow(
               position: position,
-              players: const [],
-              emptySlots: count,
+              slots: [
+                for (var slot = 0; slot < count; slot++) const SquadSlot(),
+              ],
             ),
         ],
       ),
@@ -321,27 +326,24 @@ class _EmptySquad extends StatelessWidget {
   }
 }
 
-/// Линия поля: все игроки одного амплуа в ряд.
-class _PositionRow extends StatelessWidget {
-  const _PositionRow({
-    required this.position,
-    required this.players,
-    this.slotOf,
-    this.emptySlots = 0,
-  });
+/// Линия поля: подпись амплуа и места этой линии в ряд.
+///
+/// Общая для трёх видов поля — собранного состава, пустого и собираемого
+/// (`AssemblyField`): линия и её подпись выглядят одинаково во всех трёх, а
+/// различаются только карточки, поэтому их строит вызывающий.
+class PositionRow extends StatelessWidget {
+  /// Создаёт линию поля.
+  const PositionRow({required this.position, required this.slots, super.key});
 
+  /// Амплуа линии — её подпись.
   final PositionEnum position;
-  final List<SquadPlayer> players;
 
-  /// Чем рисовать карточку; `null` — игроков в линии нет (пустое поле).
-  final _SlotBuilder? slotOf;
-
-  final int emptySlots;
+  /// Места линии: занятые карточками и свободные.
+  final List<Widget> slots;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final slotOf = this.slotOf;
 
     return Padding(
       padding: const EdgeInsets.symmetric(
@@ -365,11 +367,7 @@ class _PositionRow extends StatelessWidget {
           Wrap(
             spacing: AppSpacing.sm,
             runSpacing: AppSpacing.sm,
-            children: [
-              if (slotOf != null)
-                for (final player in players) slotOf(player),
-              for (var slot = 0; slot < emptySlots; slot++) const SquadSlot(),
-            ],
+            children: slots,
           ),
         ],
       ),
@@ -382,7 +380,9 @@ class _BenchRow extends StatelessWidget {
   const _BenchRow({required this.players, required this.slotOf});
 
   final List<SquadPlayer> players;
-  final _SlotBuilder slotOf;
+
+  /// Как нарисовать карточку запасного: в режиме правки её можно тащить.
+  final Widget Function(SquadPlayer player, {int? benchOrder}) slotOf;
 
   @override
   Widget build(BuildContext context) => Padding(

@@ -26,59 +26,78 @@ extension ApiDomainErrorLabel on ApiDomainError {
   /// пользователю не выводится, он ему ничего не сообщает. Такое случается при
   /// двух живых версиях приложения, когда сервер уже завёл новый отказ.
   String label(AppL10n l10n) => switch (code) {
-        // Состав: пятнадцать, скамейка, схема, бюджет, клубы (§4.1).
-        'squad_size' => l10n.errorSquadSize,
-        'squad_bench' => l10n.errorSquadBench,
-        'squad_duplicate' => l10n.errorSquadDuplicate,
-        'squad_scheme' => l10n.errorSquadScheme,
-        'squad_invalid' => l10n.errorSquadInvalid,
-        'formation_invalid' => l10n.errorFormationInvalid,
-        'player_not_in_series' => l10n.errorPlayerNotInSeries,
-        'budget_exceeded' => l10n.errorBudgetExceeded,
-        'club_limit' => l10n.errorClubLimit,
+    // Состав: пятнадцать, скамейка, схема, бюджет, клубы (§4.1).
+    'squad_size' => l10n.errorSquadSize,
+    'squad_bench' => l10n.errorSquadBench,
+    'squad_duplicate' => l10n.errorSquadDuplicate,
+    'squad_scheme' => l10n.errorSquadScheme,
+    'squad_invalid' => l10n.errorSquadInvalid,
+    'formation_invalid' => l10n.errorFormationInvalid,
+    'player_not_in_series' => l10n.errorPlayerNotInSeries,
+    'budget_exceeded' => l10n.errorBudgetExceeded,
+    'club_limit' => l10n.errorClubLimit,
 
-        // Команда и тур.
-        'team_not_found' => l10n.errorTeamNotFound,
-        'team_exists' => l10n.errorTeamExists,
-        'squad_hidden' => l10n.errorSquadHidden,
-        'round_not_found' => l10n.errorRoundNotFound,
-        'round_foreign_series' => l10n.errorRoundForeignSeries,
-        'round_locked' => l10n.errorRoundLocked,
-        'series_not_started' => l10n.errorSeriesNotStarted,
+    // Команда и тур.
+    'team_not_found' => l10n.errorTeamNotFound,
+    'team_exists' => l10n.errorTeamExists,
+    'squad_hidden' => l10n.errorSquadHidden,
+    'round_not_found' => l10n.errorRoundNotFound,
+    'round_foreign_series' => l10n.errorRoundForeignSeries,
+    'round_locked' => l10n.errorRoundLocked,
+    'series_not_started' => l10n.errorSeriesNotStarted,
 
-        // Фишки (§4.1).
-        'chip_unavailable' => l10n.errorChipUnavailable,
-        'chip_spent' => l10n.errorChipSpent,
+    // Фишки (§4.1).
+    'chip_unavailable' => l10n.errorChipUnavailable,
+    'chip_spent' => l10n.errorChipSpent,
 
-        // Лиги (§4.4).
-        'league_code_invalid' => l10n.errorLeagueCodeInvalid,
-        'league_foreign_series' => l10n.errorLeagueForeignSeries,
-        'league_full' => l10n.errorLeagueFull,
-        'league_not_found' => l10n.errorLeagueNotFound,
+    // Лиги (§4.4).
+    'league_code_invalid' => l10n.errorLeagueCodeInvalid,
+    'league_foreign_series' => l10n.errorLeagueForeignSeries,
+    'league_full' => l10n.errorLeagueFull,
+    'league_not_found' => l10n.errorLeagueNotFound,
 
-        // Вход (§4.5).
-        'phone_invalid' => l10n.errorPhoneInvalid,
-        'sms_quota_exceeded' => l10n.errorSmsQuotaExceeded,
-        'code_expired' => l10n.errorCodeExpired,
-        'code_invalid' => l10n.errorCodeInvalid,
-        'apple_token_invalid' => l10n.errorAppleTokenInvalid,
-        // Ставка на адрес, а не на номер: `sms_quota_exceeded` выше считает
-        // сам телефон (три кода в час), а этот код приходит от throttle DRF
-        // `sms_code` — пять запросов в час с одного адреса, ответ 429. Разные
-        // подписи потому, что действие пользователя разное: квоту номера он
-        // исчерпал сам, ставку адреса можно исчерпать чужими запросами из
-        // общего Wi-Fi, и «слишком часто ВЫ запрашивали» тогда неправда.
-        'throttled' => l10n.errorThrottled,
+    // Вход (§4.5).
+    'phone_invalid' => l10n.errorPhoneInvalid,
+    'sms_quota_exceeded' => l10n.errorSmsQuotaExceeded,
+    'code_expired' => l10n.errorCodeExpired,
+    'code_invalid' => l10n.errorCodeInvalid,
+    'apple_token_invalid' => l10n.errorAppleTokenInvalid,
+    // Ставка на адрес, а не на номер: `sms_quota_exceeded` выше считает
+    // сам телефон (три кода в час), а этот код приходит от throttle DRF
+    // `sms_code` — пять запросов в час с одного адреса, ответ 429. Разные
+    // подписи потому, что действие пользователя разное: квоту номера он
+    // исчерпал сам, ставку адреса можно исчерпать чужими запросами из
+    // общего Wi-Fi, и «слишком часто ВЫ запрашивали» тогда неправда.
+    'throttled' => l10n.errorThrottled,
 
-        // Разбор параметров запроса.
-        'invalid_parameter' => l10n.errorInvalidParameter,
+    // Разбор параметров запроса.
+    'invalid_parameter' => l10n.errorInvalidParameter,
 
-        // Запасные коды сервера: `error` — отказ без своего класса,
-        // остальные три — базы иерархий, до которых доходит только то, что
-        // забыли уточнить. Все означают дефект, а не действие пользователя,
-        // и подписываются одинаково.
-        'error' || 'domain_error' || 'fantasy_error' || 'account_error' =>
-          l10n.errorGeneric,
-        _ => l10n.errorGeneric,
-      };
+    // Запасные коды сервера: `error` — отказ без своего класса,
+    // остальные три — базы иерархий, до которых доходит только то, что
+    // забыли уточнить. Все означают дефект, а не действие пользователя,
+    // и подписываются одинаково.
+    'error' ||
+    'domain_error' ||
+    'fantasy_error' ||
+    'account_error' => l10n.errorGeneric,
+    _ => l10n.errorGeneric,
+  };
 }
+
+/// Подпись отказа запроса на языке интерфейса.
+///
+/// Доменный отказ говорит за себя машинным кодом, всё остальное — сеть,
+/// пятисотка, неразобранный ответ — общей подписью: пользователю в этих
+/// случаях сказать нечего, кроме «не получилось». [fallback] позволяет экрану
+/// сказать это своими словами («Құрам сақталмады»), когда общая подпись
+/// слишком обща.
+///
+/// Здесь, а не в каждом экране: один и тот же `switch` уже разошёлся бы между
+/// сохранением состава и включением фишки — а это один и тот же вопрос «что
+/// показать человеку, когда запрос не прошёл».
+String apiErrorLabel(ApiException error, AppL10n l10n, {String? fallback}) =>
+    switch (error) {
+      final ApiDomainError domain => domain.label(l10n),
+      _ => fallback ?? l10n.errorGeneric,
+    };

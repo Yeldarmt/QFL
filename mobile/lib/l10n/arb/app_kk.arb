@@ -1,11 +1,9 @@
 {
   "@@locale": "kk",
-
   "appTitle": "QFL",
   "@appTitle": {
     "description": "Название приложения. Бренд, во всех локалях одинаков — но живёт в ARB, потому что попадает в заголовок окна и в системный переключатель задач."
   },
-
   "navFantasy": "Фэнтези",
   "@navFantasy": {
     "description": "Нижняя навигация: фэнтези — ядро продукта и первый таб (§8)."
@@ -26,7 +24,6 @@
   "@navProfile": {
     "description": "Нижняя навигация: профиль пользователя."
   },
-
   "comingSoonTitle": "Жақында",
   "@comingSoonTitle": {
     "description": "Заголовок экрана-заглушки для разделов, которые появятся на неделях 5–6."
@@ -71,7 +68,9 @@
   "@signInCodeSentTo": {
     "description": "Второй шаг: на какой номер ушёл код. Показывается тем, что человек ввёл сам, — канонический вид бэкенд намеренно не возвращает (202 без тела), чтобы не подтверждать существование номера.",
     "placeholders": {
-      "phone": { "type": "String" }
+      "phone": {
+        "type": "String"
+      }
     }
   },
   "signInChangePhone": "Нөмірді өзгерту",
@@ -98,7 +97,9 @@
   "@signInResendIn": {
     "description": "Подпись кнопки повтора во время паузы. Секунды сокращением и без множественного числа: в казахском существительное после числительного его не принимает, и форма «5 секунд» была бы ошибкой перевода.",
     "placeholders": {
-      "seconds": { "type": "int" }
+      "seconds": {
+        "type": "int"
+      }
     }
   },
   "profileAccountSectionTitle": "Аккаунт",
@@ -113,12 +114,10 @@
   "@profileSignOut": {
     "description": "Выход из аккаунта. Без подтверждения (решение kickoff этапа 3): повторный вход стоит SMS, но диалог на каждый выход дороже редкого случайного тапа."
   },
-
   "comingSoonBody": "Бұл бөлім әзірленуде.",
   "@comingSoonBody": {
     "description": "Пояснение на экране-заглушке."
   },
-
   "languageSectionTitle": "Тіл",
   "@languageSectionTitle": {
     "description": "Заголовок блока выбора языка в профиле."
@@ -135,7 +134,6 @@
   "@languageNameEn": {
     "description": "Название английского языка, подписано на себе самом."
   },
-
   "languagePromptTitle": "Тілді таңдаңыз",
   "@languagePromptTitle": {
     "description": "Заголовок предложения сменить язык при первом запуске (§3.1)."
@@ -148,7 +146,6 @@
   "@languagePromptConfirm": {
     "description": "Кнопка, подтверждающая выбор языка при первом запуске."
   },
-
   "profileTitle": "Профиль",
   "@profileTitle": {
     "description": "Заголовок экрана профиля."
@@ -161,12 +158,10 @@
   "@glyphProbeBody": {
     "description": "Пояснение на экране проверки глифов: критерий успеха — ни одного прямоугольника."
   },
-
   "unknownCode": "Белгісіз",
   "@unknownCode": {
     "description": "Фолбэк для кода, которого нет в приложении. Сам код показать нечем: сгенерированный клиент сводит незнакомое значение к $unknown и теряет исходную строку."
   },
-
   "matchStatusScheduled": "Басталған жоқ",
   "@matchStatusScheduled": {
     "description": "Статус матча scheduled. Бэкенд отдаёт только код, подпись собирает клиент (apps/matches/serializers.py:1-5)."
@@ -191,7 +186,6 @@
   "@matchStatusTechnicalDefeat": {
     "description": "Статус матча technical_defeat."
   },
-
   "positionGoalkeeper": "Қақпашы",
   "@positionGoalkeeper": {
     "description": "Амплуа GK."
@@ -208,7 +202,6 @@
   "@positionForward": {
     "description": "Амплуа FWD."
   },
-
   "eventGoal": "Гол",
   "@eventGoal": {
     "description": "Событие матча goal."
@@ -241,7 +234,6 @@
   "@eventSubstitution": {
     "description": "Событие матча substitution."
   },
-
   "fieldTypeNatural": "Табиғи шөп",
   "@fieldTypeNatural": {
     "description": "Тип газона natural."
@@ -254,7 +246,6 @@
   "@fieldTypeHybrid": {
     "description": "Тип газона hybrid."
   },
-
   "tournamentKindLeague": "Лига",
   "@tournamentKindLeague": {
     "description": "Вид турнира league."
@@ -263,31 +254,35 @@
   "@tournamentKindCup": {
     "description": "Вид турнира cup."
   },
-
   "roundLabel": "{round}-тур",
   "@roundLabel": {
     "description": "Подпись тура в ленте: номер тура приходит числом, слово — из локали.",
     "placeholders": {
-      "round": { "type": "int" }
+      "round": {
+        "type": "int"
+      }
     }
   },
   "matchMinute": "{minute}′",
   "@matchMinute": {
     "description": "Минута идущего матча. Штрих — принятое обозначение минуты, во всех локалях одинаково.",
     "placeholders": {
-      "minute": { "type": "int" }
+      "minute": {
+        "type": "int"
+      }
     }
   },
   "matchTimeTbd": "Уақыты нақтыланбаған",
   "@matchTimeTbd": {
     "description": "У матча нет времени начала или расписание помечено предварительным (is_schedule_tentative)."
   },
-
   "dataAsOf": "Деректер {time} жағдайы бойынша",
   "@dataAsOf": {
     "description": "Плашка возраста данных (§3.4): показан кеш, обновить его не удалось. Время — момент удачного ответа по часам клиента, в часовом поясе лиги.",
     "placeholders": {
-      "time": { "type": "String" }
+      "time": {
+        "type": "String"
+      }
     }
   },
   "offlineTitle": "Байланыс жоқ",
@@ -310,7 +305,6 @@
   "@retry": {
     "description": "Кнопка повтора запроса."
   },
-
   "calendarEmptyTitle": "Күнтізбе әзірге жоқ",
   "@calendarEmptyTitle": {
     "description": "Бэкенд ответил, но туров в сезоне нет вовсе."
@@ -327,7 +321,6 @@
   "@scheduleTbdBody": {
     "description": "Пояснение к туру без матчей."
   },
-
   "standingsColumnClub": "Клуб",
   "@standingsColumnClub": {
     "description": "Шапка колонки с названием клуба в турнирной таблице."
@@ -368,7 +361,6 @@
   "@standingsColumnForm": {
     "description": "Шапка колонки с формой последних матчей."
   },
-
   "formLetterWin": "W",
   "@formLetterWin": {
     "description": "Буква победы в форме последних матчей. Международная запись, одинакова во всех локалях: в казахском «жеңіс» и «жеңіліс» начинаются одинаково, и однобуквенное сокращение получилось бы неоднозначным (решение kickoff этапа 5)."
@@ -393,7 +385,6 @@
   "@formLoss": {
     "description": "Поражение — подпись для скринридера."
   },
-
   "standingsEmptyTitle": "Кесте әзірге бос",
   "@standingsEmptyTitle": {
     "description": "Бэкенд ответил, но строк в таблице нет — сезон ещё не начался."
@@ -402,12 +393,10 @@
   "@standingsEmptyBody": {
     "description": "Пояснение к пустой таблице."
   },
-
   "teamTitle": "Клуб",
   "@teamTitle": {
     "description": "Заголовок экрана клуба. Экран появится на этапе 6, роут адресуемый уже сейчас."
   },
-
   "standingsSegmentTable": "Кесте",
   "@standingsSegmentTable": {
     "description": "Переключатель на экране «Таблица»: турнирная таблица. Вторая половина — алфавитный список клубов (§2.3): пять табов зафиксированы §8, отдельного таба клубам не заводили."
@@ -516,21 +505,28 @@
   "@valueMissing": {
     "description": "Значения нет вовсе — в отличие от нуля. Тире, а не слово: стоит в ячейке таблицы шириной в два символа, во всех локалях одинаково."
   },
-
   "leagueSeasonSummary": "{league} · {season}",
   "@leagueSeasonSummary": {
     "description": "Служебная строка в подвале профиля: название лиги и сезон. Разделитель — часть строки локали, а не склейка в коде.",
     "placeholders": {
-      "league": { "type": "String" },
-      "season": { "type": "int" }
+      "league": {
+        "type": "String"
+      },
+      "season": {
+        "type": "int"
+      }
     }
   },
   "matchScore": "{home}:{away}",
   "@matchScore": {
     "description": "Счёт матча в шапке экрана. Разделитель — часть строки локали, а не склейка в коде.",
     "placeholders": {
-      "home": { "type": "int" },
-      "away": { "type": "int" }
+      "home": {
+        "type": "int"
+      },
+      "away": {
+        "type": "int"
+      }
     }
   },
   "matchTitle": "Матч",
@@ -581,8 +577,12 @@
   "@matchPenaltyShootout": {
     "description": "Счёт послематчевых пенальти. В лиге их не бывает, но контракт отдаёт поля, и в кубке счёт без серии был бы неполным.",
     "placeholders": {
-      "home": { "type": "int" },
-      "away": { "type": "int" }
+      "home": {
+        "type": "int"
+      },
+      "away": {
+        "type": "int"
+      }
     }
   },
   "timelineEmptyTitle": "Оқиғалар жоқ",
@@ -641,7 +641,6 @@
   "@statSubstitutions": {
     "description": "Показатель сводки матча: сделанные замены."
   },
-
   "errorSquadSize": "Құрамда 15 ойыншы болуы керек",
   "@errorSquadSize": {
     "description": "Отказ: в составе не пятнадцать игроков (§4.1). Первый ключ группы подписей машинных кодов отказа; реестр выверен по коду бэкенда (grep default_code= и code=\"…\" по backend/apps и backend/config), а не по памяти — kickoff этапа 1 недели 6."
@@ -762,7 +761,6 @@
   "@errorGeneric": {
     "description": "Подпись отказа, у которого нет своей: незнакомый клиенту код и запасные коды сервера (error, domain_error, fantasy_error, account_error) — все означают дефект, а не действие пользователя. Машинный код в тексте не показывается: он ничего пользователю не сообщает."
   },
-
   "fantasyCreateTeamTitle": "Командаңызды құрыңыз",
   "@fantasyCreateTeamTitle": {
     "description": "Экран «Моя команда» у того, кто ещё не завёл команду. Не ошибка: бэкенд отвечает на GET кодом team_not_found, пока команды нет, и это первое состояние экрана у каждого нового игрока."
@@ -899,97 +897,78 @@
   "@fantasyViceCaptainShort": {
     "description": "Пометка вице-капитана на карточке игрока."
   },
-
   "fantasySave": "Сақтау",
   "@fantasySave": {
     "description": "Кнопка сохранения состава в шапке экрана. Появляется только когда есть несохранённые правки."
   },
-
   "fantasySaved": "Құрам сақталды",
   "@fantasySaved": {
     "description": "Подтверждение успешного сохранения состава."
   },
-
   "fantasySaveFailed": "Құрам сақталмады. Қайталап көріңіз",
   "@fantasySaveFailed": {
     "description": "Сохранение не удалось по причине без доменного кода: обрыв связи или сбой сервера. Отказ по правилу показывается подписью своего кода (error_labels.dart)."
   },
-
   "fantasyUnsavedNotice": "Өзгерістер сақталмады",
   "@fantasyUnsavedNotice": {
     "description": "Плашка над полем: правки остались на экране, но на сервер не ушли. Показывается после отказа сохранения — молча терять состав нельзя."
   },
-
   "fantasySquadProblemGoalkeeper": "Негізгі құрамда тек бір қақпашы болуы керек",
   "@fantasySquadProblemGoalkeeper": {
     "description": "Перестановка не принята: схема §4.1 требует ровно одного вратаря в старте."
   },
-
   "fantasySquadProblemDefenders": "Негізгі құрамда кемінде 3 қорғаушы болуы керек",
   "@fantasySquadProblemDefenders": {
     "description": "Перестановка не принята: схема §4.1 требует минимум трёх защитников."
   },
-
   "fantasySquadProblemForwards": "Негізгі құрамда кемінде 1 шабуылшы болуы керек",
   "@fantasySquadProblemForwards": {
     "description": "Перестановка не принята: схема §4.1 требует минимум одного нападающего."
   },
-
   "fantasySquadProblemCaptain": "Капитан етіңіз",
   "@fantasySquadProblemCaptain": {
     "description": "Состав нельзя сохранить: капитан не назначен. Бывает после того, как капитан ушёл на скамейку и повязка перешла к вице. Глагол тот же, что на кнопке (fantasyMakeCaptain), — подсказка называет ровно то действие, которое кнопка выполняет."
   },
-
   "fantasySquadProblemViceCaptain": "Вице-капитан етіңіз",
   "@fantasySquadProblemViceCaptain": {
     "description": "Состав нельзя сохранить: вице-капитан не назначен. Сервер требует обоих и разными (lineup.py:381)."
   },
-
   "fantasySwapHint": "Ауыстыру үшін екінші ойыншыны таңдаңыз",
   "@fantasySwapHint": {
     "description": "Подсказка после выбора первого игрока: перестановка — это обмен двоих, свободных мест в составе нет."
   },
-
   "fantasyCaptainFromStarters": "Капитан негізгі құрамнан таңдалады",
   "@fantasyCaptainFromStarters": {
     "description": "Почему кнопки повязок недоступны у выбранного запасного (§4.1)."
   },
-
   "fantasyMakeCaptain": "Капитан ету",
   "@fantasyMakeCaptain": {
     "description": "Действие над выбранным игроком: надеть повязку капитана."
   },
-
   "fantasyMakeViceCaptain": "Вице-капитан ету",
   "@fantasyMakeViceCaptain": {
     "description": "Действие над выбранным игроком: надеть повязку вице-капитана."
   },
-
   "fantasyCancelSelection": "Болдырмау",
   "@fantasyCancelSelection": {
     "description": "Снять выделение с игрока, ничего не меняя."
   },
-
   "unsavedChangesTitle": "Сақталмаған өзгерістер",
   "@unsavedChangesTitle": {
     "description": "Заголовок диалога при уходе с экрана, где осталась несохранённая правка. Ключи общие (не про состав): диалог живёт в оболочке приложения, и тот же вопрос зададут трансферы и создание лиги."
   },
-
   "unsavedChangesBody": "Шықсаңыз, өзгерістер жоғалады.",
   "@unsavedChangesBody": {
     "description": "Пояснение диалога об уходе. Без слова «состав»: спрашивает оболочка, а не экран фэнтези."
   },
-
   "unsavedChangesLeave": "Шығу",
   "@unsavedChangesLeave": {
     "description": "Уйти с экрана, потеряв несохранённую правку."
   },
-
   "unsavedChangesStay": "Қалу",
   "@unsavedChangesStay": {
     "description": "Остаться на экране и дописать начатое."
   },
-
   "fantasyBenchOrderSemantics": "Ауыстыру кезегі: {order}",
   "@fantasyBenchOrderSemantics": {
     "description": "Скринридеру: какой по счёту запасной выйдет вместо не сыгравшего (§4.1). На карточке показывается одной цифрой.",
@@ -999,12 +978,154 @@
       }
     }
   },
-
   "fantasyPlayerSelected": "{name} таңдалды",
   "@fantasyPlayerSelected": {
     "description": "Заголовок панели действий над выбранным игроком.",
     "placeholders": {
       "name": {
+        "type": "String"
+      }
+    }
+  },
+  "fantasyPickTitle": "Ойыншы таңдау",
+  "@fantasyPickTitle": {
+    "description": "Заголовок листа выбора игрока, открытого с пустого места на поле. Без амплуа в тексте: лист всегда открыт для одной линии, и её подпись стоит строкой ниже."
+  },
+  "fantasyPickReplaceTitle": "{name} орнына",
+  "@fantasyPickReplaceTitle": {
+    "description": "Заголовок того же листа, открытого заменой: показывает, кого меняют. Фамилия, а не полное имя, — как на карточке поля.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "fantasyPickRemove": "Құрамнан шығару",
+  "@fantasyPickRemove": {
+    "description": "Действие в листе выбора: убрать уже выбранного игрока, освободив место. Только при сборе состава — из собранных пятнадцати убрать некого, там игрок меняется на игрока."
+  },
+  "fantasyFilterClubAll": "Барлық клубтар",
+  "@fantasyFilterClubAll": {
+    "description": "Фильтр прайс-листа по клубу: значение «без ограничения»."
+  },
+  "fantasyFilterAffordable": "Бюджетке сай",
+  "@fantasyFilterAffordable": {
+    "description": "Фильтр прайс-листа: показывать только тех, на кого хватает остатка бюджета. Выключен по умолчанию — недоступные по цене видны недоступными, и по их ценам человек понимает, кого надо продать."
+  },
+  "fantasySortPriceDesc": "Алдымен қымбаттары",
+  "@fantasySortPriceDesc": {
+    "description": "Порядок прайс-листа по убыванию цены — тот, с которого лист открывается: дорогие игроки решают состав, и первым делом смотрят на них."
+  },
+  "fantasySortPriceAsc": "Алдымен арзандары",
+  "@fantasySortPriceAsc": {
+    "description": "Порядок прайс-листа по возрастанию цены: так ищут, кем закрыть последнее место на остаток бюджета."
+  },
+  "fantasySortName": "Тегі бойынша",
+  "@fantasySortName": {
+    "description": "Порядок прайс-листа по фамилии. Задаёт его бэкенд коллацией языка запроса: казахский алфавит средствами Dart не воспроизводится."
+  },
+  "fantasyPickEmpty": "Бұл сүзгі бойынша ойыншы жоқ",
+  "@fantasyPickEmpty": {
+    "description": "Прайс-лист пуст: сужен фильтрами до нуля строк. Не ошибка загрузки — про неё говорит LoadFailureView."
+  },
+  "fantasyPickRefusalAlreadyPicked": "Құрамда бар",
+  "@fantasyPickRefusalAlreadyPicked": {
+    "description": "Почему игрока нельзя взять: он уже выбран. Отказы по деньгам и по лимиту клуба берут подписи серверных кодов (errorBudgetExceeded, errorClubLimit) — те же слова, что скажет сервер, если состав всё-таки уйдёт."
+  },
+  "fantasyPickRefusalPositionFull": "Бұл амплуада бос орын жоқ",
+  "@fantasyPickRefusalPositionFull": {
+    "description": "Почему игрока нельзя взять: линия заполнена по §4.1 (2-5-5-3). Он же — отказ замены защитника полузащитником: место в составе принадлежит линии."
+  },
+  "fantasyAssemblyTitle": "Құрам жинау",
+  "@fantasyAssemblyTitle": {
+    "description": "Заголовок поля, пока состав собирается: пятнадцать мест по амплуа, часть занята."
+  },
+  "fantasyAssemblyBody": "Бос орынды түртіп, ойыншы таңдаңыз.",
+  "@fantasyAssemblyBody": {
+    "description": "Подсказка сбора: единственный вход в выбор игрока — место на поле (решение kickoff этапа 5)."
+  },
+  "fantasyTransfersMade": "{count,plural,one{{count} трансфер}other{{count} трансфер}}",
+  "@fantasyTransfersMade": {
+    "description": "Сколько трансферов насчитает движок, если сохранить правку сейчас. В казахском формы one и other совпадают намеренно: существительное после числительного во множественное число не ставится.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "fantasyTransferCost": "{cost,plural,one{−{cost} ұпай}other{−{cost} ұпай}}",
+  "@fantasyTransferCost": {
+    "description": "Во сколько очков обойдётся правка (§4.1: минус 4 за каждый трансфер сверх бесплатных). Показывается ДО сохранения — это и есть предпросмотр цены, ради которого контракт отдаёт базовый набор.",
+    "placeholders": {
+      "cost": {
+        "type": "int"
+      }
+    }
+  },
+  "fantasyChipsTitle": "Фишкалар",
+  "@fantasyChipsTitle": {
+    "description": "Фишки серии (§4.1): заголовок листа и подпись кнопки, которая его открывает."
+  },
+  "fantasyChipsRule": "Әр фишка серияда бір рет, бір турда бір фишка.",
+  "@fantasyChipsRule": {
+    "description": "Правило §4.1 словами: почему сыгранная фишка больше недоступна и почему вторую в тот же тур включить нельзя. Без него недоступная кнопка читается как поломка."
+  },
+  "fantasyChipTripleCaptain": "Үштік капитан",
+  "@fantasyChipTripleCaptain": {
+    "description": "Фишка §4.1: очки капитана утраиваются."
+  },
+  "fantasyChipTripleCaptainBody": "Капитанның ұпайы екі емес, үш есе артады.",
+  "@fantasyChipTripleCaptainBody": {
+    "description": "Что делает «Тройной капитан» (§4.1). Подпись под названием фишки: без неё выбор фишки — это выбор между тремя незнакомыми словами."
+  },
+  "fantasyChipBenchBoost": "Орындықты іске қосу",
+  "@fantasyChipBenchBoost": {
+    "description": "Фишка §4.1: очки скамейки идут в зачёт."
+  },
+  "fantasyChipBenchBoostBody": "Осы турда қосалқы құрамның ұпайлары да есептеледі.",
+  "@fantasyChipBenchBoostBody": {
+    "description": "Что делает «Скамейка в дело» (§4.1): в зачёт идут и очки запасных."
+  },
+  "fantasyChipWildcard": "Wildcard",
+  "@fantasyChipWildcard": {
+    "description": "Фишка §4.1: трансферы тура бесплатны. Показывается только в серии длиннее восьми туров (FantasySeries.wildcardAvailable) — в короткой её нет вовсе, и место под неё не остаётся."
+  },
+  "fantasyChipWildcardBody": "Осы турда трансферлер тегін.",
+  "@fantasyChipWildcardBody": {
+    "description": "Что делает Wildcard (§4.1): трансферы тура бесплатны, накопленные бесплатные при этом не тратятся."
+  },
+  "fantasyChipPlay": "Қосу",
+  "@fantasyChipPlay": {
+    "description": "Действие: сыграть фишку в открытом туре."
+  },
+  "fantasyChipCancel": "Алып тастау",
+  "@fantasyChipCancel": {
+    "description": "Действие: снять фишку до дедлайна — тур не потрачен (§4.1, решение бэкенда недели 5)."
+  },
+  "fantasyChipActive": "Осы турда қосулы",
+  "@fantasyChipActive": {
+    "description": "Состояние фишки: сыграна в открытом туре и пока обратима."
+  },
+  "fantasyChipPlayedToast": "Фишка қосылды",
+  "@fantasyChipPlayedToast": {
+    "description": "Подтверждение включения фишки."
+  },
+  "fantasyChipCancelledToast": "Фишка алынды",
+  "@fantasyChipCancelledToast": {
+    "description": "Подтверждение снятия фишки."
+  },
+  "fantasyReplacePlayer": "Ауыстыру",
+  "@fantasyReplacePlayer": {
+    "description": "Кнопка в панели выбранного игрока: открыть прайс-лист его линии и поменять его на другого. Второй вход в выбор игрока рядом с пустым местом на поле — у собранного состава пустых мест нет."
+  },
+  "fantasyTransferSummary": "{made} · {cost}",
+  "@fantasyTransferSummary": {
+    "description": "Правка состава одной строкой: сколько трансферов и во сколько очков они обойдутся. Оба значения приходят готовыми (fantasyTransfersMade, fantasyTransferCost), в строке локали живёт только разделитель — как в leagueSeasonSummary. В коде его быть не должно: точка-разделитель — типографика языка, а не склейка.",
+    "placeholders": {
+      "made": {
+        "type": "String"
+      },
+      "cost": {
         "type": "String"
       }
     }

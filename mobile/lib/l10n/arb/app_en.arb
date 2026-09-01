@@ -1,14 +1,11 @@
 {
   "@@locale": "en",
-
   "appTitle": "QFL",
-
   "navFantasy": "Fantasy",
   "navMatches": "Matches",
   "navStandings": "Table",
   "navLeagues": "Leagues",
   "navProfile": "Profile",
-
   "comingSoonTitle": "Coming soon",
   "accountRequiredTitle": "Account required",
   "accountRequiredBody": "Fantasy and leagues open once you sign in. Matches and the table are available without an account.",
@@ -16,7 +13,7 @@
   "signInTitle": "Sign in",
   "signInPhoneLabel": "Phone number",
   "signInPhoneHint": "+7 701 234 56 78",
-  "signInPhoneHelp": "We\u2019ll text you the code",
+  "signInPhoneHelp": "We’ll text you the code",
   "signInRequestCode": "Send code",
   "signInCodeTitle": "Enter the code",
   "signInCodeSentTo": "The code went to {phone}",
@@ -25,40 +22,32 @@
   "signInSubmit": "Sign in",
   "signInResend": "Send the code again",
   "signInResendIn": "Resend in {seconds}s",
-  "signInFailed": "Couldn\u2019t sign in. Try again later",
+  "signInFailed": "Couldn’t sign in. Try again later",
   "profileAccountSectionTitle": "Account",
   "profilePhoneTitle": "Phone",
   "profileSignOut": "Sign out",
-
   "comingSoonBody": "This section is under construction.",
-
   "languageSectionTitle": "Language",
   "languageNameKk": "Қазақша",
   "languageNameRu": "Русский",
   "languageNameEn": "English",
-
   "languagePromptTitle": "Choose your language",
   "languagePromptBody": "The app opens in Kazakh. Switch the language if you prefer.",
   "languagePromptConfirm": "Continue",
-
   "profileTitle": "Profile",
   "glyphProbeTitle": "Font check",
   "glyphProbeBody": "If every letter renders, the font is wired correctly.",
-
   "unknownCode": "Unknown",
-
   "matchStatusScheduled": "Scheduled",
   "matchStatusLive": "Live",
   "matchStatusHalftime": "Half-time",
   "matchStatusFinished": "Finished",
   "matchStatusPostponed": "Postponed",
   "matchStatusTechnicalDefeat": "Technical defeat",
-
   "positionGoalkeeper": "Goalkeeper",
   "positionDefender": "Defender",
   "positionMidfielder": "Midfielder",
   "positionForward": "Forward",
-
   "eventGoal": "Goal",
   "eventPenaltyGoal": "Penalty scored",
   "eventPenaltyMissed": "Penalty missed",
@@ -67,30 +56,24 @@
   "eventSecondYellow": "Second yellow card",
   "eventRedCard": "Red card",
   "eventSubstitution": "Substitution",
-
   "fieldTypeNatural": "Natural grass",
   "fieldTypeArtificial": "Artificial turf",
   "fieldTypeHybrid": "Hybrid turf",
-
   "tournamentKindLeague": "League",
   "tournamentKindCup": "Cup",
-
   "roundLabel": "Round {round}",
   "matchMinute": "{minute}′",
   "matchTimeTbd": "Time to be confirmed",
-
   "dataAsOf": "Data as of {time}",
   "offlineTitle": "No connection",
   "offlineBody": "Check your internet connection and try again.",
   "loadErrorTitle": "Couldn’t load data",
   "loadErrorBody": "The server did not respond. Try again later.",
   "retry": "Retry",
-
   "calendarEmptyTitle": "No calendar yet",
   "calendarEmptyBody": "The season schedule has not been published yet.",
   "scheduleTbdTitle": "Schedule to be confirmed",
   "scheduleTbdBody": "Matches of this round have not been published yet.",
-
   "standingsColumnClub": "Club",
   "standingsColumnPlayed": "P",
   "standingsColumnWins": "W",
@@ -101,19 +84,15 @@
   "standingsColumnGoalDifference": "GD",
   "standingsColumnPoints": "Pts",
   "standingsColumnForm": "Form",
-
   "formLetterWin": "W",
   "formLetterDraw": "D",
   "formLetterLoss": "L",
   "formWin": "Win",
   "formDraw": "Draw",
   "formLoss": "Loss",
-
   "standingsEmptyTitle": "No table yet",
   "standingsEmptyBody": "The table fills in once the season starts.",
-
   "teamTitle": "Club",
-
   "standingsSegmentTable": "Table",
   "standingsSegmentClubs": "Clubs",
   "teamsEmptyTitle": "No clubs",
@@ -141,7 +120,6 @@
   "statCleanSheets": "Clean sheets",
   "statGoalsConceded": "Conceded",
   "valueMissing": "—",
-
   "leagueSeasonSummary": "{league} · {season}",
   "matchScore": "{home}:{away}",
   "matchTitle": "Match",
@@ -170,7 +148,6 @@
   "substitutionIn": "Came on",
   "substitutionOut": "Went off",
   "statSubstitutions": "Substitutions",
-
   "errorSquadSize": "A squad must have 15 players",
   "errorSquadBench": "The bench must have 4 players",
   "errorSquadDuplicate": "A player can’t take two places in the squad",
@@ -201,7 +178,6 @@
   "errorThrottled": "Too many requests. Try again later",
   "errorInvalidParameter": "The request is malformed",
   "errorGeneric": "Something went wrong. Try again",
-
   "fantasyCreateTeamTitle": "Create your team",
   "fantasyCreateTeamBody": "Pick a name — other managers will see it in the league table.",
   "fantasyTeamNameLabel": "Team name",
@@ -228,43 +204,24 @@
   "fantasyViceCaptain": "Vice-captain",
   "fantasyCaptainShort": "C",
   "fantasyViceCaptainShort": "VC",
-
   "fantasySave": "Save",
-
   "fantasySaved": "Squad saved",
-
   "fantasySaveFailed": "Squad not saved. Try again",
-
   "fantasyUnsavedNotice": "Changes are not saved",
-
   "fantasySquadProblemGoalkeeper": "The starting eleven must have exactly one goalkeeper",
-
   "fantasySquadProblemDefenders": "The starting eleven must have at least 3 defenders",
-
   "fantasySquadProblemForwards": "The starting eleven must have at least 1 forward",
-
   "fantasySquadProblemCaptain": "Choose a captain",
-
   "fantasySquadProblemViceCaptain": "Choose a vice-captain",
-
   "fantasySwapHint": "Pick a second player to swap",
-
   "fantasyCaptainFromStarters": "The captain is chosen from the starting eleven",
-
   "fantasyMakeCaptain": "Choose captain",
-
   "fantasyMakeViceCaptain": "Choose vice-captain",
-
   "fantasyCancelSelection": "Cancel",
-
   "unsavedChangesTitle": "Unsaved changes",
-
   "unsavedChangesBody": "Leaving now discards your changes.",
-
   "unsavedChangesLeave": "Leave",
-
   "unsavedChangesStay": "Stay",
-
   "fantasyBenchOrderSemantics": "Substitution order: {order}",
   "@fantasyBenchOrderSemantics": {
     "placeholders": {
@@ -273,11 +230,143 @@
       }
     }
   },
-
   "fantasyPlayerSelected": "{name} selected",
   "@fantasyPlayerSelected": {
     "placeholders": {
       "name": {
+        "type": "String"
+      }
+    }
+  },
+  "fantasyPickTitle": "Pick a player",
+  "@fantasyPickTitle": {
+    "description": "Заголовок листа выбора игрока, открытого с пустого места на поле. Без амплуа в тексте: лист всегда открыт для одной линии, и её подпись стоит строкой ниже."
+  },
+  "fantasyPickReplaceTitle": "Replacing {name}",
+  "@fantasyPickReplaceTitle": {
+    "description": "Заголовок того же листа, открытого заменой: показывает, кого меняют. Фамилия, а не полное имя, — как на карточке поля.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "fantasyPickRemove": "Remove from squad",
+  "@fantasyPickRemove": {
+    "description": "Действие в листе выбора: убрать уже выбранного игрока, освободив место. Только при сборе состава — из собранных пятнадцати убрать некого, там игрок меняется на игрока."
+  },
+  "fantasyFilterClubAll": "All clubs",
+  "@fantasyFilterClubAll": {
+    "description": "Фильтр прайс-листа по клубу: значение «без ограничения»."
+  },
+  "fantasyFilterAffordable": "Within budget",
+  "@fantasyFilterAffordable": {
+    "description": "Фильтр прайс-листа: показывать только тех, на кого хватает остатка бюджета. Выключен по умолчанию — недоступные по цене видны недоступными, и по их ценам человек понимает, кого надо продать."
+  },
+  "fantasySortPriceDesc": "Priciest first",
+  "@fantasySortPriceDesc": {
+    "description": "Порядок прайс-листа по убыванию цены — тот, с которого лист открывается: дорогие игроки решают состав, и первым делом смотрят на них."
+  },
+  "fantasySortPriceAsc": "Cheapest first",
+  "@fantasySortPriceAsc": {
+    "description": "Порядок прайс-листа по возрастанию цены: так ищут, кем закрыть последнее место на остаток бюджета."
+  },
+  "fantasySortName": "By last name",
+  "@fantasySortName": {
+    "description": "Порядок прайс-листа по фамилии. Задаёт его бэкенд коллацией языка запроса: казахский алфавит средствами Dart не воспроизводится."
+  },
+  "fantasyPickEmpty": "No players match this filter",
+  "@fantasyPickEmpty": {
+    "description": "Прайс-лист пуст: сужен фильтрами до нуля строк. Не ошибка загрузки — про неё говорит LoadFailureView."
+  },
+  "fantasyPickRefusalAlreadyPicked": "Already in the squad",
+  "@fantasyPickRefusalAlreadyPicked": {
+    "description": "Почему игрока нельзя взять: он уже выбран. Отказы по деньгам и по лимиту клуба берут подписи серверных кодов (errorBudgetExceeded, errorClubLimit) — те же слова, что скажет сервер, если состав всё-таки уйдёт."
+  },
+  "fantasyPickRefusalPositionFull": "No slots left for this position",
+  "@fantasyPickRefusalPositionFull": {
+    "description": "Почему игрока нельзя взять: линия заполнена по §4.1 (2-5-5-3). Он же — отказ замены защитника полузащитником: место в составе принадлежит линии."
+  },
+  "fantasyAssemblyTitle": "Building the squad",
+  "@fantasyAssemblyTitle": {
+    "description": "Заголовок поля, пока состав собирается: пятнадцать мест по амплуа, часть занята."
+  },
+  "fantasyAssemblyBody": "Tap an empty slot to pick a player.",
+  "@fantasyAssemblyBody": {
+    "description": "Подсказка сбора: единственный вход в выбор игрока — место на поле (решение kickoff этапа 5)."
+  },
+  "fantasyTransfersMade": "{count,plural,one{{count} transfer}other{{count} transfers}}",
+  "@fantasyTransfersMade": {
+    "description": "Сколько трансферов насчитает движок, если сохранить правку сейчас. В казахском формы one и other совпадают намеренно: существительное после числительного во множественное число не ставится.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "fantasyTransferCost": "{cost,plural,one{−{cost} point}other{−{cost} points}}",
+  "@fantasyTransferCost": {
+    "description": "Во сколько очков обойдётся правка (§4.1: минус 4 за каждый трансфер сверх бесплатных). Показывается ДО сохранения — это и есть предпросмотр цены, ради которого контракт отдаёт базовый набор.",
+    "placeholders": {
+      "cost": {
+        "type": "int"
+      }
+    }
+  },
+  "fantasyChipsTitle": "Chips",
+  "@fantasyChipsTitle": {
+    "description": "Фишки серии (§4.1): заголовок листа и подпись кнопки, которая его открывает."
+  },
+  "fantasyChipsRule": "Each chip once per series, one chip per round.",
+  "@fantasyChipsRule": {
+    "description": "Правило §4.1 словами: почему сыгранная фишка больше недоступна и почему вторую в тот же тур включить нельзя. Без него недоступная кнопка читается как поломка."
+  },
+  "fantasyChipTripleCaptain": "Triple captain",
+  "@fantasyChipTripleCaptain": {
+    "description": "Фишка §4.1: очки капитана утраиваются."
+  },
+  "fantasyChipTripleCaptainBody": "The captain's points are tripled instead of doubled.",
+  "fantasyChipBenchBoost": "Bench boost",
+  "@fantasyChipBenchBoost": {
+    "description": "Фишка §4.1: очки скамейки идут в зачёт."
+  },
+  "fantasyChipBenchBoostBody": "Bench points count in this round too.",
+  "fantasyChipWildcard": "Wildcard",
+  "@fantasyChipWildcard": {
+    "description": "Фишка §4.1: трансферы тура бесплатны. Показывается только в серии длиннее восьми туров (FantasySeries.wildcardAvailable) — в короткой её нет вовсе, и место под неё не остаётся."
+  },
+  "fantasyChipWildcardBody": "Transfers are free in this round.",
+  "fantasyChipPlay": "Play",
+  "@fantasyChipPlay": {
+    "description": "Действие: сыграть фишку в открытом туре."
+  },
+  "fantasyChipCancel": "Cancel",
+  "@fantasyChipCancel": {
+    "description": "Действие: снять фишку до дедлайна — тур не потрачен (§4.1, решение бэкенда недели 5)."
+  },
+  "fantasyChipActive": "Played this round",
+  "@fantasyChipActive": {
+    "description": "Состояние фишки: сыграна в открытом туре и пока обратима."
+  },
+  "fantasyChipPlayedToast": "Chip played",
+  "@fantasyChipPlayedToast": {
+    "description": "Подтверждение включения фишки."
+  },
+  "fantasyChipCancelledToast": "Chip cancelled",
+  "@fantasyChipCancelledToast": {
+    "description": "Подтверждение снятия фишки."
+  },
+  "fantasyReplacePlayer": "Replace",
+  "@fantasyReplacePlayer": {
+    "description": "Кнопка в панели выбранного игрока: открыть прайс-лист его линии и поменять его на другого. Второй вход в выбор игрока рядом с пустым местом на поле — у собранного состава пустых мест нет."
+  },
+  "fantasyTransferSummary": "{made} · {cost}",
+  "@fantasyTransferSummary": {
+    "placeholders": {
+      "made": {
+        "type": "String"
+      },
+      "cost": {
         "type": "String"
       }
     }

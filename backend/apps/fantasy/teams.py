@@ -25,7 +25,7 @@ from apps.fantasy.models import (
     FantasySquad,
     FantasyTeam,
 )
-from apps.fantasy.transfers import chip_of_round, free_transfers_for
+from apps.fantasy.transfers import chip_of_round, free_transfers_for, last_squad_before
 from apps.matches.models import Match
 
 
@@ -161,6 +161,14 @@ class MyTeam:
     Открытых туров может не быть вовсе (серия закончилась) — тогда пусты и тур, и состав,
     и остаток трансферов. Ноль вместо `null` обещал бы, что бесплатных не осталось.
 
+    `transfer_baseline` — набор, ПРОТИВ которого движок считает дифф трансферов
+    (`transfers.last_squad_before`), то есть недостающий вход клиентского предпросмотра цены
+    (решение kickoff этапа 5 недели 6). Без него клиент знает цену только постфактум, из ответа
+    на `PUT`: сам состав тура для этого не годится — правки уже сделанные в этом туре в нём
+    учтены, и дифф против него посчитал бы вторые трансферы вместо всех. Пустой список —
+    честный ответ «сравнивать не с чем, это сбор команды», и он не то же самое, что `null`
+    «править нечего, открытых туров нет».
+
     `budget_left` здесь своё, а не `team.budget_left`, и это не дубль поля, а разница между
     хранимым и показываемым. В базе остаток заводится нулём и заполняется первой записью
     состава (`create_team`, `lineup._charge_budget`) — до неё в поле стоит ноль, означающий
@@ -174,6 +182,7 @@ class MyTeam:
     fantasy_round: FantasyRound | None
     squad: RoundSquad | None
     free_transfers: int | None
+    transfer_baseline: list[int] | None
     chip: str | None
     budget_left: Decimal
 
@@ -200,6 +209,7 @@ def my_team(team: FantasyTeam) -> MyTeam:
             fantasy_round=None,
             squad=None,
             free_transfers=None,
+            transfer_baseline=None,
             chip=None,
             budget_left=remaining,
         )
@@ -208,6 +218,7 @@ def my_team(team: FantasyTeam) -> MyTeam:
         fantasy_round=fantasy_round,
         squad=squad_of(team, fantasy_round),
         free_transfers=free_transfers_for(team, fantasy_round),
+        transfer_baseline=last_squad_before(team, fantasy_round),
         chip=chip_of_round(team, fantasy_round),
         budget_left=remaining,
     )

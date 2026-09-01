@@ -24,7 +24,7 @@ from apps.fantasy.models import (
     FantasyTeam,
     PlayerPrice,
 )
-from apps.fantasy.transfers import Chip
+from apps.fantasy.transfers import FREE_TRANSFERS_PER_ROUND, TRANSFER_PENALTY, Chip
 
 MY_TEAM = "/api/v1/fantasy/my-team/"
 SQUAD = "/api/v1/fantasy/my-team/squad/"
@@ -79,6 +79,16 @@ def squad_body(roster: dict[str, list[Player]], **overrides: Any) -> dict[str, A
     }
     body.update(overrides)
     return body
+
+
+def client_preview(draft: set[int], baseline: list[int], free: int) -> int:
+    """Во сколько очков правка обойдётся — тем же счётом, каким её считает клиент (§4.1).
+
+    Копия формулы экрана выбора игроков, а не вызов движка: в том и смысл проверки, что
+    клиентский счёт обязан сойтись с серверным. Позвав здесь `price_transfers`, тест
+    доказывал бы, что движок равен самому себе.
+    """
+    return TRANSFER_PENALTY * max(0, len(draft - set(baseline)) - free)
 
 
 def put(client: Client, path: str, body: dict[str, Any], headers: dict[str, str]) -> Any:
@@ -458,3 +468,80 @@ def test_the_contract_repeats_the_engine_numbers() -> None:
 
     assert bench.max_length == bench.min_length == BENCH_SIZE
     assert starters.max_length == starters.min_length == SQUAD_SIZE - BENCH_SIZE
+
+
+@pytest.mark.django_db
+def test_transfer_baseline_lets_the_client_price_a_transfer_before_saving(
+    api: Client, open_round: FantasyRound, series_roster: dict[str, list[Player]]
+) -> None:
+    """Критерий приёмки: цену второго трансфера пользователь видит ДО подтверждения.
+
+    Считает её клиент (§11 разрешает дубль правила «для UX»), и входа у него два:
+    `free_transfers` — бесплатные на входе в тур — и `transfer_baseline` — набор, против
+    которого движок считает дифф. Проверяется не наличие поля, а совпадение чисел: формула
+    экрана прогоняется здесь же и сверяется с тем, что вернул `PUT`. Разойдись они — экран
+    обещал бы «−4», а списалось бы «−8», и это ровно та ошибка, которую §11 не прощает.
+
+    Главное в базовом наборе — правки самого открытого тура его НЕ двигают. Взять вместо него
+    текущий состав значило бы считать дифф от уже сделанного трансфера: второй по счёту
+    показывался бы как первый, то есть бесплатным.
+    """
+    gk, df, mf, fw = (
+        series_roster[Player.Position.GOALKEEPER],
+        series_roster[Player.Position.DEFENDER],
+        series_roster[Player.Position.MIDFIELDER],
+        series_roster[Player.Position.FORWARD],
+    )
+    headers = auth()
+    post(api, MY_TEAM, {"name": "Қыран"}, headers)
+
+    fresh = api.get(MY_TEAM, headers=headers).json()
+    assert fresh["transfer_baseline"] == [], "сбор команды: сравнивать не с чем"
+
+    put(api, SQUAD, squad_body(series_roster), headers)
+    open_round.deadline_at = datetime(2026, 8, 29, 12, 0, tzinfo=UTC)
+    open_round.status = FantasyRound.Status.LIVE
+    open_round.save(update_fields=["deadline_at", "status"])
+    FantasyRound.objects.create(
+        series=open_round.series, round=24, deadline_at=timezone.now() + timedelta(days=1)
+    )
+
+    entry = api.get(MY_TEAM, headers=headers).json()
+    baseline = entry["transfer_baseline"]
+    assert len(baseline) == 15
+    assert entry["free_transfers"] == FREE_TRANSFERS_PER_ROUND
+
+    first = squad_body(series_roster, bench=[gk[1].pk, df[5].pk, mf[4].pk, fw[2].pk])
+    draft = set(first["starters"]) | set(first["bench"])
+    assert client_preview(draft, baseline, entry["free_transfers"]) == 0
+    outcome = put(api, SQUAD, first, headers).json()["transfers"]
+    assert (outcome["transfers"], outcome["cost"]) == (1, 0)
+
+    middle = api.get(MY_TEAM, headers=headers).json()
+    assert middle["transfer_baseline"] == baseline, "сделанный трансфер базу не сдвинул"
+    assert middle["free_transfers"] == FREE_TRANSFERS_PER_ROUND, "бесплатные считаются на входе"
+
+    second = squad_body(series_roster, bench=[gk[1].pk, df[5].pk, mf[5].pk, fw[2].pk])
+    draft = set(second["starters"]) | set(second["bench"])
+    assert client_preview(draft, baseline, middle["free_transfers"]) == TRANSFER_PENALTY
+    outcome = put(api, SQUAD, second, headers).json()["transfers"]
+    assert (outcome["transfers"], outcome["cost"]) == (2, TRANSFER_PENALTY)
+
+
+@pytest.mark.django_db
+def test_transfer_baseline_is_null_when_there_is_nothing_to_edit(
+    api: Client, active_series: FantasySeries
+) -> None:
+    """Серия без открытых туров не обещает пятнадцати бесплатных трансферов.
+
+    Пустой список здесь читался бы как «сравнивать не с чем», то есть как сбор команды, —
+    а править нечего вовсе. Та же причина, по которой `free_transfers` не ноль.
+    """
+    headers = auth()
+    post(api, MY_TEAM, {"name": "Қыран"}, headers)
+
+    payload = api.get(MY_TEAM, headers=headers).json()
+
+    assert payload["round"] is None
+    assert payload["transfer_baseline"] is None
+    assert payload["free_transfers"] is None

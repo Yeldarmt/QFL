@@ -52,6 +52,8 @@ MyTeam _team(int id) => MyTeam(
   ),
   squad: Squad(rows: _rows(), isInherited: false),
   freeTransfers: 1,
+  // Базовый набор — тот же состав: правок в туре ещё не делали.
+  transferBaseline: const [1, 3, 4, 5, 6, 8, 9, 10, 11, 13, 14, 2, 7, 12, 15],
   chip: null,
 );
 
@@ -71,6 +73,12 @@ class _Repository implements MyTeamRepository {
 
   @override
   Future<SquadUpdated> setSquad(SquadWrite squad) => throw UnimplementedError();
+
+  @override
+  Future<MyTeam> playChip(ChipEnum chip) => throw UnimplementedError();
+
+  @override
+  Future<MyTeam> cancelChip() => throw UnimplementedError();
 }
 
 void main() {

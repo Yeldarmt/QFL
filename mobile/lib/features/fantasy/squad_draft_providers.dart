@@ -1,9 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:qfl/api/export.dart';
 import 'package:qfl/core/navigation/unsaved_changes.dart';
+import 'package:qfl/features/fantasy/data/price_catalog.dart';
 import 'package:qfl/features/fantasy/data/squad_draft.dart';
 import 'package:qfl/features/fantasy/my_team_providers.dart';
+import 'package:qfl/features/fantasy/price_list_providers.dart';
 
 /// Состав, который пользователь правит прямо сейчас; `null` — править нечего.
 ///
@@ -69,6 +72,50 @@ class SquadDraftController extends Notifier<SquadDraft?> {
     final outcome = draft.swap(a, b);
     if (outcome.refusal == null) _apply(outcome.draft);
     return outcome.refusal;
+  }
+
+  /// Ставит на состав только что собранные [rows] (`SquadAssembly.arrange`).
+  ///
+  /// Переход от сбора к правке: с этого момента пятнадцать выбранных живут как
+  /// обычный черновик — с перестановками, повязками и кнопкой сохранения.
+  void assemble(List<SquadPlayer> rows) => _apply(SquadDraft.assembled(rows));
+
+  /// Меняет игрока [outgoing] на [incoming] — трансфер (§4.1).
+  ///
+  /// Возвращает причину отказа; `null` — замена принята. Отказ считается по
+  /// прайс-листу (деньги, лимит клуба, амплуа), и считается ЗДЕСЬ, а не в
+  /// экране: то же правило применяет сбор состава, и две копии однажды
+  /// разошлись бы в том, четвёртого игрока клуба запрещать или пятого.
+  PickRefusal? replace(int outgoing, PlayerPrice incoming) {
+    final refusal = refusalFor(incoming, replacing: outgoing);
+    if (refusal != null) return refusal;
+
+    final draft = state;
+    if (draft != null) _apply(draft.replace(outgoing, incoming));
+    return null;
+  }
+
+  /// Почему [incoming] нельзя поставить вместо [replacing]; `null` — можно.
+  ///
+  /// Тем же правилом, что применяет [replace]: список прайс-листа красит
+  /// строки этим ответом, и вторая копия правила однажды показала бы
+  /// доступным того, кого замена не примет.
+  PickRefusal? refusalFor(PlayerPrice incoming, {required int replacing}) {
+    final draft = state;
+    if (draft == null) return null;
+
+    return refuseToPick(
+      incoming: incoming,
+      // Набор БЕЗ выбывающего: правило одно на замену и на добавление, и
+      // уходящий игрок ни в деньгах, ни в лимите клуба уже не участвует.
+      squad: draft.playerIds..remove(replacing),
+      catalog: ref.read(priceCatalogProvider),
+      budget: ref.read(seriesBudgetProvider),
+      // Место ровно одно и ровно того амплуа, которое освободил ушедший:
+      // защитник, заменённый полузащитником, ломает схему §4.1 (2-5-5-3), и
+      // такой состав сервер отклонит кодом `squad_scheme`.
+      quotaLeft: incoming.position == draft.positionOf(replacing) ? 1 : 0,
+    );
   }
 
   /// Назначает игрока [playerId] капитаном.

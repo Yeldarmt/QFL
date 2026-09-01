@@ -62,6 +62,29 @@ class SquadDraft {
     required this._origin,
   });
 
+  /// Состав, только что собранный вручную из прайс-листа (`SquadAssembly`).
+  ///
+  /// Изменённым он рождается намеренно: сервер о нём ещё не знает вовсе, и
+  /// сравнивать его не с чем — на сервере состава нет. Отсюда пустое «как
+  /// пришло», из-за которого [isDirty] истинно с первого кадра, а кнопка
+  /// сохранения в шапке появляется сразу.
+  ///
+  /// Повязок у него нет: их назначает человек, и до тех пор [problem] не
+  /// пускает состав на сервер.
+  factory SquadDraft.assembled(List<SquadPlayer> rows) => SquadDraft._(
+    starters: rows.where((row) => row.isStarter).toList(),
+    bench: benchInOrder(rows),
+    captainId: null,
+    viceCaptainId: null,
+    isInherited: false,
+    origin: const _Origin(
+      starters: {},
+      bench: [],
+      captainId: null,
+      viceCaptainId: null,
+    ),
+  );
+
   /// Правка состава [squad]; `null` — править нечего.
   ///
   /// Пустой и **недособранный** состав правке не подлежит вовсе, и это не
@@ -141,16 +164,60 @@ class SquadDraft {
     viceCaptainId: viceCaptainId,
   );
 
+  /// Весь состав — пятнадцать идентификаторов.
+  Set<int> get playerIds => {
+    for (final row in [...starters, ...bench]) _idOf(row),
+  };
+
   /// Игрок [playerId] сейчас в старте.
   bool isStarter(int playerId) => starters.any((row) => _idOf(row) == playerId);
+
+  /// Амплуа игрока [playerId] в составе; `null` — его в составе нет.
+  PositionEnum? positionOf(int playerId) {
+    for (final row in [...starters, ...bench]) {
+      if (_idOf(row) == playerId) return row.player.position;
+    }
+    return null;
+  }
+
+  /// Меняет игрока [outgoing] на [incoming] из прайс-листа — трансфер (§4.1).
+  ///
+  /// Пришедший занимает место ушедшего: был тот в старте — новый выходит в
+  /// старте, был на скамейке — встаёт на его место в очереди автозамен.
+  /// Иначе каждый трансфер сбрасывал бы расстановку, которую человек выстроил
+  /// руками.
+  ///
+  /// Законность прихода (деньги, лимит клуба, амплуа) здесь не проверяется:
+  /// она считается по прайс-листу, которого чистая модель состава не знает, —
+  /// `refuseToPick` в `price_catalog.dart`. Повязку ушедшего подхватывает
+  /// [_with] тем же правилом, что и при перестановке.
+  SquadDraft replace(int outgoing, PlayerPrice incoming) {
+    final row = SquadPlayer(
+      player: incoming.player,
+      isStarter: isStarter(outgoing),
+      isCaptain: false,
+      isViceCaptain: false,
+    );
+    return _with(
+      starters: [
+        for (final line in starters)
+          if (_idOf(line) == outgoing) row else line,
+      ],
+      bench: [
+        for (final line in bench)
+          if (_idOf(line) == outgoing) row else line,
+      ],
+      captainId: captainId,
+      viceCaptainId: viceCaptainId,
+    );
+  }
 
   /// Игроков [a] и [b] вообще можно менять местами.
   ///
   /// Двое из старта — не перестановка: старт не имеет мест, он множество, и
   /// обмен внутри него не изменил бы ничего. Экран поэтому на такой жест
   /// просто переносит выделение, а не показывает отказ.
-  bool canSwap(int a, int b) =>
-      a != b && !(isStarter(a) && isStarter(b));
+  bool canSwap(int a, int b) => a != b && !(isStarter(a) && isStarter(b));
 
   /// Меняет [a] и [b] местами.
   ///
@@ -189,7 +256,8 @@ class SquadDraft {
     final incoming = bench.firstWhere((row) => _idOf(row) == substitute);
     final outgoing = starters.firstWhere((row) => _idOf(row) == starter);
     final nextStarters = [
-      for (final row in starters) if (_idOf(row) == starter) incoming else row,
+      for (final row in starters)
+        if (_idOf(row) == starter) incoming else row,
     ];
 
     final refusal = _formationProblem(nextStarters);

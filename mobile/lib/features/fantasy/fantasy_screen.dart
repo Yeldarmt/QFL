@@ -4,16 +4,25 @@ import 'package:qfl/api/export.dart';
 import 'package:qfl/core/api/api_exception.dart';
 import 'package:qfl/core/auth/account_guard.dart';
 import 'package:qfl/core/l10n/error_labels.dart';
+import 'package:qfl/core/money/money.dart';
 import 'package:qfl/core/time/countdown.dart';
 import 'package:qfl/core/time/time_providers.dart';
 import 'package:qfl/core/widgets/load_failure_view.dart';
 import 'package:qfl/core/widgets/scrollable_status.dart';
 import 'package:qfl/core/widgets/status_view.dart';
+import 'package:qfl/features/fantasy/data/pick_refusal_label.dart';
+import 'package:qfl/features/fantasy/data/price_catalog.dart';
 import 'package:qfl/features/fantasy/data/squad_draft.dart';
 import 'package:qfl/features/fantasy/data/squad_layout.dart';
 import 'package:qfl/features/fantasy/data/squad_problem_label.dart';
 import 'package:qfl/features/fantasy/my_team_providers.dart';
+import 'package:qfl/features/fantasy/price_list_providers.dart';
+import 'package:qfl/features/fantasy/squad_assembly_providers.dart';
 import 'package:qfl/features/fantasy/squad_draft_providers.dart';
+import 'package:qfl/features/fantasy/squad_summary_providers.dart';
+import 'package:qfl/features/fantasy/widgets/assembly_field.dart';
+import 'package:qfl/features/fantasy/widgets/chips_sheet.dart';
+import 'package:qfl/features/fantasy/widgets/player_picker_sheet.dart';
 import 'package:qfl/features/fantasy/widgets/squad_field.dart';
 import 'package:qfl/features/fantasy/widgets/squad_selection_bar.dart';
 import 'package:qfl/features/fantasy/widgets/team_creation_form.dart';
@@ -116,6 +125,10 @@ class _TeamState extends ConsumerState<_Team> {
     final l10n = AppL10n.of(context);
     final round = widget.team.round;
     final draft = ref.watch(squadDraftProvider);
+    // Состав ещё собирается: пятнадцати нет, значит нет ни старта, ни
+    // скамейки, ни повязок — поле показывает места по амплуа, а не схему.
+    // После дедлайна сбора нет вовсе: писать состав уже некуда.
+    final assembly = _isLocked ? null : ref.watch(squadAssemblyProvider);
     // Одна переменная вместо флага рядом с составом: `null` здесь означает
     // «править нечем или уже нельзя», и проверять два согласованных между собой
     // значения ниже не приходится.
@@ -140,6 +153,11 @@ class _TeamState extends ConsumerState<_Team> {
           // Отказ схемы гасит кнопку, а не прячет её: спрятанная кнопка
           // сохранения читается как «правок нет», хотя они есть.
           onSave: problem == null ? _save : null,
+          onChips: _isLocked || round == null
+              ? null
+              : () => showChipsSheet(context),
+          budgetLeft: ref.watch(draftBudgetLeftProvider),
+          preview: ref.watch(transferPreviewProvider),
         ),
         if (selected != null && editable != null)
           SquadSelectionBar(
@@ -147,6 +165,7 @@ class _TeamState extends ConsumerState<_Team> {
             isStarter: editable.isStarter(selected.player.id),
             onCaptain: () => _armband(selected.player.id, captain: true),
             onViceCaptain: () => _armband(selected.player.id, captain: false),
+            onReplace: () => _replace(selected),
             onCancel: () => setState(() => _selectedId = null),
           ),
         Expanded(
@@ -164,6 +183,8 @@ class _TeamState extends ConsumerState<_Team> {
                       body: l10n.fantasyNoRoundBody,
                     ),
                   )
+                : assembly != null
+                ? AssemblyField(assembly: assembly, onSlot: _onAssemblySlot)
                 : SquadField(
                     layout: draft?.layout ?? SquadLayout.of(widget.team.squad),
                     isLocked: _isLocked,
@@ -223,6 +244,64 @@ class _TeamState extends ConsumerState<_Team> {
     if (refusal != null) _tell(refusal.label(AppL10n.of(context)));
   }
 
+  /// Открывает прайс-лист линии, чтобы поменять выбранного игрока.
+  ///
+  /// Замена, а не покупка: у собранного состава свободных мест нет, и
+  /// пришедший занимает место ушедшего — вместе с его ролью в старте или
+  /// очередью на скамейке.
+  Future<void> _replace(SquadPlayer outgoing) {
+    final notifier = ref.read(squadDraftProvider.notifier);
+    final id = outgoing.player.id;
+    setState(() => _selectedId = null);
+
+    return showPlayerPicker(
+      context,
+      position: outgoing.player.position,
+      refuse: (price) => notifier.refusalFor(price, replacing: id),
+      onPick: (price) => _tellRefusal(notifier.replace(id, price)),
+      affordable: _affordable(without: id),
+      replacing: outgoing.player.lastName,
+    );
+  }
+
+  /// Тап по месту на поле, пока состав собирается.
+  ///
+  /// Свободное место открывает прайс-лист своей линии, занятое — его же
+  /// заменой, с возможностью просто убрать игрока: недособранный состав это
+  /// позволяет, а собранный — уже нет, там игрок меняется на игрока.
+  Future<void> _onAssemblySlot(PositionEnum position, PlayerPrice? picked) {
+    final notifier = ref.read(squadAssemblyProvider.notifier);
+    final id = picked?.player.id;
+
+    return showPlayerPicker(
+      context,
+      position: position,
+      refuse: (price) => notifier.refusalFor(price, replacing: id),
+      onPick: (price) => _tellRefusal(notifier.pick(price, replacing: id)),
+      affordable: _affordable(without: id),
+      replacing: picked?.player.lastName,
+      onRemove: id == null ? null : () => notifier.drop(id),
+    );
+  }
+
+  /// Сколько остаётся на покупку, если [without] уйдёт из состава.
+  ///
+  /// По нему работает фильтр «по карману». `null` — прайс-лист или серия ещё
+  /// не загружены: фильтровать по неизвестному остатку значило бы спрятать
+  /// половину списка без причины.
+  Money? _affordable({int? without}) {
+    final left = ref.read(draftBudgetLeftProvider);
+    if (left == null || without == null) return left;
+
+    final price = ref.read(priceCatalogProvider)[without];
+    return price == null ? left : left + Money.parse(price.price);
+  }
+
+  /// Показывает причину отказа выбора; `null` — отказа не было.
+  void _tellRefusal(PickRefusal? refusal) {
+    if (refusal != null) _tell(refusal.label(AppL10n.of(context)));
+  }
+
   /// Отдаёт повязку выбранному игроку.
   void _armband(int playerId, {required bool captain}) {
     final notifier = ref.read(squadDraftProvider.notifier);
@@ -261,10 +340,7 @@ class _TeamState extends ConsumerState<_Team> {
         // касание сервером — худший способ сообщить, что тур уже не открыт.
         if (error case ApiDomainError(code: 'round_locked')) _isLocked = true;
       });
-      _tell(switch (error) {
-        final ApiDomainError domain => domain.label(l10n),
-        _ => l10n.fantasySaveFailed,
-      });
+      _tell(apiErrorLabel(error, l10n, fallback: l10n.fantasySaveFailed));
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }

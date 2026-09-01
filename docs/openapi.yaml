@@ -1783,6 +1783,16 @@ components:
           readOnly: true
           description: Бесплатных трансферов на входе в открытый тур; null — открытых
             туров нет.
+        transfer_baseline:
+          type:
+          - array
+          - 'null'
+          items:
+            type: integer
+          readOnly: true
+          description: Набор игроков, против которого считается дифф трансферов открытого
+            тура. Пустой список — сравнивать не с чем, состав собирается впервые;
+            null — открытых туров нет. Разбор — в докстроке `teams.MyTeam`.
         chip:
           readOnly: true
           description: |-
@@ -1804,6 +1814,7 @@ components:
       - round
       - series
       - squad
+      - transfer_baseline
     NullEnum:
       type: 'null'
     PaginatedLeagueStandingList:

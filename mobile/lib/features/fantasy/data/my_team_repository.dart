@@ -45,4 +45,20 @@ class MyTeamRepository {
   /// клиенту право выбрать, за какой тур он играет.
   Future<SquadUpdated> setSquad(SquadWrite squad) =>
       callApi(() => _api.v1.v1FantasyMyTeamSquadUpdate(body: squad));
+
+  /// Включает фишку [chip] в открытом туре (§4.1).
+  ///
+  /// Возвращает команду целиком, а не признак успеха: включённая фишка меняет
+  /// и `chip`, и `chips_used`, и остаток бесплатных трансферов (Wildcard их не
+  /// тратит), — то есть после неё экран всё равно перечитывал бы команду.
+  Future<MyTeam> playChip(ChipEnum chip) =>
+      callApi(() => _api.v1.v1FantasyMyTeamChipCreate(body: Chip(chip: chip)));
+
+  /// Снимает фишку открытого тура, пока он открыт.
+  ///
+  /// Отдельным методом, а не `chip: null` в теле: снятие — это `DELETE` того
+  /// же пути (`v1_client.dart:158`), и второго способа выразить его в
+  /// контракте нет.
+  Future<MyTeam> cancelChip() =>
+      callApi(() => _api.v1.v1FantasyMyTeamChipDestroy());
 }

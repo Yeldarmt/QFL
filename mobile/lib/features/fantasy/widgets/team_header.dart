@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:qfl/api/export.dart';
 import 'package:qfl/core/money/money.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
+import 'package:qfl/core/widgets/busy_filled_button.dart';
+import 'package:qfl/features/fantasy/data/transfer_preview.dart';
 import 'package:qfl/features/fantasy/widgets/deadline_countdown.dart';
 import 'package:qfl/l10n/app_l10n.dart';
 
@@ -18,6 +20,9 @@ class TeamHeader extends StatelessWidget {
     this.isDirty = false,
     this.isSaving = false,
     this.onSave,
+    this.onChips,
+    this.budgetLeft,
+    this.preview,
     super.key,
   });
 
@@ -41,6 +46,21 @@ class TeamHeader extends StatelessWidget {
   /// объясняет плашка над полем.
   final VoidCallback? onSave;
 
+  /// Открыть фишки тура; `null` — открытого тура нет, играть их некуда.
+  final VoidCallback? onChips;
+
+  /// Остаток бюджета с учётом несохранённого; `null` — считать не по чему, и
+  /// показывается остаток, посчитанный сервером.
+  ///
+  /// §8 требует держать бюджет на виду всегда, и «всегда» включает момент
+  /// выбора игрока: остаток обязан меняться в тот же кадр, что и состав, —
+  /// иначе человек выбирает, глядя на деньги, которых у него уже нет.
+  final Money? budgetLeft;
+
+  /// Во что обойдётся правка, если сохранить её сейчас; `null` — считать
+  /// нечего.
+  final TransferPreview? preview;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -51,7 +71,11 @@ class TeamHeader extends StatelessWidget {
     // форматирования в репозитории.
     final locale = l10n.localeName;
     final round = team.round;
-    final transfers = team.freeTransfers;
+    final preview = this.preview;
+    // Остаток бесплатных — из предпросмотра, а не из ответа сервера: сервер
+    // называет их числом НА ВХОДЕ в тур (`free_transfers_for`), то есть без
+    // учёта правки, которую человек делает прямо сейчас.
+    final transfers = preview?.freeLeft ?? team.freeTransfers;
 
     return Material(
       color: theme.colorScheme.surfaceContainerHighest,
@@ -68,26 +92,17 @@ class TeamHeader extends StatelessWidget {
                 Expanded(
                   child: Text(team.name, style: theme.textTheme.titleMedium),
                 ),
+                if (onChips case final onChips?)
+                  IconButton(
+                    onPressed: onChips,
+                    tooltip: l10n.fantasyChipsTitle,
+                    icon: const Icon(Icons.auto_awesome_outlined),
+                  ),
                 if (isDirty)
-                  FilledButton(
-                    // Тема растягивает кнопки на всю ширину
-                    // (`Size.fromHeight`): форм в приложении больше, чем кнопок
-                    // в строке. Здесь кнопка стоит рядом с названием команды, и
-                    // бесконечная ширина в `Row` не просто некрасива — она
-                    // роняет вёрстку. Переопределяется только ширина: 64 —
-                    // умолчание Material, высота остаётся общей.
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(64, AppSizes.buttonHeight),
-                    ),
-                    onPressed: isSaving ? null : onSave,
-                    child: isSaving
-                        // Того же размера, что и текст кнопки: подмена на
-                        // спиннер не должна дёргать всю шапку.
-                        ? const SizedBox.square(
-                            dimension: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : Text(l10n.fantasySave),
+                  BusyFilledButton(
+                    label: l10n.fantasySave,
+                    onPressed: onSave,
+                    isBusy: isSaving,
                   ),
               ],
             ),
@@ -101,7 +116,9 @@ class TeamHeader extends StatelessWidget {
                     // Бюджет приходит строкой и разбирается `Money`: копить
                     // его в double значило бы показать 99,99999 там, где
                     // сервер прислал ровно 100,0.
-                    value: Money.parse(team.budgetLeft).format(locale),
+                    value: (budgetLeft ?? Money.parse(team.budgetLeft)).format(
+                      locale,
+                    ),
                   ),
                 ),
                 // Трансферов нет, пока нет открытого тура: показывать вместо
@@ -111,6 +128,8 @@ class TeamHeader extends StatelessWidget {
                     child: _Fact(
                       label: l10n.fantasyTransfersLabel,
                       value: '$transfers',
+                      hint: _priceOf(preview, l10n),
+                      isAlert: !(preview?.isFree ?? true),
                     ),
                   ),
                 if (round != null)
@@ -132,22 +151,51 @@ class TeamHeader extends StatelessWidget {
   }
 }
 
+/// Цена правки словами; `null` — правка ничего не меняет.
+///
+/// Показывается всегда, когда трансферы есть, а не только когда они платные:
+/// «1 трансфер» без цены — это подтверждение, что бесплатный ещё не потрачен.
+String? _priceOf(TransferPreview? preview, AppL10n l10n) {
+  if (preview == null || preview.transfers == 0) return null;
+
+  final made = l10n.fantasyTransfersMade(preview.transfers);
+  return preview.isFree
+      ? made
+      : l10n.fantasyTransferSummary(
+          made,
+          l10n.fantasyTransferCost(preview.cost),
+        );
+}
+
 /// Подпись и значение одного факта шапки.
 ///
 /// Не `FactRow` из `core/widgets`: та строит строку «подпись слева, значение
 /// справа» на всю ширину, а здесь три факта стоят колонками рядом, и один из
 /// них — тикающий виджет, а не текст.
 class _Fact extends StatelessWidget {
-  const _Fact({required this.label, this.value, this.child});
+  const _Fact({
+    required this.label,
+    this.value,
+    this.child,
+    this.hint,
+    this.isAlert = false,
+  });
 
   final String label;
   final String? value;
   final Widget? child;
 
+  /// Строка под значением: чем правка обернётся; `null` — нечем.
+  final String? hint;
+
+  /// Подсказка про потерю очков, а не про состояние: другой цвет.
+  final bool isAlert;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final value = this.value;
+    final hint = this.hint;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -163,6 +211,15 @@ class _Fact extends StatelessWidget {
           Text(value, style: theme.textTheme.titleMedium)
         else
           ?child,
+        if (hint != null)
+          Text(
+            hint,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: isAlert
+                  ? theme.colorScheme.error
+                  : theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
       ],
     );
   }

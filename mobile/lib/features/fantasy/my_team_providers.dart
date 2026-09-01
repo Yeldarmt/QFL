@@ -49,4 +49,24 @@ class MyTeamController extends AsyncNotifier<MyTeam?> {
     final team = await ref.read(myTeamRepositoryProvider).createTeam(name);
     if (ref.mounted) state = AsyncData(team);
   }
+
+  /// Включает фишку [chip] в открытом туре (§4.1).
+  ///
+  /// Ответ кладётся в состояние целиком, а не перечитывается вторым запросом:
+  /// `POST /chip/` возвращает ту же «Мою команду», что и `GET`, — уже с новой
+  /// фишкой и пересчитанным остатком бесплатных трансферов.
+  ///
+  /// Отказ не глотает: `chip_spent` и `chip_unavailable` показывает экран
+  /// подписью кода, и подменять ими весь экран через `AsyncError` было бы
+  /// потерей состава ради сообщения о фишке.
+  Future<void> playChip(ChipEnum chip) async {
+    final team = await ref.read(myTeamRepositoryProvider).playChip(chip);
+    if (ref.mounted) state = AsyncData(team);
+  }
+
+  /// Снимает фишку открытого тура (§4.1: до дедлайна её можно вернуть).
+  Future<void> cancelChip() async {
+    final team = await ref.read(myTeamRepositoryProvider).cancelChip();
+    if (ref.mounted) state = AsyncData(team);
+  }
 }

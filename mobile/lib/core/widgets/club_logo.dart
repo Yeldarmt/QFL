@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:qfl/core/config/config_provider.dart';
 import 'package:qfl/core/widgets/club_monogram.dart';
-import 'package:qfl/features/catalog/catalog_providers.dart';
 
 /// Логотип клуба, а при его отсутствии — монограмма.
 ///
@@ -13,6 +13,10 @@ import 'package:qfl/features/catalog/catalog_providers.dart';
 ///
 /// Файлов логотипов в репозитории нет и не будет (§11) — сюда они попадают
 /// только ссылкой с бэкенда.
+///
+/// В ядре, а не в справочнике клубов: клуб показывают семь экранов из разных
+/// фич, и виджет, спрятанный в одной из них, соседи обходили монограммой —
+/// то есть теряли и логотип, и рубильник §5.2 разом.
 class ClubLogo extends ConsumerWidget {
   /// Создаёт логотип клуба.
   const ClubLogo({

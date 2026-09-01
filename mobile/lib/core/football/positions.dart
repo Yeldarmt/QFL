@@ -37,3 +37,22 @@ List<(PositionEnum, List<T>)> groupByPosition<T>(
   final rest = byPosition.entries.map((entry) => (entry.key, entry.value));
   return [...known, ...rest];
 }
+
+/// Амплуа как значение фильтра прайс-листа.
+extension PositionAsFilter on PositionEnum {
+  /// То же амплуа в виде параметра запроса; `null` — код клиенту незнаком.
+  ///
+  /// Генератор развёл один справочник на два перечисления: `PositionEnum` —
+  /// поле ответа, `Position` — значение параметра `position`. Строки у них
+  /// общие («GK», «DEF», «MID», «FWD»), и перевод идёт по ним, а не таблицей:
+  /// таблица разошлась бы с контрактом молча, а разбор чужой строки упадёт
+  /// заметно.
+  ///
+  /// Незнакомое амплуа (`$unknown`) фильтром не становится: спросить бэкенд о
+  /// коде, которого клиент не знает, нечем — а список без фильтра честнее
+  /// пустого.
+  Position? get asFilter {
+    final code = json;
+    return code == null ? null : Position.fromJson(code);
+  }
+}

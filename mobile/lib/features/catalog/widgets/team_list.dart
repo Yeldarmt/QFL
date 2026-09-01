@@ -3,7 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:qfl/api/export.dart';
 import 'package:qfl/core/router/app_routes.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
-import 'package:qfl/features/catalog/widgets/club_logo.dart';
+import 'package:qfl/core/widgets/club_logo.dart';
 
 /// Алфавитный список клубов (§2.3).
 ///

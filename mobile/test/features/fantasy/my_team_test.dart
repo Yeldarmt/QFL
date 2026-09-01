@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qfl/api/models/token_pair.dart';
 import 'package:qfl/core/cache/cache_database.dart';
+import 'package:qfl/features/fantasy/widgets/assembly_field.dart';
 import 'package:qfl/features/fantasy/widgets/squad_field.dart';
 
 import '../../support/app_harness.dart';
@@ -145,7 +146,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Менің командам'), findsOneWidget);
-    expect(find.text('Құрам жиналмаған'), findsOneWidget);
+    // Заведённая команда сразу зовёт собирать состав: пустое поле — это не
+    // пустое состояние, а первый шаг (§10 DoD «до собранного состава»).
+    expect(find.text('Құрам жинау'), findsOneWidget);
     expect(find.widgetWithText(FilledButton, 'Команда құру'), findsNothing);
   });
 
@@ -182,7 +185,9 @@ void main() {
         {
           'code': 'invalid',
           'detail': 'Ошибка валидации.',
-          'fields': {'name': [_tooLong]},
+          'fields': {
+            'name': [_tooLong],
+          },
         },
       ];
 
@@ -204,7 +209,7 @@ void main() {
     await _open(tester, backend);
     final before = backend.requestsTo(_myTeamPath);
 
-    await tester.fling(find.byType(SquadField), const Offset(0, 300), 1000);
+    await tester.fling(find.byType(AssemblyField), const Offset(0, 300), 1000);
     await tester.pumpAndSettle();
 
     expect(backend.requestsTo(_myTeamPath), before + 1);
@@ -222,20 +227,12 @@ void main() {
     expect(find.text('Бюджет'), findsOneWidget);
   });
 
-  testWidgets('состав не собран — поле показывает, из чего его собирают', (
-    tester,
-  ) async {
+  testWidgets('состав не собран — поле зовёт его собрать', (tester) async {
     await _open(tester, FakeBackend({_myTeamPath: _myTeam()}));
 
-    expect(find.text('Құрам жиналмаған'), findsOneWidget);
+    expect(find.text('Құрам жинау'), findsOneWidget);
     expect(find.text('0/15'), findsOneWidget);
-    expect(
-      find.text(
-        'Құрамда 15 ойыншы болуы керек: 2 қақпашы, 5 қорғаушы, '
-        '5 жартылай қорғаушы, 3 шабуылшы.',
-      ),
-      findsOneWidget,
-    );
+    expect(find.text('Бос орынды түртіп, ойыншы таңдаңыз.'), findsOneWidget);
     // Пятнадцать пустых мест по составу §4.1, а не по стартовой схеме.
     expect(find.byType(SquadSlot), findsNWidgets(15));
   });

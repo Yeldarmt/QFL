@@ -1,14 +1,11 @@
 {
   "@@locale": "ru",
-
   "appTitle": "QFL",
-
   "navFantasy": "Фэнтези",
   "navMatches": "Матчи",
   "navStandings": "Таблица",
   "navLeagues": "Лиги",
   "navProfile": "Профиль",
-
   "comingSoonTitle": "Скоро",
   "accountRequiredTitle": "Нужен аккаунт",
   "accountRequiredBody": "Фэнтези и лиги открываются после входа. Матчи и таблица доступны и без аккаунта.",
@@ -29,36 +26,28 @@
   "profileAccountSectionTitle": "Аккаунт",
   "profilePhoneTitle": "Телефон",
   "profileSignOut": "Выйти из аккаунта",
-
   "comingSoonBody": "Этот раздел в разработке.",
-
   "languageSectionTitle": "Язык",
   "languageNameKk": "Қазақша",
   "languageNameRu": "Русский",
   "languageNameEn": "English",
-
   "languagePromptTitle": "Выберите язык",
   "languagePromptBody": "Приложение открывается на казахском. При желании переключите язык.",
   "languagePromptConfirm": "Продолжить",
-
   "profileTitle": "Профиль",
   "glyphProbeTitle": "Проба шрифта",
   "glyphProbeBody": "Если видны все буквы, шрифт подключён верно.",
-
   "unknownCode": "Неизвестно",
-
   "matchStatusScheduled": "Не начался",
   "matchStatusLive": "Идёт",
   "matchStatusHalftime": "Перерыв",
   "matchStatusFinished": "Завершён",
   "matchStatusPostponed": "Перенесён",
   "matchStatusTechnicalDefeat": "Техническое поражение",
-
   "positionGoalkeeper": "Вратарь",
   "positionDefender": "Защитник",
   "positionMidfielder": "Полузащитник",
   "positionForward": "Нападающий",
-
   "eventGoal": "Гол",
   "eventPenaltyGoal": "Забитый пенальти",
   "eventPenaltyMissed": "Незабитый пенальти",
@@ -67,30 +56,24 @@
   "eventSecondYellow": "Вторая жёлтая карточка",
   "eventRedCard": "Красная карточка",
   "eventSubstitution": "Замена",
-
   "fieldTypeNatural": "Естественный газон",
   "fieldTypeArtificial": "Искусственный газон",
   "fieldTypeHybrid": "Гибридный газон",
-
   "tournamentKindLeague": "Лига",
   "tournamentKindCup": "Кубок",
-
   "roundLabel": "{round} тур",
   "matchMinute": "{minute}′",
   "matchTimeTbd": "Время уточняется",
-
   "dataAsOf": "Данные от {time}",
   "offlineTitle": "Нет соединения",
   "offlineBody": "Проверьте интернет и повторите попытку.",
   "loadErrorTitle": "Не удалось загрузить данные",
   "loadErrorBody": "Сервер не ответил. Попробуйте позже.",
   "retry": "Повторить",
-
   "calendarEmptyTitle": "Календаря пока нет",
   "calendarEmptyBody": "Расписание сезона ещё не опубликовано.",
   "scheduleTbdTitle": "Расписание уточняется",
   "scheduleTbdBody": "Матчи этого тура ещё не опубликованы.",
-
   "standingsColumnClub": "Клуб",
   "standingsColumnPlayed": "М",
   "standingsColumnWins": "В",
@@ -101,19 +84,15 @@
   "standingsColumnGoalDifference": "РМ",
   "standingsColumnPoints": "О",
   "standingsColumnForm": "Форма",
-
   "formLetterWin": "W",
   "formLetterDraw": "D",
   "formLetterLoss": "L",
   "formWin": "Победа",
   "formDraw": "Ничья",
   "formLoss": "Поражение",
-
   "standingsEmptyTitle": "Таблицы пока нет",
   "standingsEmptyBody": "Таблица заполнится после старта сезона.",
-
   "teamTitle": "Клуб",
-
   "standingsSegmentTable": "Таблица",
   "standingsSegmentClubs": "Клубы",
   "teamsEmptyTitle": "Клубов нет",
@@ -141,7 +120,6 @@
   "statCleanSheets": "Сухие матчи",
   "statGoalsConceded": "Пропущенные голы",
   "valueMissing": "—",
-
   "leagueSeasonSummary": "{league} · {season}",
   "matchScore": "{home}:{away}",
   "matchTitle": "Матч",
@@ -170,7 +148,6 @@
   "substitutionIn": "Вышел на поле",
   "substitutionOut": "Ушёл с поля",
   "statSubstitutions": "Замены",
-
   "errorSquadSize": "В составе должно быть 15 игроков",
   "errorSquadBench": "На скамейке должно быть 4 игрока",
   "errorSquadDuplicate": "Игрок не может занимать в составе два места",
@@ -201,7 +178,6 @@
   "errorThrottled": "Слишком много запросов. Попробуйте позже",
   "errorInvalidParameter": "Запрос составлен неверно",
   "errorGeneric": "Что-то пошло не так. Попробуйте ещё раз",
-
   "fantasyCreateTeamTitle": "Заведите свою команду",
   "fantasyCreateTeamBody": "Введите название — его увидят другие участники в таблице лиги.",
   "fantasyTeamNameLabel": "Название команды",
@@ -228,43 +204,24 @@
   "fantasyViceCaptain": "Вице-капитан",
   "fantasyCaptainShort": "К",
   "fantasyViceCaptainShort": "ВК",
-
   "fantasySave": "Сохранить",
-
   "fantasySaved": "Состав сохранён",
-
   "fantasySaveFailed": "Состав не сохранён. Попробуйте ещё раз",
-
   "fantasyUnsavedNotice": "Изменения не сохранены",
-
   "fantasySquadProblemGoalkeeper": "В стартовом составе должен быть ровно один вратарь",
-
   "fantasySquadProblemDefenders": "В стартовом составе должно быть не меньше 3 защитников",
-
   "fantasySquadProblemForwards": "В стартовом составе должен быть хотя бы 1 нападающий",
-
   "fantasySquadProblemCaptain": "Назначьте капитана",
-
   "fantasySquadProblemViceCaptain": "Назначьте вице-капитана",
-
   "fantasySwapHint": "Выберите второго игрока для замены",
-
   "fantasyCaptainFromStarters": "Капитан выбирается из стартового состава",
-
   "fantasyMakeCaptain": "Назначить капитаном",
-
   "fantasyMakeViceCaptain": "Назначить вице-капитаном",
-
   "fantasyCancelSelection": "Отмена",
-
   "unsavedChangesTitle": "Несохранённые изменения",
-
   "unsavedChangesBody": "Если выйти, изменения пропадут.",
-
   "unsavedChangesLeave": "Выйти",
-
   "unsavedChangesStay": "Остаться",
-
   "fantasyBenchOrderSemantics": "Очередь замены: {order}",
   "@fantasyBenchOrderSemantics": {
     "placeholders": {
@@ -273,11 +230,143 @@
       }
     }
   },
-
   "fantasyPlayerSelected": "{name} выбран",
   "@fantasyPlayerSelected": {
     "placeholders": {
       "name": {
+        "type": "String"
+      }
+    }
+  },
+  "fantasyPickTitle": "Выбор игрока",
+  "@fantasyPickTitle": {
+    "description": "Заголовок листа выбора игрока, открытого с пустого места на поле. Без амплуа в тексте: лист всегда открыт для одной линии, и её подпись стоит строкой ниже."
+  },
+  "fantasyPickReplaceTitle": "Замена: {name}",
+  "@fantasyPickReplaceTitle": {
+    "description": "Заголовок того же листа, открытого заменой: показывает, кого меняют. Фамилия, а не полное имя, — как на карточке поля.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "fantasyPickRemove": "Убрать из состава",
+  "@fantasyPickRemove": {
+    "description": "Действие в листе выбора: убрать уже выбранного игрока, освободив место. Только при сборе состава — из собранных пятнадцати убрать некого, там игрок меняется на игрока."
+  },
+  "fantasyFilterClubAll": "Все клубы",
+  "@fantasyFilterClubAll": {
+    "description": "Фильтр прайс-листа по клубу: значение «без ограничения»."
+  },
+  "fantasyFilterAffordable": "По карману",
+  "@fantasyFilterAffordable": {
+    "description": "Фильтр прайс-листа: показывать только тех, на кого хватает остатка бюджета. Выключен по умолчанию — недоступные по цене видны недоступными, и по их ценам человек понимает, кого надо продать."
+  },
+  "fantasySortPriceDesc": "Сначала дорогие",
+  "@fantasySortPriceDesc": {
+    "description": "Порядок прайс-листа по убыванию цены — тот, с которого лист открывается: дорогие игроки решают состав, и первым делом смотрят на них."
+  },
+  "fantasySortPriceAsc": "Сначала дешёвые",
+  "@fantasySortPriceAsc": {
+    "description": "Порядок прайс-листа по возрастанию цены: так ищут, кем закрыть последнее место на остаток бюджета."
+  },
+  "fantasySortName": "По фамилии",
+  "@fantasySortName": {
+    "description": "Порядок прайс-листа по фамилии. Задаёт его бэкенд коллацией языка запроса: казахский алфавит средствами Dart не воспроизводится."
+  },
+  "fantasyPickEmpty": "По этому фильтру игроков нет",
+  "@fantasyPickEmpty": {
+    "description": "Прайс-лист пуст: сужен фильтрами до нуля строк. Не ошибка загрузки — про неё говорит LoadFailureView."
+  },
+  "fantasyPickRefusalAlreadyPicked": "Уже в составе",
+  "@fantasyPickRefusalAlreadyPicked": {
+    "description": "Почему игрока нельзя взять: он уже выбран. Отказы по деньгам и по лимиту клуба берут подписи серверных кодов (errorBudgetExceeded, errorClubLimit) — те же слова, что скажет сервер, если состав всё-таки уйдёт."
+  },
+  "fantasyPickRefusalPositionFull": "Мест этого амплуа больше нет",
+  "@fantasyPickRefusalPositionFull": {
+    "description": "Почему игрока нельзя взять: линия заполнена по §4.1 (2-5-5-3). Он же — отказ замены защитника полузащитником: место в составе принадлежит линии."
+  },
+  "fantasyAssemblyTitle": "Сбор состава",
+  "@fantasyAssemblyTitle": {
+    "description": "Заголовок поля, пока состав собирается: пятнадцать мест по амплуа, часть занята."
+  },
+  "fantasyAssemblyBody": "Нажмите на свободное место и выберите игрока.",
+  "@fantasyAssemblyBody": {
+    "description": "Подсказка сбора: единственный вход в выбор игрока — место на поле (решение kickoff этапа 5)."
+  },
+  "fantasyTransfersMade": "{count,plural,one{{count} трансфер}few{{count} трансфера}many{{count} трансферов}other{{count} трансферов}}",
+  "@fantasyTransfersMade": {
+    "description": "Сколько трансферов насчитает движок, если сохранить правку сейчас. В казахском формы one и other совпадают намеренно: существительное после числительного во множественное число не ставится.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "fantasyTransferCost": "{cost,plural,one{−{cost} очко}few{−{cost} очка}many{−{cost} очков}other{−{cost} очков}}",
+  "@fantasyTransferCost": {
+    "description": "Во сколько очков обойдётся правка (§4.1: минус 4 за каждый трансфер сверх бесплатных). Показывается ДО сохранения — это и есть предпросмотр цены, ради которого контракт отдаёт базовый набор.",
+    "placeholders": {
+      "cost": {
+        "type": "int"
+      }
+    }
+  },
+  "fantasyChipsTitle": "Фишки",
+  "@fantasyChipsTitle": {
+    "description": "Фишки серии (§4.1): заголовок листа и подпись кнопки, которая его открывает."
+  },
+  "fantasyChipsRule": "Каждая фишка — раз в серию, в туре играет одна.",
+  "@fantasyChipsRule": {
+    "description": "Правило §4.1 словами: почему сыгранная фишка больше недоступна и почему вторую в тот же тур включить нельзя. Без него недоступная кнопка читается как поломка."
+  },
+  "fantasyChipTripleCaptain": "Тройной капитан",
+  "@fantasyChipTripleCaptain": {
+    "description": "Фишка §4.1: очки капитана утраиваются."
+  },
+  "fantasyChipTripleCaptainBody": "Очки капитана утраиваются, а не удваиваются.",
+  "fantasyChipBenchBoost": "Скамейка в дело",
+  "@fantasyChipBenchBoost": {
+    "description": "Фишка §4.1: очки скамейки идут в зачёт."
+  },
+  "fantasyChipBenchBoostBody": "В этом туре очки скамейки тоже идут в зачёт.",
+  "fantasyChipWildcard": "Wildcard",
+  "@fantasyChipWildcard": {
+    "description": "Фишка §4.1: трансферы тура бесплатны. Показывается только в серии длиннее восьми туров (FantasySeries.wildcardAvailable) — в короткой её нет вовсе, и место под неё не остаётся."
+  },
+  "fantasyChipWildcardBody": "В этом туре трансферы бесплатны.",
+  "fantasyChipPlay": "Включить",
+  "@fantasyChipPlay": {
+    "description": "Действие: сыграть фишку в открытом туре."
+  },
+  "fantasyChipCancel": "Снять",
+  "@fantasyChipCancel": {
+    "description": "Действие: снять фишку до дедлайна — тур не потрачен (§4.1, решение бэкенда недели 5)."
+  },
+  "fantasyChipActive": "Включена в этом туре",
+  "@fantasyChipActive": {
+    "description": "Состояние фишки: сыграна в открытом туре и пока обратима."
+  },
+  "fantasyChipPlayedToast": "Фишка включена",
+  "@fantasyChipPlayedToast": {
+    "description": "Подтверждение включения фишки."
+  },
+  "fantasyChipCancelledToast": "Фишка снята",
+  "@fantasyChipCancelledToast": {
+    "description": "Подтверждение снятия фишки."
+  },
+  "fantasyReplacePlayer": "Заменить",
+  "@fantasyReplacePlayer": {
+    "description": "Кнопка в панели выбранного игрока: открыть прайс-лист его линии и поменять его на другого. Второй вход в выбор игрока рядом с пустым местом на поле — у собранного состава пустых мест нет."
+  },
+  "fantasyTransferSummary": "{made} · {cost}",
+  "@fantasyTransferSummary": {
+    "placeholders": {
+      "made": {
+        "type": "String"
+      },
+      "cost": {
         "type": "String"
       }
     }

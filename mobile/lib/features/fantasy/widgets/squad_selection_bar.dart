@@ -18,6 +18,7 @@ class SquadSelectionBar extends StatelessWidget {
     required this.isStarter,
     required this.onCaptain,
     required this.onViceCaptain,
+    required this.onReplace,
     required this.onCancel,
     super.key,
   });
@@ -33,6 +34,13 @@ class SquadSelectionBar extends StatelessWidget {
 
   /// Назначить вице-капитаном.
   final VoidCallback onViceCaptain;
+
+  /// Поменять его на другого игрока той же линии — трансфер (§4.1).
+  ///
+  /// Здесь же, а не отдельным входом: у собранного состава свободных мест
+  /// нет, и место на поле, с которого начинается выбор игрока, — это место
+  /// уже выбранного.
+  final VoidCallback onReplace;
 
   /// Снять выделение.
   final VoidCallback onCancel;
@@ -91,6 +99,12 @@ class SquadSelectionBar extends StatelessWidget {
                 TextButton(
                   onPressed: isStarter ? onViceCaptain : null,
                   child: Text(l10n.fantasyMakeViceCaptain),
+                ),
+                // Замена доступна и запасному: трансфер к стартовому составу
+                // отношения не имеет — меняется набор пятнадцати.
+                TextButton(
+                  onPressed: onReplace,
+                  child: Text(l10n.fantasyReplacePlayer),
                 ),
               ],
             ),
