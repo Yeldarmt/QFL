@@ -588,3 +588,57 @@ def test_club_limit_ignores_players_without_a_club(
 
     assert FantasySquad.objects.filter(team=team, round=open_round).count() == 15
     assert MAX_PLAYERS_PER_CLUB == 3
+
+
+@pytest.mark.django_db
+def test_the_first_failed_check_is_the_one_reported_not_the_worst(
+    squad: Squad, home_team: Team, open_round: FantasyRound, team: FantasyTeam
+) -> None:
+    """Критерий приёмки: состав, нарушающий сразу несколько правил, отвечает ОДНИМ кодом.
+
+    Порядок проверок — договорённость с клиентом, а не деталь реализации: сводного списка
+    нарушений сервер не собирает (решение kickoff этапа 2), поэтому клиент обязан знать, что
+    отказ приезжает по первой непройденной проверке, и показывать остальные сам. Здесь состав
+    нарушает скамейку И лимит по клубам разом — приезжает скамейка, как более ранняя проверка.
+    """
+    clubs = tuple(Squad.own_club(index) for index in range(300, 304))
+    starters, bench = _fifteen(squad, home_team, clubs=clubs)
+
+    with pytest.raises(Exception) as excinfo:
+        set_squad(
+            team,
+            open_round,
+            starters=[player.pk for player in starters],
+            bench=[player.pk for player in bench[:3]],
+            captain_id=starters[5].pk,
+            vice_captain_id=starters[6].pk,
+        )
+
+    assert _code_of(excinfo) == "squad_bench"
+    assert not FantasySquad.objects.filter(team=team).exists()
+
+
+@pytest.mark.django_db
+def test_duplicate_is_reported_before_the_missing_price(
+    squad: Squad, home_team: Team, open_round: FantasyRound, team: FantasyTeam
+) -> None:
+    """Вторая пара из того же порядка: повтор игрока виден раньше, чем отсутствие цены.
+
+    Обе проверки идут по одному набору, и обратный порядок значил бы, что состав с повтором
+    отвечает то `squad_duplicate`, то `player_not_in_series` — в зависимости от того, чего
+    ещё не хватает. Клиент выбирает подпись по коду, и такая нестабильность видна пользователю.
+    """
+    starters, bench = _fifteen(squad, home_team)
+    PlayerPrice.objects.filter(series=open_round.series, player=bench[3]).delete()
+
+    with pytest.raises(Exception) as excinfo:
+        set_squad(
+            team,
+            open_round,
+            starters=[player.pk for player in starters],
+            bench=[starters[0].pk, *[player.pk for player in bench[1:]]],
+            captain_id=starters[5].pk,
+            vice_captain_id=starters[6].pk,
+        )
+
+    assert _code_of(excinfo) == "squad_duplicate"

@@ -107,7 +107,7 @@ class FantasyRoundAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
     list_filter = ("series", "status")
     actions = ("recalculate_rounds", "finalize_rounds")
 
-    @admin.action(description="Пересчитать очки тура")
+    @admin.action(description="Пересчитать очки тура", permissions=("change",))
     def recalculate_rounds(self, request: HttpRequest, queryset: QuerySet[FantasyRound]) -> None:
         """Внеочередной пересчёт — то, чем администратор пользуется после правки протокола.
 
@@ -119,7 +119,9 @@ class FantasyRoundAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
             recalculate_round_points.delay(round_id)
         self.message_user(request, f"Поставлено в очередь пересчётов: {len(queued)}.")
 
-    @admin.action(description="Пересчитать и зафиксировать очки тура (final)")
+    @admin.action(
+        description="Пересчитать и зафиксировать очки тура (final)", permissions=("change",)
+    )
     def finalize_rounds(self, request: HttpRequest, queryset: QuerySet[FantasyRound]) -> None:
         """Фиксация всегда идёт поверх свежего пересчёта, и в одной транзакции с ним.
 
@@ -241,7 +243,20 @@ class FantasyPointsAdjustmentAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
             f"Корректировка внесена. Итог тура пересчитан у команд: {len(changed)}.",
         )
 
-    @admin.action(description="Отменить корректировку (запись останется в логе)")
+    def has_cancel_permission(self, request: HttpRequest) -> bool:
+        """Право на отмену — это право менять корректировки, а не право их видеть.
+
+        Своё право, а не `change`, потому что `has_change_permission` здесь запрещён всем:
+        строка неизменяема по замыслу. Без этого метода действие осталось бы доступно
+        каждому, кто открыл список, — то есть роли «только смотреть лог», как только она
+        появится, хватило бы, чтобы переписать итоги тура.
+        """
+        return request.user.has_perm("fantasy.change_fantasypointsadjustment")
+
+    @admin.action(
+        description="Отменить корректировку (запись останется в логе)",
+        permissions=("cancel",),
+    )
     def cancel_adjustments(
         self, request: HttpRequest, queryset: QuerySet[FantasyPointsAdjustment]
     ) -> None:

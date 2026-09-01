@@ -15,6 +15,8 @@ from typing import Any
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
+from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ValidationError
 from django.db.utils import IntegrityError
 from django.test import Client
@@ -511,3 +513,39 @@ def test_recalculation_query_budget_holds_with_adjustments(
     adjust(scored_team, fantasy_round, staff, delta=-3)
     with django_assert_max_num_queries(24):
         recalculate_round(fantasy_round)
+
+
+@pytest.mark.django_db
+def test_cancelling_needs_a_right_and_not_just_access_to_the_screen(
+    scored_team: FantasyTeam, fantasy_round: FantasyRound, staff: Any
+) -> None:
+    """Отмена — действие с правом, а не кнопка для всякого, кто открыл список.
+
+    Действие админки без объявленного права не фильтруется вовсе, а список открывает уже
+    право «просматривать». Роли «только смотреть лог корректировок» в проекте пока нет, и
+    именно поэтому проверка ставится сейчас: появившись, такая роль иначе получила бы
+    возможность переписывать итоги туров — то есть ровно то, ради лога чего экран и заведён.
+    """
+    computed = total_of(scored_team, fantasy_round)
+    adjustment = adjust(scored_team, fantasy_round, staff, delta=-3)
+    watcher = get_user_model().objects.create_user(username="watcher", password="x", is_staff=True)
+    watcher.user_permissions.add(
+        Permission.objects.get(
+            codename="view_fantasypointsadjustment",
+            content_type=ContentType.objects.get_for_model(FantasyPointsAdjustment),
+        )
+    )
+    client = Client()
+    client.force_login(watcher)
+
+    assert client.get(LIST_URL).status_code == 200
+
+    client.post(
+        LIST_URL,
+        {"action": "cancel_adjustments", "_selected_action": [str(adjustment.pk)]},
+        follow=True,
+    )
+
+    adjustment.refresh_from_db()
+    assert adjustment.cancelled_at is None
+    assert total_of(scored_team, fantasy_round) == computed - 3

@@ -6,6 +6,9 @@
 сообщение не отправляется вовсе.
 """
 
+import importlib
+import sys
+from types import ModuleType
 from typing import Any
 
 import pytest
@@ -24,6 +27,8 @@ from apps.accounts.checks import (
 from apps.accounts.sms.base import SmsProvider
 from apps.accounts.sms.console import ConsoleSmsProvider
 from apps.accounts.sms.factory import get_sms_provider
+from config.settings import base as base_settings
+from config.settings.guards import DEV_ONLY_SMS_PROVIDERS
 
 PHONE = "+77012345678"
 
@@ -145,3 +150,42 @@ def _issued_code() -> str:
     from django.core.cache import cache
 
     return str(cache.get(f"auth:code:{PHONE}"))
+
+
+def _reimport_production_settings() -> ModuleType:
+    """Выполнить модуль боевых настроек заново — то же, что делает старт процесса."""
+    module = sys.modules.get("config.settings.prod")
+    if module is None:
+        return importlib.import_module("config.settings.prod")
+    return importlib.reload(module)
+
+
+class TestProductionStartup:
+    """Чего `manage.py check` не заменяет.
+
+    Проверки старта из `checks.py` выполняются командой, а команду в бою никто не запускает:
+    ни gunicorn, ни celery её не вызывают. Настройки же выполняются всегда — поэтому то, что
+    означает не неудобство, а открытый вход (коды подтверждения в логе сервера), запрещено
+    самим модулем боевых настроек.
+    """
+
+    def test_console_provider_is_the_one_named_dev_only(self) -> None:
+        """Список в настройках и код класса — одно и то же, иначе они разойдутся молча."""
+        assert ConsoleSmsProvider.code in DEV_ONLY_SMS_PROVIDERS
+
+    def test_production_does_not_start_with_the_console_provider(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(base_settings, "QFL_SMS_PROVIDER", ConsoleSmsProvider.code)
+
+        with pytest.raises(ImproperlyConfigured):
+            _reimport_production_settings()
+
+    def test_production_starts_with_a_real_provider(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Обратная сторона запрета: с боевым поставщиком настройки поднимаются как прежде."""
+        monkeypatch.setattr(base_settings, "QFL_SMS_PROVIDER", "mobizon")
+
+        production = _reimport_production_settings()
+
+        assert production.DEBUG is False
+        assert production.SECURE_SSL_REDIRECT is True

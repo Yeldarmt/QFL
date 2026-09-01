@@ -10,8 +10,9 @@
 
 Чего эти проверки НЕ заменяют. `manage.py check` не выполняется ни при запуске gunicorn, ни в
 CI (там `DEBUG` включён), поэтому запрет на обходной вход не может держаться на них одних:
-фиксированные коды вне `DEBUG` игнорируются самим `codes.test_codes()`, а здесь только
-сообщается, что переменная забыта. Проверка на старте говорит человеку, код защищает систему.
+фиксированные коды вне `DEBUG` игнорируются самим `codes.test_codes()`, а консольный поставщик
+запрещён самим модулем боевых настроек (`config/settings/guards.py`) — с ним процесс не
+поднимается вовсе. Проверка на старте говорит человеку, код защищает систему.
 """
 
 from typing import Any
@@ -19,8 +20,8 @@ from typing import Any
 from django.conf import settings
 from django.core.checks import CheckMessage, Error, Warning
 
-from apps.accounts.sms.console import ConsoleSmsProvider
 from apps.accounts.sms.factory import available_sms_provider_codes
+from config.settings.guards import DEV_ONLY_SMS_PROVIDERS
 
 INVALID_SMS_PROVIDER = "accounts.E001"
 TEST_CODES_IN_PROD = "accounts.E002"
@@ -28,10 +29,8 @@ CONSOLE_PROVIDER_IN_PROD = "accounts.E003"
 APPLE_NOT_CONFIGURED = "accounts.W001"
 TEST_CODES_ALLOWED_IN_PROD = "accounts.W002"
 
-# Поставщики, которым нечего делать в бою. Множеством, а не сравнением с одним значением:
-# так же устроена сверка источника данных (`apps/providers/checks.py`), и следующая
-# реализация «для разработки» попадёт сюда строкой, а не новой веткой условия.
-DEV_ONLY_SMS_PROVIDERS = frozenset({ConsoleSmsProvider.code})
+# Список поставщиков «для разработки» живёт в `config/settings/guards.py`: тем же списком
+# боевые настройки отказываются подниматься, а два списка разошлись бы молча.
 
 
 def check_accounts_config(app_configs: Any, **kwargs: Any) -> list[CheckMessage]:
