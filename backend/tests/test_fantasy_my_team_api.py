@@ -137,6 +137,50 @@ def test_team_is_renamed_in_place(api: Client, active_series: FantasySeries) -> 
 
 
 @pytest.mark.django_db
+def test_new_team_shows_the_whole_budget_not_zero(
+    api: Client, open_round: FantasyRound, series: FantasySeries
+) -> None:
+    """Найдено живым прогоном этапа 4a недели 6.
+
+    В базе остаток заводится нулём и считается только первой записью состава, а экран
+    «Моя команда» показывает его как «Бюджет 0,0» — то есть говорит новому игроку, что
+    денег у него нет, ровно там, где §8 требует держать бюджет на виду. Наружу такой ноль
+    выходить не должен: не потратив ничего, команда располагает всем бюджетом серии.
+    """
+    headers = auth()
+    created = post(api, MY_TEAM, {"name": "Қыран"}, headers)
+
+    assert created.status_code == 201, created.content
+    assert Decimal(created.json()["budget_left"]) == series.budget
+    assert Decimal(api.get(MY_TEAM, headers=headers).json()["budget_left"]) == series.budget
+    # В базе при этом по-прежнему ноль: правка про показ, а не про хранение.
+    assert FantasyTeam.objects.get().budget_left == Decimal("0")
+
+
+@pytest.mark.django_db
+def test_squad_spent_to_the_last_tenth_shows_an_honest_zero(
+    api: Client, open_round: FantasyRound, series_roster: dict[str, list[Player]]
+) -> None:
+    """Ноль отличается от «ещё не считали» по наличию состава, а не по значению.
+
+    Состав ровно на весь бюджет законен, и такая команда обязана показывать ноль — иначе
+    правка выше вернула бы ей сто, которых у неё нет.
+    """
+    headers = auth()
+    post(api, MY_TEAM, {"name": "Қыран"}, headers)
+    # Пятнадцать по 6.0 при бюджете 90.0 — состав ровно на весь бюджет.
+    PlayerPrice.objects.filter(series=open_round.series).update(price=Decimal("6.0"))
+    open_round.series.budget = Decimal("90.0")
+    open_round.series.save(update_fields=["budget", "updated_at"])
+
+    written = put(api, SQUAD, squad_body(series_roster), headers)
+
+    assert written.status_code == 200, written.content
+    assert Decimal(written.json()["budget_left"]) == Decimal("0.0")
+    assert Decimal(api.get(MY_TEAM, headers=headers).json()["budget_left"]) == Decimal("0.0")
+
+
+@pytest.mark.django_db
 def test_squad_is_written_and_priced(
     api: Client, open_round: FantasyRound, series_roster: dict[str, list[Player]]
 ) -> None:

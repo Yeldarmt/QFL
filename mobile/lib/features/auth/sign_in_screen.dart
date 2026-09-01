@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:qfl/core/api/api_exception.dart';
 import 'package:qfl/core/l10n/error_labels.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
+import 'package:qfl/core/time/countdown.dart';
 import 'package:qfl/core/time/time_providers.dart';
 import 'package:qfl/features/auth/sign_in_controller.dart';
 import 'package:qfl/l10n/app_l10n.dart';
@@ -259,8 +260,7 @@ class _ResendButtonState extends ConsumerState<_ResendButton> {
   Duration _remaining() {
     final availableAt = widget.availableAt;
     if (availableAt == null) return Duration.zero;
-    final left = availableAt.difference(ref.read(clockProvider)());
-    return left.isNegative ? Duration.zero : left;
+    return remainingUntil(availableAt, ref.read(clockProvider)());
   }
 
   @override
@@ -318,18 +318,5 @@ class _FailureText extends StatelessWidget {
             ?.copyWith(color: theme.colorScheme.error),
       ),
     );
-  }
-}
-
-/// Сообщение сервера о конкретном поле; `null` — отказ не про это поле.
-///
-/// Здесь готовый текст, а не код: `fields` бэкенд отдаёт словами (DRF
-/// переводит свои валидаторы сам), и это принятый сознательно второй канал
-/// локализации мимо ARB — возврат кодов полей означал бы `/api/v2` (§11).
-extension on ApiException? {
-  String? fieldMessage(String field) {
-    final self = this;
-    if (self is! ApiDomainError) return null;
-    return self.fields?[field]?.join(' ');
   }
 }

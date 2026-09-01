@@ -25,8 +25,9 @@ void main() {
   const saved = TokenPair(access: 'a1', refresh: 'r1');
 
   group('без аккаунта', () {
-    testWidgets('таб фэнтези просит войти, а не показывает раздел',
-        (tester) async {
+    testWidgets('таб фэнтези просит войти, а не показывает раздел', (
+      tester,
+    ) async {
       await pumpApp(tester);
       await _openTab(tester, 'Фэнтези');
 
@@ -71,8 +72,9 @@ void main() {
       expect(_location(tester), AppRoutes.matches);
     });
 
-    testWidgets('кнопка ведёт на вход, возврат приводит обратно в фэнтези',
-        (tester) async {
+    testWidgets('кнопка ведёт на вход, возврат приводит обратно в фэнтези', (
+      tester,
+    ) async {
       await pumpApp(tester);
       await _openTab(tester, 'Фэнтези');
 
@@ -90,14 +92,17 @@ void main() {
   });
 
   group('с сохранённым входом', () {
-    testWidgets('таб фэнтези открывается без требования аккаунта',
-        (tester) async {
+    testWidgets('таб фэнтези открывается без требования аккаунта', (
+      tester,
+    ) async {
       await pumpApp(tester, tokens: saved);
       await _openTab(tester, 'Фэнтези');
 
       expect(find.text('Аккаунт қажет'), findsNothing);
-      // До этапа 4 внутри заглушка раздела — важно, что видно именно её.
-      expect(find.text('Жақында'), findsOneWidget);
+      // Внутри — сам раздел, а не требование входа. Сети у теста нет, поэтому
+      // «Моя команда» показывает отказ загрузки: важно, что это её состояние,
+      // а не guard'а — до него запрос вообще не дошёл бы.
+      expect(find.text('Байланыс жоқ'), findsOneWidget);
     });
 
     testWidgets('перезапуск приложения входа не требует', (tester) async {

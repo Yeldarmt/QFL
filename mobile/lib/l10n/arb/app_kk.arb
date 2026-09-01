@@ -761,5 +761,142 @@
   "errorGeneric": "Бірдеңе дұрыс болмады. Қайталап көріңіз",
   "@errorGeneric": {
     "description": "Подпись отказа, у которого нет своей: незнакомый клиенту код и запасные коды сервера (error, domain_error, fantasy_error, account_error) — все означают дефект, а не действие пользователя. Машинный код в тексте не показывается: он ничего пользователю не сообщает."
+  },
+
+  "fantasyCreateTeamTitle": "Командаңызды құрыңыз",
+  "@fantasyCreateTeamTitle": {
+    "description": "Экран «Моя команда» у того, кто ещё не завёл команду. Не ошибка: бэкенд отвечает на GET кодом team_not_found, пока команды нет, и это первое состояние экрана у каждого нового игрока."
+  },
+  "fantasyCreateTeamBody": "Атауын енгізіңіз — оны лига кестесінде басқа қатысушылар көреді.",
+  "@fantasyCreateTeamBody": {
+    "description": "Пояснение к заведению команды: объясняет, зачем имя, — оно публичное и стоит в таблице лиги (§4.4). Слово «участники», а не «игроки»: экран целиком про игроков-футболистов (поле, прайс-лист), и «другие игроки увидят название вашей команды» читалось бы про них. В английском той же цели служит FPL-идиома «managers»."
+  },
+  "fantasyTeamNameLabel": "Команда атауы",
+  "@fantasyTeamNameLabel": {
+    "description": "Подпись поля ввода названия команды."
+  },
+  "fantasyCreateTeamAction": "Команда құру",
+  "@fantasyCreateTeamAction": {
+    "description": "Кнопка заведения команды: POST /my-team/."
+  },
+  "fantasyTeamNameEmpty": "Атауын енгізіңіз",
+  "@fantasyTeamNameEmpty": {
+    "description": "Проверка формы: имя команды пустое. Длину клиент не проверяет — канон у бэкенда (max_length=64), и вторая, более грубая проверка отказывала бы там, где сервер принимает."
+  },
+  "fantasyCreateTeamFailed": "Команда құрылмады. Қайталап көріңіз",
+  "@fantasyCreateTeamFailed": {
+    "description": "Заведение команды не прошло, и у отказа нет доменного кода: сервер ответил пятисоткой или чем-то неразобранным. Отдельно от loadErrorTitle — там ничего не загружалось, а здесь не прошло действие пользователя."
+  },
+  "fantasyNoRoundTitle": "Ашық тур жоқ",
+  "@fantasyNoRoundTitle": {
+    "description": "У серии не осталось туров, принимающих правки: MyTeam.round пуст. Не ошибка и не пустое поле — состав менять сейчас негде."
+  },
+  "fantasyNoRoundBody": "Келесі тур ашылғанда құрамды өзгертуге болады.",
+  "@fantasyNoRoundBody": {
+    "description": "Пояснение к отсутствию открытого тура: состояние временное, действий от пользователя не требует."
+  },
+  "fantasySquadEmptyTitle": "Құрам жиналмаған",
+  "@fantasySquadEmptyTitle": {
+    "description": "Команда заведена, но состав пуст. Показывается на поле вместо игроков."
+  },
+  "fantasySquadEmptyBody": "Құрамда 15 ойыншы болуы керек: 2 қақпашы, 5 қорғаушы, 5 жартылай қорғаушы, 3 шабуылшы.",
+  "@fantasySquadEmptyBody": {
+    "description": "Из чего состоит состав (§4.1). Числа в тексте, а не подставляются: это правило серии, а не данные, и склеивать его из подстановок значило бы отдать перевод на откуп порядку слов."
+  },
+  "fantasyInherited": "Құрам өткен турдан алынды. Өзгертпесеңіз, осы күйінде қалады.",
+  "@fantasyInherited": {
+    "description": "Признак Squad.is_inherited: состав показан из прошлого тура и будет унаследован, если его не править. Показывается до первой правки — иначе игрок решит, что уже выставил состав на этот тур."
+  },
+  "fantasyBudgetLabel": "Бюджет",
+  "@fantasyBudgetLabel": {
+    "description": "Подпись остатка бюджета в шапке экрана. §8 требует держать его на виду всегда."
+  },
+  "fantasyTransfersLabel": "Тегін трансфер",
+  "@fantasyTransfersLabel": {
+    "description": "Подпись остатка бесплатных трансферов в шапке. §8 требует держать его на виду всегда."
+  },
+  "fantasyDeadlineLabel": "Дедлайнға дейін",
+  "@fantasyDeadlineLabel": {
+    "description": "Подпись обратного отсчёта до дедлайна тура."
+  },
+  "fantasyRoundLocked": "Тур жабылды",
+  "@fantasyRoundLocked": {
+    "description": "Дедлайн прошёл: экран перешёл в режим чтения. Заменяет обратный отсчёт, а не добавляется к нему."
+  },
+  "fantasyCountdownDays": "{days} күн {hours} сағ",
+  "@fantasyCountdownDays": {
+    "description": "Обратный отсчёт, когда до дедлайна больше суток. Единицы сокращениями и без множественного числа: в казахском существительное после числительного его не принимает, и «5 күндер» было бы ошибкой перевода — то же решение, что у signInResendIn.",
+    "placeholders": {
+      "days": {
+        "type": "int"
+      },
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "fantasyCountdownHours": "{hours} сағ {minutes} мин",
+  "@fantasyCountdownHours": {
+    "description": "Обратный отсчёт от часа до суток.",
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "fantasyCountdownMinutes": "{minutes} мин {seconds} с",
+  "@fantasyCountdownMinutes": {
+    "description": "Обратный отсчёт меньше часа: счёт пошёл на минуты, и секунды здесь значат ровно столько же.",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      },
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "fantasyStartersTitle": "Негізгі құрам",
+  "@fantasyStartersTitle": {
+    "description": "Заголовок стартовой одиннадцатки на поле."
+  },
+  "fantasyBenchTitle": "Ауыстыру орындығы",
+  "@fantasyBenchTitle": {
+    "description": "Заголовок скамейки. Порядок на ней решает, кто выйдет вместо не сыгравшего (§4.1)."
+  },
+  "fantasySlotEmpty": "Бос орын",
+  "@fantasySlotEmpty": {
+    "description": "Пустое место на поле: игрок на него ещё не выбран."
+  },
+  "fantasySquadCount": "{filled}/{total}",
+  "@fantasySquadCount": {
+    "description": "Сколько игроков уже в составе из пятнадцати. Только числа и косая черта — слов нет ни в одной локали, но ключ живёт в ARB: разделитель дроби не универсален.",
+    "placeholders": {
+      "filled": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "fantasyCaptain": "Капитан",
+  "@fantasyCaptain": {
+    "description": "Капитан: его очки удваиваются (§4.1). Полная подпись — для скринридера и подсказки."
+  },
+  "fantasyViceCaptain": "Вице-капитан",
+  "@fantasyViceCaptain": {
+    "description": "Вице-капитан: получает повязку, если капитан не вышел на поле (§4.1)."
+  },
+  "fantasyCaptainShort": "К",
+  "@fantasyCaptainShort": {
+    "description": "Пометка капитана на карточке игрока: на неё не помещается слово. Полную подпись читает скринридер (fantasyCaptain)."
+  },
+  "fantasyViceCaptainShort": "ВК",
+  "@fantasyViceCaptainShort": {
+    "description": "Пометка вице-капитана на карточке игрока."
   }
 }

@@ -187,9 +187,10 @@ class MyTeamSerializer(serializers.Serializer[MyTeam]):
     id = serializers.IntegerField(source="team.pk", read_only=True)
     name = serializers.CharField(source="team.name", read_only=True)
     series = serializers.IntegerField(source="team.series_id", read_only=True)
-    budget_left = serializers.DecimalField(
-        source="team.budget_left", max_digits=6, decimal_places=1, read_only=True
-    )
+    # Из `MyTeam`, а не из `team.budget_left`: у команды без состава хранимый остаток —
+    # ноль «ещё не считали», и показать его значило бы объявить новому игроку, что денег
+    # у него нет. Разбор — в докстроке `teams.MyTeam`.
+    budget_left = serializers.DecimalField(max_digits=6, decimal_places=1, read_only=True)
     chips_used = serializers.DictField(
         source="team.chips_used",
         child=serializers.IntegerField(),
