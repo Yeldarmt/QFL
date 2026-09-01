@@ -10,7 +10,8 @@ class ComingSoonView extends StatelessWidget {
   /// Создаёт заглушку раздела.
   const ComingSoonView({required this.icon, super.key});
 
-  /// Иконка раздела — та же, что в нижней навигации.
+  /// Иконка раздела: у таба — та же, что в нижней навигации, у экрана вне
+  /// табов — та, по которой на него приходят.
   final IconData icon;
 
   @override

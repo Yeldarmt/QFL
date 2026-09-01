@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:qfl/core/auth/account_guard.dart';
 import 'package:qfl/core/widgets/coming_soon_view.dart';
 import 'package:qfl/l10n/app_l10n.dart';
 
@@ -10,6 +11,8 @@ class LeaguesScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: Text(AppL10n.of(context).navLeagues)),
-        body: const ComingSoonView(icon: Icons.groups_outlined),
+        body: const AccountGuard(
+          child: ComingSoonView(icon: Icons.groups_outlined),
+        ),
       );
 }

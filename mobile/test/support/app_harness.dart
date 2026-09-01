@@ -2,11 +2,15 @@ import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qfl/api/models/token_pair.dart';
 import 'package:qfl/api/qfl_api.dart';
 import 'package:qfl/app.dart';
 import 'package:qfl/core/api/api_client.dart';
 import 'package:qfl/core/api/api_providers.dart';
+import 'package:qfl/core/auth/session_providers.dart';
+import 'package:qfl/core/auth/token_store.dart';
 import 'package:qfl/core/cache/cache_database.dart';
 import 'package:qfl/core/cache/cache_providers.dart';
 import 'package:qfl/core/settings/settings_providers.dart';
@@ -27,19 +31,28 @@ import 'fake_backend.dart';
 /// бы на `localhost:8000` и вис на анимации спиннера, а `pumpAndSettle`
 /// падал бы по таймауту. По умолчанию сети нет — экран сразу приходит в
 /// состояние «нет соединения» и перестаёт что-либо ждать.
+///
+/// [tokens] задают сохранённый вход: без них приложение стартует так же, как
+/// после установки, — фэнтези и лиги просят аккаунт.
 Future<SettingsStore> pumpApp(
   WidgetTester tester, {
   String? language,
   bool languagePromptSeen = true,
   FakeBackend? backend,
   CacheDatabase? database,
+  TokenPair? tokens,
 }) async {
   final store = await _store(
     language: language,
     languagePromptSeen: languagePromptSeen,
   );
   await tester.pumpWidget(
-    _app(store, backend: backend, database: database),
+    _app(
+      store,
+      await _tokenStore(tokens),
+      backend: backend,
+      database: database,
+    ),
   );
   await tester.pumpAndSettle();
   return store;
@@ -62,13 +75,22 @@ Future<void> restartApp(
 }) async {
   await tester.pumpWidget(const SizedBox.shrink());
   await tester.pumpWidget(
-    _app(store, backend: backend, database: database),
+    _app(
+      store,
+      // Хранилище токенов открывается заново, а не переиспользуется: иначе
+      // «пережил перезапуск» проверяло бы значение, оставшееся в памяти, а не
+      // запись в защищённом хранилище.
+      await TokenStore.open(),
+      backend: backend,
+      database: database,
+    ),
   );
   await tester.pumpAndSettle();
 }
 
 Widget _app(
-  SettingsStore store, {
+  SettingsStore store,
+  TokenStore tokens, {
   required FakeBackend? backend,
   required CacheDatabase? database,
 }) {
@@ -78,10 +100,15 @@ Widget _app(
   return ProviderScope(
     overrides: [
       settingsStoreProvider.overrideWithValue(store),
+      tokenStoreProvider.overrideWithValue(tokens),
       apiProvider.overrideWith(
         (ref) => QflApi(
-          createDio(currentLanguage: () => ref.read(languageProvider))
-            ..httpClientAdapter = api,
+          createDio(
+            currentLanguage: () => ref.read(languageProvider),
+            tokens: ref.read(tokenStoreProvider),
+            onSessionExpired: () =>
+                ref.read(sessionProvider.notifier).expire(),
+          )..httpClientAdapter = api,
         ),
       ),
       cacheDatabaseProvider.overrideWithValue(cache),
@@ -99,6 +126,15 @@ CacheDatabase _memoryDatabase() {
   final database = CacheDatabase(NativeDatabase.memory());
   addTearDown(database.close);
   return database;
+}
+
+/// Защищённое хранилище теста: пустое или с сохранённой парой.
+Future<TokenStore> _tokenStore(TokenPair? tokens) async {
+  FlutterSecureStorage.setMockInitialValues({
+    if (tokens != null) 'auth.access': tokens.access,
+    if (tokens != null) 'auth.refresh': tokens.refresh,
+  });
+  return TokenStore.open();
 }
 
 Future<SettingsStore> _store({

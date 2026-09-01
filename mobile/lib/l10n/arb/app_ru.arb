@@ -10,6 +10,11 @@
   "navProfile": "Профиль",
 
   "comingSoonTitle": "Скоро",
+  "accountRequiredTitle": "Нужен аккаунт",
+  "accountRequiredBody": "Фэнтези и лиги открываются после входа. Матчи и таблица доступны и без аккаунта.",
+  "accountRequiredAction": "Войти",
+  "signInTitle": "Вход",
+
   "comingSoonBody": "Этот раздел в разработке.",
 
   "languageSectionTitle": "Язык",

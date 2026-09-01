@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:qfl/core/router/app_routes.dart';
 import 'package:qfl/core/router/app_shell.dart';
+import 'package:qfl/features/auth/sign_in_screen.dart';
 import 'package:qfl/features/catalog/player_screen.dart';
 import 'package:qfl/features/catalog/team_screen.dart';
 import 'package:qfl/features/fantasy/fantasy_screen.dart';
@@ -50,6 +51,12 @@ final routerProvider = Provider<GoRouter>((ref) {
             ],
           ),
         ],
+      ),
+      GoRoute(
+        // Вход живёт поверх оболочки, а не в табе: его открывает любой экран,
+        // потребовавший аккаунт, и возврат должен вести обратно туда же.
+        path: AppRoutes.signIn,
+        builder: (context, state) => const SignInScreen(),
       ),
       GoRoute(
         path: AppRoutes.teamPattern,

@@ -10,6 +10,11 @@
   "navProfile": "Profile",
 
   "comingSoonTitle": "Coming soon",
+  "accountRequiredTitle": "Account required",
+  "accountRequiredBody": "Fantasy and leagues open once you sign in. Matches and the table are available without an account.",
+  "accountRequiredAction": "Sign in",
+  "signInTitle": "Sign in",
+
   "comingSoonBody": "This section is under construction.",
 
   "languageSectionTitle": "Language",
