@@ -6,7 +6,6 @@
   "navStandings": "Table",
   "navLeagues": "Leagues",
   "navProfile": "Profile",
-  "comingSoonTitle": "Coming soon",
   "accountRequiredTitle": "Account required",
   "accountRequiredBody": "Fantasy and leagues open once you sign in. Matches and the table are available without an account.",
   "accountRequiredAction": "Sign in",
@@ -26,7 +25,6 @@
   "profileAccountSectionTitle": "Account",
   "profilePhoneTitle": "Phone",
   "profileSignOut": "Sign out",
-  "comingSoonBody": "This section is under construction.",
   "languageSectionTitle": "Language",
   "languageNameKk": "Қазақша",
   "languageNameRu": "Русский",
@@ -584,6 +582,38 @@
   "leagueCodeCopied": "Code copied",
   "@leagueCodeCopied": {
     "description": "Подтверждение копирования. Обязательно: буфер обмена — единственное действие без видимого следствия, и без подтверждения человек копирует второй раз."
+  },
+  "leagueCopyInvite": "Copy invitation",
+  "@leagueCopyInvite": {
+    "description": "Подсказка кнопки копирования приглашения в строке мини-лиги. Именно копирует, а не открывает системный лист: листа без зависимости не сделать, а ссылка своей схемы в мессенджере всё равно не кликается — полноценный шеринг на неделе 7 вместе с доменом."
+  },
+  "leagueInviteMessage": "Play with me in QFL! League code: {code}\n{link}",
+  "@leagueInviteMessage": {
+    "description": "Текст приглашения в буфере обмена. Код продублирован рядом со ссылкой намеренно: пока ссылка идёт своей схемой и не кликается, ввод кода руками — единственный работающий путь для приглашённого.",
+    "placeholders": {
+      "code": {
+        "type": "String"
+      },
+      "link": {
+        "type": "String"
+      }
+    }
+  },
+  "leagueInviteCopied": "Invitation copied",
+  "@leagueInviteCopied": {
+    "description": "Подтверждение копирования приглашения. Отличается от подтверждения копирования кода, чтобы человек знал, что именно легло в буфер."
+  },
+  "routeNotFoundTitle": "Page not found",
+  "@routeNotFoundTitle": {
+    "description": "Заголовок экрана, который роутер показывает на неизвестном адресе. Нужен потому, что схема `qfl://` зарегистрирована без ограничения пути: приложение открывает ЛЮБАЯ ссылка этой схемы, и без своего экрана человек увидел бы отладочную страницу go_router с английским текстом."
+  },
+  "routeNotFoundBody": "The link is wrong or out of date. Continue from the home screen.",
+  "@routeNotFoundBody": {
+    "description": "Пояснение на экране неизвестного адреса: причина в ссылке, а не в приложении, и выход есть."
+  },
+  "routeNotFoundAction": "Go to home screen",
+  "@routeNotFoundAction": {
+    "description": "Действие с экрана неизвестного адреса. Формулировка нейтральная («главный экран», а не «Фэнтези»), потому что стартовый экран у гостя и у вошедшего разный."
   },
   "leaguesMiniSection": "Mini leagues",
   "@leaguesMiniSection": {

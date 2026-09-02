@@ -31,6 +31,41 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+
+            <!-- Ссылка-приглашение в мини-лигу (§4.4): qfl://leagues/join/<код>.
+                 Своя схема, а не App Links на https, потому что верификацию
+                 https сегодня закончить нечем: домена у проекта нет, а
+                 assetlinks.json требует SHA-256 РЕЛИЗНОГО ключа, которого тоже
+                 нет — релиз пока подписывается отладочным (см. TODO в
+                 build.gradle.kts). Объявлять autoVerify на домен, которым мы не
+                 владеем, хуже, чем не объявлять: верификация не пройдёт,
+                 ссылка не откроет приложение, а этап будет считаться сделанным.
+                 Когда домен появится (лендинг недели 7), сюда добавляется
+                 второй intent-filter с BROWSABLE + autoVerify, а разбор ссылки
+                 в приложении не меняется — он читает путь, а не схему.
+
+                 BROWSABLE здесь НЕТ намеренно: своя схема из браузера не
+                 открывается, и категория была бы обещанием, которого схема не
+                 выполняет. DEFAULT нужен, чтобы ссылку доставлял неявный
+                 intent (`am start -a VIEW -d ...`).
+
+                 Флага `flutter_deeplinking_enabled` рядом нет, и это проверено,
+                 а не забыто: при отсутствии ключа
+                 `FlutterActivityLaunchConfigs.deepLinkEnabled` возвращает true,
+                 то есть встроенная доставка ссылок и так включена. Явный флаг
+                 был бы объявлением уже действующего поведения. Доставку на
+                 холодном старте делает `maybeGetInitialRouteFromIntent`, на
+                 открытом приложении — `onNewIntent` → `pushRouteInformation`,
+                 и оба отдают ссылку ЦЕЛИКОМ (`data.toString()`), поэтому её
+                 приводит к адресу экрана `core/deeplinks/deep_link.dart`.
+                 Второго экземпляра экрана не возникает благодаря
+                 `launchMode="singleTop"` выше: без него Android создал бы новую
+                 Activity вместо `onNewIntent`. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:scheme="qfl"/>
+            </intent-filter>
         </activity>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->

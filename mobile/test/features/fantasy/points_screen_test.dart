@@ -175,6 +175,36 @@ Future<void> _open(WidgetTester tester, FakeBackend backend) async {
 }
 
 void main() {
+  testWidgets('гостю иконки очков в шапке нет', (tester) async {
+    // Без токенов: таб фэнтези закрыт `AccountGuard`. Иконка вела бы из
+    // требования аккаунта в требование аккаунта на уровень глубже — тупика
+    // нет, но предлагать её тому, кто ей воспользоваться не может, незачем.
+    await pumpApp(tester);
+    await tester.tap(find.text('Фэнтези').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Аккаунт қажет'), findsOneWidget);
+    expect(find.byTooltip('Ұпайлар'), findsNothing);
+  });
+
+  testWidgets('вошедшему иконка очков в шапке есть', (tester) async {
+    // `_open` здесь не подходит: он этой иконкой и уходит на экран очков, где
+    // «Ұпайлар» — уже заголовок, а не подсказка кнопки. Проверять надо до
+    // перехода, на самой «Моей команде».
+    await pumpApp(
+      tester,
+      backend: _backend(),
+      tokens: _tokens,
+      now: () => _now,
+    );
+    await tester.tap(find.text('Фэнтези').last);
+    await tester.pumpAndSettle();
+
+    // Обратная половина: гейт скрывает иконку по отсутствию сессии, а не
+    // вообще. Без этой проверки скрытие могло бы задеть и вошедшего.
+    expect(find.byTooltip('Ұпайлар'), findsOneWidget);
+  });
+
   testWidgets('у каждого игрока видно, за что именно ему начислено', (
     tester,
   ) async {

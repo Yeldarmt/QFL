@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:qfl/api/export.dart';
 import 'package:qfl/core/api/api_exception.dart';
 import 'package:qfl/core/auth/account_guard.dart';
+import 'package:qfl/core/auth/session_providers.dart';
 import 'package:qfl/core/l10n/error_labels.dart';
 import 'package:qfl/core/money/money.dart';
 import 'package:qfl/core/router/app_routes.dart';
@@ -49,11 +50,15 @@ class FantasyScreen extends ConsumerWidget {
         // Вход в расшифровку очков — из шапки, а не строкой в поле состава:
         // поле занято открытым туром, а очки смотрят за сыгранный, и путать
         // эти два тура на одном экране нельзя.
-        IconButton(
-          onPressed: () => context.push(AppRoutes.fantasyPoints),
-          icon: const Icon(Icons.scoreboard_outlined),
-          tooltip: AppL10n.of(context).pointsTitle,
-        ),
+        //
+        // Гостю иконки нет: за ней тот же `AccountGuard`, то есть она вела бы
+        // из требования аккаунта в требование аккаунта на уровень глубже.
+        if (ref.watch(sessionProvider))
+          IconButton(
+            onPressed: () => context.push(AppRoutes.fantasyPoints),
+            icon: const Icon(Icons.scoreboard_outlined),
+            tooltip: AppL10n.of(context).pointsTitle,
+          ),
       ],
     ),
     // Фэнтези требует аккаунта (§4.5): заголовок и нижняя навигация

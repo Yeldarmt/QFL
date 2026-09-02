@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:qfl/api/export.dart';
+import 'package:qfl/core/config/app_config.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
 import 'package:qfl/core/widgets/club_logo.dart';
 import 'package:qfl/features/leagues/data/league_title.dart';
@@ -85,7 +86,11 @@ class _Emblem extends StatelessWidget {
   };
 }
 
-/// Код приглашения с копированием.
+/// Код приглашения с двумя способами его отдать.
+///
+/// Кнопок две, и это не дубль: код отдельно нужен, когда его вводят руками или
+/// диктуют, а приглашение целиком — когда отправляют сообщением. Снеки у них
+/// разные, иначе человек не понял бы, что именно легло в буфер.
 class _InviteCode extends StatelessWidget {
   const _InviteCode({required this.code});
 
@@ -117,6 +122,14 @@ class _InviteCode extends StatelessWidget {
             icon: const Icon(Icons.copy_outlined),
             tooltip: l10n.leagueCopyCode,
           ),
+          IconButton(
+            onPressed: () => _copyInvite(context, l10n),
+            // Иконка ссылки, а не системного шеринга: лист шеринга здесь не
+            // открывается (он придёт на неделе 7 вместе с доменом), и значок
+            // «поделиться» обещал бы действие, которого нет.
+            icon: const Icon(Icons.link),
+            tooltip: l10n.leagueCopyInvite,
+          ),
         ],
       ),
     );
@@ -129,5 +142,25 @@ class _InviteCode extends StatelessWidget {
     // приложении, у которого нет видимого следствия, и без снека человек
     // нажимает копирование второй раз, не зная, сработало ли первое.
     messenger.showSnackBar(SnackBar(content: Text(l10n.leagueCodeCopied)));
+  }
+
+  /// Кладёт в буфер приглашение целиком: подпись, код и ссылку.
+  ///
+  /// Буфер, а не системный лист шеринга: листа без зависимости не сделать, а
+  /// зависимость сейчас не окупается — по умолчанию ссылка идёт своей схемой
+  /// (`AppConfig.inviteLinkBase`), а `qfl://` в мессенджере не кликается, то
+  /// есть лист доставил бы сообщение, ссылка в котором всё равно не работает.
+  /// Полноценный шеринг приходит на неделе 7 вместе с доменом и картинкой
+  /// (§10), и вот тогда пакет оправдан.
+  ///
+  /// Код в тексте продублирован НАМЕРЕННО, рядом со ссылкой: пока ссылка не
+  /// кликается, единственный работающий путь для друга — ввести код руками.
+  Future<void> _copyInvite(BuildContext context, AppL10n l10n) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final link = '${AppConfig.inviteLinkBase}$code';
+    await Clipboard.setData(
+      ClipboardData(text: l10n.leagueInviteMessage(code, link)),
+    );
+    messenger.showSnackBar(SnackBar(content: Text(l10n.leagueInviteCopied)));
   }
 }

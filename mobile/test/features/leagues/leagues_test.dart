@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:qfl/api/models/token_pair.dart';
 
 import '../../support/app_harness.dart';
@@ -243,8 +244,44 @@ void main() {
 
       expect(copied, ['ABCD2345']);
       expect(find.text('Код көшірілді'), findsOneWidget);
+
+      // Первый снек ещё висит, а `ScaffoldMessenger` выстраивает их в очередь:
+      // без ожидания второй просто не покажется, и проверка ниже ловила бы
+      // очередь, а не отсутствие подтверждения.
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+
+      // Вторая кнопка отдаёт приглашение целиком: подпись, код и ссылку.
+      // Код в тексте продублирован намеренно — пока ссылка идёт своей схемой
+      // и в мессенджере не кликается, ввод кода руками остаётся единственным
+      // работающим путём для приглашённого.
+      await tester.tap(find.byTooltip('Шақыруды көшіру'));
+      await tester.pumpAndSettle();
+
+      expect(copied.last, contains('ABCD2345'));
+      expect(copied.last, contains('qfl://leagues/join/ABCD2345'));
+      expect(find.text('Шақыру көшірілді'), findsOneWidget);
     },
   );
+
+  testWidgets('ссылка-приглашение подставляет код в форму вступления', (
+    tester,
+  ) async {
+    final backend = FakeBackend({
+      _leaguesPath: [_league(id: 1, kind: 'global')],
+    });
+    await _openLeagues(tester, backend);
+
+    final context = tester.element(find.byType(NavigationBar));
+    GoRouter.of(context).go('qfl://leagues/join/ABCD2345');
+    await tester.pumpAndSettle();
+
+    // Критерий этапа: человеку остаётся подтвердить, а не переписывать код из
+    // сообщения руками.
+    final field = tester.widget<TextField>(find.byType(TextField));
+    expect(field.controller?.text, 'ABCD2345');
+    expect(find.widgetWithText(FilledButton, 'Лигаға кіру'), findsOneWidget);
+  });
 
   testWidgets(
     'неверный код, код чужой серии и полная лига подписаны по-разному',
