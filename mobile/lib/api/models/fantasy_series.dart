@@ -34,6 +34,7 @@ abstract class FantasySeries with _$FantasySeries {
     required bool wildcardAvailable,
     @JsonKey(name: 'current_round')
     required FantasyRoundShort? currentRound,
+    required List<FantasyRoundShort> rounds,
     @JsonKey(name: 'name_kk')
     String? nameKk,
     @JsonKey(name: 'name_en')

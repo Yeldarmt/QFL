@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:qfl/api/export.dart';
 import 'package:qfl/core/l10n/enum_labels.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
+import 'package:qfl/core/widgets/armband.dart';
+import 'package:qfl/core/widgets/section_title.dart';
 import 'package:qfl/features/fantasy/data/squad_draft.dart';
 import 'package:qfl/features/fantasy/data/squad_layout.dart';
 import 'package:qfl/features/fantasy/data/squad_problem_label.dart';
@@ -187,49 +189,6 @@ class _EditableSlot extends StatelessWidget {
         feedback: Material(color: Colors.transparent, child: idle),
         childWhenDragging: Opacity(opacity: 0.3, child: idle),
         child: candidates.isEmpty ? idle : slot(SlotHighlight.dropTarget),
-      ),
-    );
-  }
-}
-
-/// Заголовок секции поля с необязательным счётчиком справа.
-///
-/// Публичный по той же причине, что и `PositionRow`: собранное поле и
-/// собираемое (`AssemblyField`) пишут заголовок одинаково, и вторая копия
-/// разошлась бы с первой в размере шрифта раньше, чем это заметили бы.
-class SectionTitle extends StatelessWidget {
-  /// Создаёт заголовок секции.
-  const SectionTitle({required this.title, this.trailing, super.key});
-
-  /// Текст заголовка.
-  final String title;
-
-  /// Счётчик справа; `null` — его нет.
-  final String? trailing;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final trailing = this.trailing;
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
-        AppSpacing.sm,
-        AppSpacing.lg,
-        0,
-      ),
-      child: Row(
-        children: [
-          Expanded(child: Text(title, style: theme.textTheme.titleSmall)),
-          if (trailing != null)
-            Text(
-              trailing,
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-        ],
       ),
     );
   }
@@ -514,14 +473,14 @@ class SquadSlot extends StatelessWidget {
                   style: theme.textTheme.labelMedium,
                 ),
                 if (isCaptain)
-                  _Armband(
-                    short: l10n.fantasyCaptainShort,
-                    full: l10n.fantasyCaptain,
+                  const Padding(
+                    padding: EdgeInsets.only(top: AppSpacing.xs),
+                    child: _CaptainArmband(),
                   )
                 else if (isViceCaptain)
-                  _Armband(
-                    short: l10n.fantasyViceCaptainShort,
-                    full: l10n.fantasyViceCaptain,
+                  const Padding(
+                    padding: EdgeInsets.only(top: AppSpacing.xs),
+                    child: _ViceCaptainArmband(),
                   ),
                 if (benchOrder != null)
                   // Цифра на карточке, слово — скринридеру: «2» вслух не
@@ -545,39 +504,27 @@ class SquadSlot extends StatelessWidget {
   }
 }
 
-/// Повязка капитана или вице-капитана.
-///
-/// Буква на карточке, слово — скринридеру: «К» вслух не сообщает ничего.
-class _Armband extends StatelessWidget {
-  const _Armband({required this.short, required this.full});
-
-  final String short;
-  final String full;
+/// Повязка капитана — та же, что в расшифровке очков.
+class _CaptainArmband extends StatelessWidget {
+  const _CaptainArmband();
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final l10n = AppL10n.of(context);
+    return Armband(short: l10n.fantasyCaptainShort, full: l10n.fantasyCaptain);
+  }
+}
 
-    return Padding(
-      padding: const EdgeInsets.only(top: AppSpacing.xs),
-      child: Semantics(
-        label: full,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
-          decoration: BoxDecoration(
-            color: theme.colorScheme.primary,
-            borderRadius: BorderRadius.circular(AppRadius.sm),
-          ),
-          child: ExcludeSemantics(
-            child: Text(
-              short,
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: theme.colorScheme.onPrimary,
-              ),
-            ),
-          ),
-        ),
-      ),
+/// Повязка вице-капитана.
+class _ViceCaptainArmband extends StatelessWidget {
+  const _ViceCaptainArmband();
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppL10n.of(context);
+    return Armband(
+      short: l10n.fantasyViceCaptainShort,
+      full: l10n.fantasyViceCaptain,
     );
   }
 }

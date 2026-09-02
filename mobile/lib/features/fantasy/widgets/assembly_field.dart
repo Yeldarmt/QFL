@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:qfl/api/export.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
+import 'package:qfl/core/widgets/section_title.dart';
 import 'package:qfl/features/fantasy/data/squad_assembly.dart';
 import 'package:qfl/features/fantasy/data/squad_layout.dart';
 import 'package:qfl/features/fantasy/widgets/squad_field.dart';

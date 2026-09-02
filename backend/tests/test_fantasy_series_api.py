@@ -184,3 +184,25 @@ def test_deadline_is_serialized_with_timezone(client: Client, active_series: Fan
     deadline = client.get(PATH).json()["current_round"]["deadline_at"]
 
     assert deadline.startswith("2026-09-05T16:00:00"), deadline
+
+
+@pytest.mark.django_db
+def test_rounds_come_in_the_order_they_are_played_not_by_number(
+    client: Client, active_series: FantasySeries
+) -> None:
+    """Лента туров экрана очков (§6.3) — по дедлайну, а не по номеру.
+
+    В сезоне-2026 тур 23 играется между 28-м и 29-м, и порядок по номеру показал бы человеку
+    не тот, в котором он играл. Вывести список из пары `start_round`–`end_round` клиент не
+    может: номера 24 в серии нет вовсе, и чип такого тура вёл бы на 404 (решение kickoff
+    этапа 6 недели 6).
+    """
+    now = timezone.now()
+    _round(active_series, 28, now + timedelta(days=1))
+    _round(active_series, 23, now + timedelta(days=8))
+    _round(active_series, 29, now + timedelta(days=15))
+
+    payload = client.get(PATH).json()
+
+    assert [item["round"] for item in payload["rounds"]] == [28, 23, 29]
+    assert payload["current_round"]["round"] == 28

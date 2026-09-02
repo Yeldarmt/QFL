@@ -7,6 +7,7 @@ import 'package:qfl/features/auth/sign_in_screen.dart';
 import 'package:qfl/features/catalog/player_screen.dart';
 import 'package:qfl/features/catalog/team_screen.dart';
 import 'package:qfl/features/fantasy/fantasy_screen.dart';
+import 'package:qfl/features/fantasy/points_screen.dart';
 import 'package:qfl/features/leagues/leagues_screen.dart';
 import 'package:qfl/features/matches/match_screen.dart';
 import 'package:qfl/features/matches/matches_screen.dart';
@@ -30,7 +31,22 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state, navigationShell) =>
             AppShell(navigationShell: navigationShell),
         branches: [
-          _branch(AppRoutes.fantasy, const FantasyScreen()),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.fantasy,
+                builder: (context, state) => const FantasyScreen(),
+                routes: [
+                  GoRoute(
+                    // Относительным путём: `go_router` склеит его с
+                    // родительским в AppRoutes.fantasyPoints.
+                    path: 'points',
+                    builder: (context, state) => const PointsScreen(),
+                  ),
+                ],
+              ),
+            ],
+          ),
           _branch(AppRoutes.matches, const MatchesScreen()),
           _branch(AppRoutes.standings, const StandingsScreen()),
           _branch(AppRoutes.leagues, const LeaguesScreen()),

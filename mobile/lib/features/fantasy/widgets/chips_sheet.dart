@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qfl/api/export.dart';
 import 'package:qfl/core/api/api_exception.dart';
+import 'package:qfl/core/l10n/enum_labels.dart';
 import 'package:qfl/core/l10n/error_labels.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
 import 'package:qfl/core/widgets/busy_filled_button.dart';
@@ -158,20 +159,14 @@ class _ChipTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final l10n = AppL10n.of(context);
-    final (title, body) = switch (chip) {
-      ChipEnum.tripleCaptain => (
-        l10n.fantasyChipTripleCaptain,
-        l10n.fantasyChipTripleCaptainBody,
-      ),
-      ChipEnum.benchBoost => (
-        l10n.fantasyChipBenchBoost,
-        l10n.fantasyChipBenchBoostBody,
-      ),
-      ChipEnum.wildcard => (
-        l10n.fantasyChipWildcard,
-        l10n.fantasyChipWildcardBody,
-      ),
-      ChipEnum.$unknown => (l10n.unknownCode, ''),
+    // Название — общее с экраном очков (`ChipLabel`), объяснение живёт здесь:
+    // оно нужно только там, где фишку включают.
+    final title = chip.label(l10n);
+    final body = switch (chip) {
+      ChipEnum.tripleCaptain => l10n.fantasyChipTripleCaptainBody,
+      ChipEnum.benchBoost => l10n.fantasyChipBenchBoostBody,
+      ChipEnum.wildcard => l10n.fantasyChipWildcardBody,
+      ChipEnum.$unknown => '',
     };
     // Сыгранная в прошлом туре фишка недоступна навсегда, занятый тур —
     // только пока другая фишка стоит в нём.

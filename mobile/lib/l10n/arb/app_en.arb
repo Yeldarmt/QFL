@@ -370,5 +370,163 @@
         "type": "String"
       }
     }
+  },
+  "ruleAppearance": "Appearance",
+  "@ruleAppearance": {
+    "description": "Правило §4.2: игрок появился на поле. Подпись машинного кода appearance."
+  },
+  "rulePlayed60": "60+ minutes",
+  "@rulePlayed60": {
+    "description": "Правило §4.2: сыграно шестьдесят минут и больше."
+  },
+  "ruleGoal": "Goal",
+  "@ruleGoal": {
+    "description": "Правило §4.2: забитый мяч."
+  },
+  "ruleAssist": "Assist",
+  "@ruleAssist": {
+    "description": "Правило §4.2: передача, после которой забит гол."
+  },
+  "ruleCleanSheet": "Clean sheet",
+  "@ruleCleanSheet": {
+    "description": "Правило §4.2: команда не пропустила."
+  },
+  "ruleGoalsConceded": "Goals conceded",
+  "@ruleGoalsConceded": {
+    "description": "Правило §4.2: очко снимается за каждые два пропущенных."
+  },
+  "ruleSaves": "Saves",
+  "@ruleSaves": {
+    "description": "Правило §4.2: отражённые удары. Источник данных их не отдаёт, и правило пока не активно (rules.forbidden_rules) — подпись заведена, чтобы строка не пропала, если источник сменится."
+  },
+  "rulePenaltySaved": "Penalty saved",
+  "@rulePenaltySaved": {
+    "description": "Правило §4.2: вратарь взял пенальти. Пока не активно, как и сейвы."
+  },
+  "rulePenaltyMissed": "Penalty missed",
+  "@rulePenaltyMissed": {
+    "description": "Правило §4.2: пенальти не забит."
+  },
+  "ruleYellowCard": "Yellow card",
+  "@ruleYellowCard": {
+    "description": "Правило §4.2: предупреждение."
+  },
+  "ruleSecondYellow": "Second yellow",
+  "@ruleSecondYellow": {
+    "description": "Правило §4.2: вторая жёлтая приходит от источника отдельным событием и оценивается своим правилом."
+  },
+  "ruleRedCard": "Red card",
+  "@ruleRedCard": {
+    "description": "Правило §4.2: удаление."
+  },
+  "ruleOwnGoal": "Own goal",
+  "@ruleOwnGoal": {
+    "description": "Правило §4.2: мяч в свои ворота."
+  },
+  "ruleManualAdjustment": "Manual adjustment",
+  "@ruleManualAdjustment": {
+    "description": "§4.3: очки поправил администратор. Правилом начисления не является, в ScoringRules его нет — но строка в расшифровке нужна, иначе сумма не сойдётся с итогом."
+  },
+  "pointsTitle": "Points",
+  "@pointsTitle": {
+    "description": "Заголовок экрана расшифровки очков за тур."
+  },
+  "pointsStarters": "Starting XI",
+  "@pointsStarters": {
+    "description": "Заголовок группы: одиннадцать, которых человек поставил в старт."
+  },
+  "pointsBench": "Bench",
+  "@pointsBench": {
+    "description": "Заголовок группы: четверо запасных в порядке автозамены."
+  },
+  "pointsPlayerPoints": "Player points",
+  "@pointsPlayerPoints": {
+    "description": "Строка итога: сумма очков тех, кто попал в зачёт, без повязки."
+  },
+  "pointsCaptainBonus": "Captain ×{multiplier}",
+  "@pointsCaptainBonus": {
+    "description": "Строка итога: лишние очки за повязку. Множитель приходит числом от сервера (×2, с тройным капитаном ×3) — зашитая двойка соврала бы в туре с фишкой.",
+    "placeholders": {
+      "multiplier": {
+        "type": "int"
+      }
+    }
+  },
+  "pointsTransferCost": "Transfers",
+  "@pointsTransferCost": {
+    "description": "Строка итога: штраф за трансферы сверх бесплатных (§4.1)."
+  },
+  "pointsTotal": "Round total",
+  "@pointsTotal": {
+    "description": "Строка итога: то, что уходит в таблицу лиги."
+  },
+  "pointsRank": "Rank",
+  "@pointsRank": {
+    "description": "Место команды за этот тур в общей таблице серии."
+  },
+  "pointsNotCounted": "Not counted",
+  "@pointsNotCounted": {
+    "description": "Пометка игрока, чьи очки в итог тура не вошли: он остался на скамейке. Строка не убирается — очки он заработал, и спрятать их значило бы показать пользователю необъяснимую разницу."
+  },
+  "pointsCameOn": "Came on as a sub",
+  "@pointsCameOn": {
+    "description": "Пометка запасного, который заменил не вышедшего на поле (§4.1)."
+  },
+  "pointsWentOff": "Did not play",
+  "@pointsWentOff": {
+    "description": "Пометка стартового игрока, которого заменил запасной."
+  },
+  "pointsVoided": "Voided after VAR",
+  "@pointsVoided": {
+    "description": "Пометка начисления, отменённого после видеопросмотра: очки в нём прежние, но в сумму они не идут (§4.3). Строка остаётся, иначе итог падал бы без объяснения."
+  },
+  "pointsNotCountedYet": "Points have not been counted yet",
+  "@pointsNotCountedYet": {
+    "description": "Тур не пересчитывали ни разу: показывать нули значило бы сказать «набрал ноль», а это другое."
+  },
+  "pointsNoSquadTitle": "No squad in this round",
+  "@pointsNoSquadTitle": {
+    "description": "Пустое состояние: команда завелась позже этого тура."
+  },
+  "pointsChipPlayed": "Chip: {chip}",
+  "@pointsChipPlayed": {
+    "description": "Какая фишка сыграна в туре. Название приходит готовым (fantasyChipBenchBoost и соседние), в строке локали живёт только подводка.",
+    "placeholders": {
+      "chip": {
+        "type": "String"
+      }
+    }
+  },
+  "fantasyRoundStatusUpcoming": "Open",
+  "@fantasyRoundStatusUpcoming": {
+    "description": "Статус тура: правки состава принимаются, дедлайн не наступил."
+  },
+  "fantasyRoundStatusLocked": "Locked",
+  "@fantasyRoundStatusLocked": {
+    "description": "Статус тура: дедлайн прошёл, матчи ещё не начались."
+  },
+  "fantasyRoundStatusLive": "Live",
+  "@fantasyRoundStatusLive": {
+    "description": "Статус тура: матчи играются."
+  },
+  "fantasyRoundStatusProvisional": "Provisional",
+  "@fantasyRoundStatusProvisional": {
+    "description": "Статус тура: все матчи сыграны, очки ещё не зафиксированы (§4.3)."
+  },
+  "fantasyRoundStatusFinal": "Final",
+  "@fantasyRoundStatusFinal": {
+    "description": "Статус тура: очки закрыты администратором и больше не меняются (§4.3)."
+  },
+  "fantasyRoundStatusLiveBody": "Matches are in play — points are still changing.",
+  "@fantasyRoundStatusLiveBody": {
+    "description": "Объяснение статуса live: цифры на экране обновляются сами, и человек должен знать почему."
+  },
+  "fantasyRoundStatusProvisionalBody": "All matches are played, points are not final yet.",
+  "@fantasyRoundStatusProvisionalBody": {
+    "description": "Объяснение статуса provisional (§4.3): поздняя правка источника ещё может их изменить."
+  },
+  "fantasyRoundStatusFinalBody": "Points are final.",
+  "@fantasyRoundStatusFinalBody": {
+    "description": "Объяснение статуса final (§4.3): дальше они не меняются."
   }
 }

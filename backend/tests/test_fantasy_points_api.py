@@ -19,18 +19,22 @@ from django.test import Client
 from django.utils import timezone
 from rest_framework_simplejwt.tokens import AccessToken
 
-from apps.catalog.models import Player
+from apps.catalog.models import Player, Team
 from apps.fantasy.models import (
     FantasyPointsAdjustment,
     FantasyPointsEntry,
     FantasyRound,
+    FantasyRoundMatch,
     FantasyRoundScore,
     FantasySeries,
     FantasySquad,
     FantasyTeam,
+    FantasyTransfer,
 )
-from apps.fantasy.recalculation import apply_adjustments
-from apps.matches.models import Match
+from apps.fantasy.recalculation import apply_adjustments, recalculate_round
+from apps.fantasy.transfers import Chip
+from apps.matches.models import Match, MatchEvent
+from tests.conftest import Squad
 
 
 @pytest.fixture
@@ -260,3 +264,133 @@ def test_an_unknown_round_is_not_found(
 
     assert response.status_code == 404
     assert response.json()["code"] == "round_not_found"
+
+
+def client_total(payload: dict[str, Any]) -> int:
+    """Итог, сложенный ТАК ЖЕ, как его сложит экран очков, — только из тела ответа.
+
+    Это не пересказ движка, а его проверка чужими руками: если расшифровка складывается не
+    в тот же итог, что показан рядом, пользователь видит расхождение — а §10 ставит метрикой
+    доверия ноль расхождений с ручным расчётом. Формула здесь и формула в
+    `mobile/lib/features/fantasy/data/round_breakdown.dart` обязаны совпадать; расходятся они
+    молча, поэтому проверяются об один и тот же ответ.
+    """
+    reckoning = payload["reckoning"]
+    counted = set(reckoning["counted"])
+
+    per_player: dict[int, int] = {}
+    for entry in payload["entries"]:
+        # Отменённое после VAR показывается, но не складывается: строка остаётся объяснением.
+        if entry["is_voided"]:
+            continue
+        player_id = entry["player"]["id"]
+        per_player[player_id] = per_player.get(player_id, 0) + entry["points"]
+
+    points = sum(value for player_id, value in per_player.items() if player_id in counted)
+    captain = reckoning["captain"]
+    # Капитан уже посчитан один раз в составе — сверх идёт разница множителя.
+    bonus = per_player.get(captain, 0) * (reckoning["captain_multiplier"] - 1) if captain else 0
+    adjustment = payload["adjustment"]["points"] if payload["adjustment"] else 0
+    return points + bonus - (payload["transfer_cost"] or 0) + adjustment
+
+
+@pytest.mark.django_db
+def test_the_reckoning_is_null_until_the_round_is_counted(
+    api: Client, closed_round: FantasyRound, series_roster: dict[str, list[Player]]
+) -> None:
+    """`null`, а не пустой расклад: «в зачёт не пошёл никто» — другое утверждение."""
+    _, headers = team_with_squad(closed_round.series, closed_round, series_roster, name="Қыран")
+
+    assert api.get(path(23), headers=headers).json()["reckoning"] is None
+
+
+@pytest.mark.django_db
+def test_the_breakdown_adds_up_to_the_round_total(
+    api: Client,
+    closed_round: FantasyRound,
+    squad: Squad,
+    match: Match,
+    home_team: Team,
+    fantasy_team_factory: Any,
+) -> None:
+    """Главный критерий этапа: сумма строк расшифровки сходится с показанным итогом.
+
+    Собрано так, чтобы в туре встретилось всё, что итог сдвигает: зачёт по эффективному
+    составу, удвоение капитана, отменённое после VAR начисление, штраф за трансферы и
+    ручная корректировка. Проверяется не пересказом движка, а сложением того же ответа
+    формулой клиента (`client_total`) — как на этапе 5 проверялась цена трансферов.
+    """
+    starters = squad.eleven(home_team)
+    benched = squad.add(home_team, Player.Position.MIDFIELDER)
+    FantasyRoundMatch.objects.create(round=closed_round, match=match)
+    # Гол и его отмена: очки капитана удваиваются, отменённое в сумму не идёт.
+    scorer = starters[-1]
+    goal = MatchEvent.objects.create(
+        match=match, team=home_team, player=scorer, minute=30, event_type=MatchEvent.EventType.GOAL
+    )
+    MatchEvent.objects.create(
+        match=match,
+        team=home_team,
+        player=starters[-2],
+        minute=70,
+        event_type=MatchEvent.EventType.GOAL,
+        is_voided=True,
+    )
+    team = fantasy_team_factory(
+        closed_round, tuple(starters), (benched,), captain=scorer, vice_captain=starters[0]
+    )
+    FantasyTransfer.objects.create(
+        team=team, round=closed_round, player_in=benched, player_out=starters[0], cost=4
+    )
+    staff = get_user_model().objects.create_user(username="admin", password="x", is_staff=True)
+    FantasyPointsAdjustment.objects.create(
+        team=team, round=closed_round, delta=-2, comment="Спорный гол.", author=staff
+    )
+    recalculate_round(closed_round)
+    apply_adjustments(closed_round)
+
+    headers = {"Authorization": f"Bearer {AccessToken.for_user(team.user)}"}
+    payload = api.get(path(23), headers=headers).json()
+
+    assert payload["reckoning"]["captain"] == scorer.pk
+    assert payload["reckoning"]["captain_multiplier"] == 2
+    assert payload["transfer_cost"] == 4
+    assert payload["adjustment"] == {"code": "manual_adjustment", "points": -2}
+    # Отменённое начисление в ответе есть — и в сумму не входит.
+    assert any(entry["is_voided"] for entry in payload["entries"])
+    assert client_total(payload) == payload["total"]
+    # Ноль расхождений — это про число, а не про совпадение двух нулей: тур должен
+    # что-то начислить, иначе тест сошёлся бы и на пустом ответе.
+    assert payload["total"] != 0
+    assert goal.pk in {entry["event"] for entry in payload["entries"]}
+
+
+@pytest.mark.django_db
+def test_the_bench_counts_when_the_bench_boost_is_played(
+    api: Client,
+    closed_round: FantasyRound,
+    squad: Squad,
+    match: Match,
+    home_team: Team,
+    fantasy_team_factory: Any,
+) -> None:
+    """Критерий приёмки: со «Скамейкой в дело» очки скамейки в зачёте, и это видно.
+
+    Видно именно раскладом: сами начисления скамейке приходят всегда, и отличить сыгранную
+    фишку от несыгранной по ним нельзя — разница только в том, кто попал в зачёт.
+    """
+    starters = squad.eleven(home_team)
+    benched = squad.add(home_team, Player.Position.MIDFIELDER)
+    FantasyRoundMatch.objects.create(round=closed_round, match=match)
+    team = fantasy_team_factory(closed_round, tuple(starters), (benched,), captain=starters[0])
+    # Фишка живёт набором на команде, а не своей строкой: `{код: тур}` (`transfers`).
+    team.chips_used = {Chip.BENCH_BOOST: closed_round.pk}
+    team.save(update_fields=["chips_used"])
+    recalculate_round(closed_round)
+
+    headers = {"Authorization": f"Bearer {AccessToken.for_user(team.user)}"}
+    payload = api.get(path(23), headers=headers).json()
+
+    assert payload["chip"] == Chip.BENCH_BOOST
+    assert benched.pk in payload["reckoning"]["counted"]
+    assert client_total(payload) == payload["total"]

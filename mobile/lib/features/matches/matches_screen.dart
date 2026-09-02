@@ -5,12 +5,12 @@ import 'package:qfl/core/cache/cached.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
 import 'package:qfl/core/widgets/data_age_banner.dart';
 import 'package:qfl/core/widgets/load_failure_view.dart';
+import 'package:qfl/core/widgets/round_strip.dart';
 import 'package:qfl/core/widgets/scrollable_status.dart';
 import 'package:qfl/core/widgets/status_view.dart';
 import 'package:qfl/features/matches/data/live_overlay.dart';
 import 'package:qfl/features/matches/matches_providers.dart';
 import 'package:qfl/features/matches/widgets/match_card.dart';
-import 'package:qfl/features/matches/widgets/round_strip.dart';
 import 'package:qfl/l10n/app_l10n.dart';
 
 /// Матчи: лента туров и карточки матчей выбранного тура (§2.1).

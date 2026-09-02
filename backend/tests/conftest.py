@@ -167,6 +167,21 @@ class Squad:
         self.positions[player.pk] = series_position
         return player
 
+    def eleven(self, team: Team) -> list[Player]:
+        """Законная стартовая одиннадцатка по схеме §4.1: 1-4-4-2.
+
+        Живёт здесь, а не в файле тестов: полный старт нужен и пересчёту, и расшифровке —
+        автозамены §4.1 не делаются вовсе, если одиннадцатка сама по себе схеме не
+        соответствует, и тест на автозамену с укороченным составом молча проверял бы не то.
+        """
+        lines = (
+            [Player.Position.GOALKEEPER],
+            [Player.Position.DEFENDER] * 4,
+            [Player.Position.MIDFIELDER] * 4,
+            [Player.Position.FORWARD] * 2,
+        )
+        return [self.add(team, position) for line in lines for position in line]
+
     @staticmethod
     def own_club(number: int) -> Team:
         """Отдельный клуб под одного игрока — нейтральный фон для лимита по клубам."""

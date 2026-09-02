@@ -1129,5 +1129,163 @@
         "type": "String"
       }
     }
+  },
+  "ruleAppearance": "Алаңға шығу",
+  "@ruleAppearance": {
+    "description": "Правило §4.2: игрок появился на поле. Подпись машинного кода appearance."
+  },
+  "rulePlayed60": "60+ минут",
+  "@rulePlayed60": {
+    "description": "Правило §4.2: сыграно шестьдесят минут и больше."
+  },
+  "ruleGoal": "Гол",
+  "@ruleGoal": {
+    "description": "Правило §4.2: забитый мяч."
+  },
+  "ruleAssist": "Голға дайындама",
+  "@ruleAssist": {
+    "description": "Правило §4.2: передача, после которой забит гол."
+  },
+  "ruleCleanSheet": "Құрғақ матч",
+  "@ruleCleanSheet": {
+    "description": "Правило §4.2: команда не пропустила."
+  },
+  "ruleGoalsConceded": "Өткізілген доптар",
+  "@ruleGoalsConceded": {
+    "description": "Правило §4.2: очко снимается за каждые два пропущенных."
+  },
+  "ruleSaves": "Қақпадан қағу",
+  "@ruleSaves": {
+    "description": "Правило §4.2: отражённые удары. Источник данных их не отдаёт, и правило пока не активно (rules.forbidden_rules) — подпись заведена, чтобы строка не пропала, если источник сменится."
+  },
+  "rulePenaltySaved": "Пенальти қағылды",
+  "@rulePenaltySaved": {
+    "description": "Правило §4.2: вратарь взял пенальти. Пока не активно, как и сейвы."
+  },
+  "rulePenaltyMissed": "Пенальти соғылмады",
+  "@rulePenaltyMissed": {
+    "description": "Правило §4.2: пенальти не забит."
+  },
+  "ruleYellowCard": "Сары карточка",
+  "@ruleYellowCard": {
+    "description": "Правило §4.2: предупреждение."
+  },
+  "ruleSecondYellow": "Екінші сары",
+  "@ruleSecondYellow": {
+    "description": "Правило §4.2: вторая жёлтая приходит от источника отдельным событием и оценивается своим правилом."
+  },
+  "ruleRedCard": "Қызыл карточка",
+  "@ruleRedCard": {
+    "description": "Правило §4.2: удаление."
+  },
+  "ruleOwnGoal": "Өз қақпасына гол",
+  "@ruleOwnGoal": {
+    "description": "Правило §4.2: мяч в свои ворота."
+  },
+  "ruleManualAdjustment": "Қолмен түзету",
+  "@ruleManualAdjustment": {
+    "description": "§4.3: очки поправил администратор. Правилом начисления не является, в ScoringRules его нет — но строка в расшифровке нужна, иначе сумма не сойдётся с итогом."
+  },
+  "pointsTitle": "Ұпайлар",
+  "@pointsTitle": {
+    "description": "Заголовок экрана расшифровки очков за тур."
+  },
+  "pointsStarters": "Негізгі құрам",
+  "@pointsStarters": {
+    "description": "Заголовок группы: одиннадцать, которых человек поставил в старт."
+  },
+  "pointsBench": "Қосалқы құрам",
+  "@pointsBench": {
+    "description": "Заголовок группы: четверо запасных в порядке автозамены."
+  },
+  "pointsPlayerPoints": "Ойыншылар ұпайы",
+  "@pointsPlayerPoints": {
+    "description": "Строка итога: сумма очков тех, кто попал в зачёт, без повязки."
+  },
+  "pointsCaptainBonus": "Капитан ×{multiplier}",
+  "@pointsCaptainBonus": {
+    "description": "Строка итога: лишние очки за повязку. Множитель приходит числом от сервера (×2, с тройным капитаном ×3) — зашитая двойка соврала бы в туре с фишкой.",
+    "placeholders": {
+      "multiplier": {
+        "type": "int"
+      }
+    }
+  },
+  "pointsTransferCost": "Трансферлер",
+  "@pointsTransferCost": {
+    "description": "Строка итога: штраф за трансферы сверх бесплатных (§4.1)."
+  },
+  "pointsTotal": "Тур қорытындысы",
+  "@pointsTotal": {
+    "description": "Строка итога: то, что уходит в таблицу лиги."
+  },
+  "pointsRank": "Орын",
+  "@pointsRank": {
+    "description": "Место команды за этот тур в общей таблице серии."
+  },
+  "pointsNotCounted": "Есепке кірмеді",
+  "@pointsNotCounted": {
+    "description": "Пометка игрока, чьи очки в итог тура не вошли: он остался на скамейке. Строка не убирается — очки он заработал, и спрятать их значило бы показать пользователю необъяснимую разницу."
+  },
+  "pointsCameOn": "Автоауыстырумен шықты",
+  "@pointsCameOn": {
+    "description": "Пометка запасного, который заменил не вышедшего на поле (§4.1)."
+  },
+  "pointsWentOff": "Алаңға шықпады",
+  "@pointsWentOff": {
+    "description": "Пометка стартового игрока, которого заменил запасной."
+  },
+  "pointsVoided": "VAR болдырмады",
+  "@pointsVoided": {
+    "description": "Пометка начисления, отменённого после видеопросмотра: очки в нём прежние, но в сумму они не идут (§4.3). Строка остаётся, иначе итог падал бы без объяснения."
+  },
+  "pointsNotCountedYet": "Ұпайлар әлі есептелген жоқ",
+  "@pointsNotCountedYet": {
+    "description": "Тур не пересчитывали ни разу: показывать нули значило бы сказать «набрал ноль», а это другое."
+  },
+  "pointsNoSquadTitle": "Бұл турда құрам болмаған",
+  "@pointsNoSquadTitle": {
+    "description": "Пустое состояние: команда завелась позже этого тура."
+  },
+  "pointsChipPlayed": "Фишка: {chip}",
+  "@pointsChipPlayed": {
+    "description": "Какая фишка сыграна в туре. Название приходит готовым (fantasyChipBenchBoost и соседние), в строке локали живёт только подводка.",
+    "placeholders": {
+      "chip": {
+        "type": "String"
+      }
+    }
+  },
+  "fantasyRoundStatusUpcoming": "Ашық",
+  "@fantasyRoundStatusUpcoming": {
+    "description": "Статус тура: правки состава принимаются, дедлайн не наступил."
+  },
+  "fantasyRoundStatusLocked": "Жабылды",
+  "@fantasyRoundStatusLocked": {
+    "description": "Статус тура: дедлайн прошёл, матчи ещё не начались."
+  },
+  "fantasyRoundStatusLive": "Жүріп жатыр",
+  "@fantasyRoundStatusLive": {
+    "description": "Статус тура: матчи играются."
+  },
+  "fantasyRoundStatusProvisional": "Алдын ала",
+  "@fantasyRoundStatusProvisional": {
+    "description": "Статус тура: все матчи сыграны, очки ещё не зафиксированы (§4.3)."
+  },
+  "fantasyRoundStatusFinal": "Бекітілді",
+  "@fantasyRoundStatusFinal": {
+    "description": "Статус тура: очки закрыты администратором и больше не меняются (§4.3)."
+  },
+  "fantasyRoundStatusLiveBody": "Матчтар жүріп жатыр — ұпайлар әлі өзгереді.",
+  "@fantasyRoundStatusLiveBody": {
+    "description": "Объяснение статуса live: цифры на экране обновляются сами, и человек должен знать почему."
+  },
+  "fantasyRoundStatusProvisionalBody": "Барлық матч ойналды, ұпайлар әлі бекітілген жоқ.",
+  "@fantasyRoundStatusProvisionalBody": {
+    "description": "Объяснение статуса provisional (§4.3): поздняя правка источника ещё может их изменить."
+  },
+  "fantasyRoundStatusFinalBody": "Ұпайлар бекітілді.",
+  "@fantasyRoundStatusFinalBody": {
+    "description": "Объяснение статуса final (§4.3): дальше они не меняются."
   }
 }

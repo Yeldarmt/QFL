@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:qfl/api/export.dart';
 import 'package:qfl/core/api/api_exception.dart';
 import 'package:qfl/core/auth/account_guard.dart';
 import 'package:qfl/core/l10n/error_labels.dart';
 import 'package:qfl/core/money/money.dart';
+import 'package:qfl/core/router/app_routes.dart';
 import 'package:qfl/core/time/countdown.dart';
 import 'package:qfl/core/time/time_providers.dart';
 import 'package:qfl/core/widgets/load_failure_view.dart';
@@ -41,7 +43,19 @@ class FantasyScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => Scaffold(
-    appBar: AppBar(title: Text(AppL10n.of(context).navFantasy)),
+    appBar: AppBar(
+      title: Text(AppL10n.of(context).navFantasy),
+      actions: [
+        // Вход в расшифровку очков — из шапки, а не строкой в поле состава:
+        // поле занято открытым туром, а очки смотрят за сыгранный, и путать
+        // эти два тура на одном экране нельзя.
+        IconButton(
+          onPressed: () => context.push(AppRoutes.fantasyPoints),
+          icon: const Icon(Icons.scoreboard_outlined),
+          tooltip: AppL10n.of(context).pointsTitle,
+        ),
+      ],
+    ),
     // Фэнтези требует аккаунта (§4.5): заголовок и нижняя навигация
     // остаются, содержимое подменяется приглашением войти.
     body: const AccountGuard(child: _MyTeam()),

@@ -46,6 +46,7 @@ class FantasySeriesSerializer(serializers.ModelSerializer[FantasySeries]):
 
     name = serializers.CharField(read_only=True)
     current_round = serializers.SerializerMethodField()
+    rounds = serializers.SerializerMethodField()
     wildcard_available = serializers.SerializerMethodField()
 
     class Meta:
@@ -63,6 +64,7 @@ class FantasySeriesSerializer(serializers.ModelSerializer[FantasySeries]):
             "status",
             "wildcard_available",
             "current_round",
+            "rounds",
         )
 
     # Тип вычисляемого поля схема сама не выводит: без подсказки `current_round` попал бы в
@@ -74,6 +76,19 @@ class FantasySeriesSerializer(serializers.ModelSerializer[FantasySeries]):
         if fantasy_round is None:
             return None
         return dict(FantasyRoundShortSerializer(fantasy_round).data)
+
+    @extend_schema_field(FantasyRoundShortSerializer(many=True))
+    def get_rounds(self, obj: FantasySeries) -> list[dict[str, object]]:
+        """Все туры серии в порядке проведения — то, между чем переключается экран очков.
+
+        Едет вместе с серией, а не своим эндпоинтом: туров в серии единицы, они не меняются
+        внутри неё, и серия уже кешируется клиентом целиком. Вывести список на клиенте
+        нельзя — между `start_round` и `end_round` есть номера, у которых тура серии нет, и
+        лента строила бы чипы, ведущие на 404 (решение kickoff этапа 6 недели 6).
+        """
+        return [
+            dict(FantasyRoundShortSerializer(item).data) for item in series_selectors.rounds_of(obj)
+        ]
 
     def get_wildcard_available(self, obj: FantasySeries) -> bool:
         """Даёт ли серия Wildcard (§4.1: длиннее восьми туров) — по числу созданных туров."""
@@ -266,6 +281,44 @@ class PointsAdjustmentSerializer(serializers.Serializer[dict[str, Any]]):
     points = serializers.IntegerField(read_only=True)
 
 
+class SubstitutionSerializer(serializers.Serializer[dict[str, int]]):
+    """Одна автозамена тура (§4.1): кто не вышел на поле и кто занял его место.
+
+    Поля названы `player_out`/`player_in`, а не `out`/`in`: из контракта генерируется
+    Dart-клиент, а `in` в Dart — зарезервированное слово.
+    """
+
+    player_out = serializers.IntegerField(read_only=True)
+    player_in = serializers.IntegerField(read_only=True)
+
+
+class ReckoningSerializer(serializers.Serializer[dict[str, Any]]):
+    """Расклад зачёта тура: как из начислений получился итог (§4.3).
+
+    Отдаётся потому, что вывести его на клиенте нельзя. Начисления приходят всем пятнадцати
+    игрокам, а в итог идут очки одиннадцати, и какие это одиннадцать — решают автозамены по
+    схеме, подмена капитана вице-капитаном и фишка тура. Это правила игры, и §11 держит их
+    на сервере: клиент, повторивший `lineup.effective_squad` на Dart, стал бы вторым
+    источником истины и разошёлся бы с первым на ближайшей правке (решение kickoff этапа 6).
+
+    Без него расшифровка недостижима в главном своём критерии — сумма показанных строк
+    обязана сходиться с итогом тура до очка (§10, метрика доверия).
+    """
+
+    counted = serializers.ListField(child=serializers.IntegerField(), read_only=True)
+    captain = serializers.IntegerField(
+        read_only=True,
+        allow_null=True,
+        help_text="Чьи очки удвоились по факту: им мог оказаться вице-капитан. "
+        "Пусто, если на поле не вышел ни один из двоих.",
+    )
+    captain_multiplier = serializers.IntegerField(
+        read_only=True,
+        help_text="×2 обычно, ×3 с тройным капитаном, ×1 если удваивать было некого.",
+    )
+    substitutions = SubstitutionSerializer(many=True, read_only=True)
+
+
 class RoundPointsSerializer(serializers.Serializer[RoundPoints]):
     """Расшифровка очков команды за тур (§6.3).
 
@@ -285,6 +338,7 @@ class RoundPointsSerializer(serializers.Serializer[RoundPoints]):
     adjustment = serializers.SerializerMethodField()
     total = serializers.SerializerMethodField()
     rank = serializers.SerializerMethodField()
+    reckoning = serializers.SerializerMethodField()
 
     @extend_schema_field(serializers.IntegerField(allow_null=True))
     def get_points(self, obj: RoundPoints) -> int | None:
@@ -314,6 +368,22 @@ class RoundPointsSerializer(serializers.Serializer[RoundPoints]):
     def get_rank(self, obj: RoundPoints) -> int | None:
         """Место команды за этот тур в общей таблице серии (пишет его пересчёт)."""
         return obj.score.rank if obj.score else None
+
+    @extend_schema_field(ReckoningSerializer(allow_null=True))
+    def get_reckoning(self, obj: RoundPoints) -> dict[str, Any] | None:
+        """Расклад зачёта — или `null`, если тур не считали ни разу.
+
+        `null` здесь по той же причине, что и у `points`: пустой расклад означал бы «в зачёт
+        не пошёл никто», а это другое утверждение, чем «зачёт ещё не считали».
+        """
+        if obj.score is None:
+            return None
+        return {
+            "counted": obj.score.counted_ids,
+            "captain": obj.score.captain_id,
+            "captain_multiplier": obj.score.captain_multiplier,
+            "substitutions": obj.score.substitutions,
+        }
 
 
 class LeagueSerializer(serializers.Serializer[LeagueCard]):

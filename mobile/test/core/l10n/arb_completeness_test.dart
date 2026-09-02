@@ -159,6 +159,14 @@ void main() {
               'fantasyViceCaptainShort', // ВК
               // Сокращения минут и секунд в казахском и русском совпадают.
               'fantasyCountdownMinutes',
+              // Подписи расшифровки очков (§4.3). «Гол» и «минут» — те же
+              // слова в обоих языках, «капитан» и «фишка» — заимствования,
+              // уже принятые в казахском интерфейсе (fantasyCaptain,
+              // fantasyChipPlayedToast выше по файлу).
+              'ruleGoal', // гол
+              'rulePlayed60', // 60+ минут
+              'pointsCaptainBonus', // капитан ×N
+              'pointsChipPlayed', // фишка
             },
           }),
           isEmpty,

@@ -1217,6 +1217,11 @@ components:
           - $ref: '#/components/schemas/FantasyRoundShort'
           - type: 'null'
           readOnly: true
+        rounds:
+          type: array
+          items:
+            $ref: '#/components/schemas/FantasyRoundShort'
+          readOnly: true
       required:
       - budget
       - current_round
@@ -1224,6 +1229,7 @@ components:
       - id
       - name
       - name_ru
+      - rounds
       - season
       - start_round
       - wildcard_available
@@ -2326,6 +2332,46 @@ components:
         * `DEF` - Защитник
         * `MID` - Полузащитник
         * `FWD` - Нападающий
+    Reckoning:
+      type: object
+      description: |-
+        Расклад зачёта тура: как из начислений получился итог (§4.3).
+
+        Отдаётся потому, что вывести его на клиенте нельзя. Начисления приходят всем пятнадцати
+        игрокам, а в итог идут очки одиннадцати, и какие это одиннадцать — решают автозамены по
+        схеме, подмена капитана вице-капитаном и фишка тура. Это правила игры, и §11 держит их
+        на сервере: клиент, повторивший `lineup.effective_squad` на Dart, стал бы вторым
+        источником истины и разошёлся бы с первым на ближайшей правке (решение kickoff этапа 6).
+
+        Без него расшифровка недостижима в главном своём критерии — сумма показанных строк
+        обязана сходиться с итогом тура до очка (§10, метрика доверия).
+      properties:
+        counted:
+          type: array
+          items:
+            type: integer
+          readOnly: true
+        captain:
+          type:
+          - integer
+          - 'null'
+          readOnly: true
+          description: 'Чьи очки удвоились по факту: им мог оказаться вице-капитан.
+            Пусто, если на поле не вышел ни один из двоих.'
+        captain_multiplier:
+          type: integer
+          readOnly: true
+          description: ×2 обычно, ×3 с тройным капитаном, ×1 если удваивать было некого.
+        substitutions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Substitution'
+          readOnly: true
+      required:
+      - captain
+      - captain_multiplier
+      - counted
+      - substitutions
     Round:
       type: object
       description: 'Тур: §2.1 требует список туров с текущим по умолчанию.'
@@ -2416,6 +2462,11 @@ components:
           - integer
           - 'null'
           readOnly: true
+        reckoning:
+          oneOf:
+          - $ref: '#/components/schemas/Reckoning'
+          - type: 'null'
+          readOnly: true
       required:
       - adjustment
       - chip
@@ -2423,6 +2474,7 @@ components:
       - matches
       - points
       - rank
+      - reckoning
       - round
       - squad
       - team
@@ -2694,6 +2746,23 @@ components:
         * `finished` - Завершён
         * `postponed` - Перенесён
         * `technical_defeat` - Техническое поражение
+    Substitution:
+      type: object
+      description: |-
+        Одна автозамена тура (§4.1): кто не вышел на поле и кто занял его место.
+
+        Поля названы `player_out`/`player_in`, а не `out`/`in`: из контракта генерируется
+        Dart-клиент, а `in` в Dart — зарезервированное слово.
+      properties:
+        player_out:
+          type: integer
+          readOnly: true
+        player_in:
+          type: integer
+          readOnly: true
+      required:
+      - player_in
+      - player_out
     Team:
       type: object
       description: |-

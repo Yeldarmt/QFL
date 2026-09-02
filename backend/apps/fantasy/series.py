@@ -48,3 +48,14 @@ def current_round(series: FantasySeries) -> FantasyRound | None:
         .order_by("deadline_at", "round")
         .first()
     )
+
+
+def rounds_of(series: FantasySeries) -> list[FantasyRound]:
+    """Все туры серии в порядке проведения — по дедлайну, а не по номеру.
+
+    Порядок здесь не косметика: в сезоне-2026 тур 23 играется между 28-м и 29-м, и лента
+    туров, отсортированная по номеру, показала бы человеку не тот порядок, в котором он
+    играл. По той же причине список не выводится из пары `start_round`–`end_round`: в
+    промежутке есть номера, у которых тура серии нет вовсе, и чип такого тура вёл бы на 404.
+    """
+    return list(FantasyRound.objects.filter(series=series).order_by("deadline_at", "round"))
