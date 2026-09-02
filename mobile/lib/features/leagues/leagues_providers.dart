@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qfl/api/export.dart';
+import 'package:qfl/core/api/api_exception.dart';
 import 'package:qfl/core/api/api_providers.dart';
 import 'package:qfl/core/api/retry_policy.dart';
 import 'package:qfl/core/auth/session_providers.dart';
@@ -103,9 +104,16 @@ class LeagueTableController extends AsyncNotifier<LeagueTable> {
   final int leagueId;
 
   @override
-  Future<LeagueTable> build() => _page(
-    const LeagueTable(rows: [], count: 0, requested: 0),
-  );
+  Future<LeagueTable> build() {
+    // Та же подписка, что у `myLeaguesProvider` выше, и по той же причине:
+    // семейство keep-alive, и без неё таблица приватной лиги предыдущего
+    // пользователя дожила бы до следующего входа — а состав участников
+    // мини-лиги виден только её участникам.
+    if (!ref.watch(sessionProvider)) {
+      return Future.error(const ApiBadStatus(statusCode: 401));
+    }
+    return _page(const LeagueTable(rows: [], count: 0, requested: 0));
+  }
 
   /// Перечитывает таблицу с первой страницы.
   ///

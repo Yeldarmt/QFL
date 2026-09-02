@@ -374,7 +374,7 @@ class _PlayerRow extends StatelessWidget {
         name: club?.name ?? price.player.lastName,
         logoUrl: club?.logoUrl ?? '',
         colorHex: club?.primaryColor,
-        size: 36,
+        size: AppSizes.clubLogoRow,
       ),
       title: Text(price.player.name),
       subtitle: Text(

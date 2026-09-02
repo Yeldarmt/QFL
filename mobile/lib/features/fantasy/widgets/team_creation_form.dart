@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qfl/core/api/api_exception.dart';
 import 'package:qfl/core/l10n/error_labels.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
+import 'package:qfl/core/widgets/busy_filled_button.dart';
 import 'package:qfl/features/fantasy/my_team_providers.dart';
 import 'package:qfl/l10n/app_l10n.dart';
 
@@ -54,7 +55,7 @@ class _TeamCreationFormState extends ConsumerState<TeamCreationForm> {
         children: [
           Icon(
             Icons.groups_outlined,
-            size: 48,
+            size: AppSizes.emptyStateIcon,
             color: theme.colorScheme.onSurfaceVariant,
           ),
           const SizedBox(height: AppSpacing.lg),
@@ -91,9 +92,13 @@ class _TeamCreationFormState extends ConsumerState<TeamCreationForm> {
             onSubmitted: (_) => _submit(),
           ),
           const SizedBox(height: AppSpacing.lg),
-          FilledButton(
-            onPressed: _isBusy ? null : _submit,
-            child: Text(l10n.fantasyCreateTeamAction),
+          // `BusyFilledButton`, как в двух соседних формах: обычная кнопка
+          // на время запроса просто гаснет, и человек не видит, идёт ли
+          // отправка. Из трёх форм с одним полем эта осталась последней.
+          BusyFilledButton(
+            label: l10n.fantasyCreateTeamAction,
+            isBusy: _isBusy,
+            onPressed: _submit,
           ),
         ],
       ),

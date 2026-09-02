@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:qfl/core/auth/account_guard.dart';
 import 'package:qfl/core/router/app_routes.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
 import 'package:qfl/core/widgets/load_failure_view.dart';
@@ -97,18 +98,24 @@ class _LeagueScreenState extends ConsumerState<LeagueScreen> {
       appBar: AppBar(
         title: Text(league?.title(l10n) ?? l10n.leagueTitleFallback),
       ),
-      body: switch (table) {
-        AsyncData(:final value) => _Table(
-          leagueId: widget.leagueId,
-          table: value,
-          controller: _controller,
-        ),
-        AsyncError(:final error) => LoadFailureView(
-          error: error,
-          onRetry: () => ref.invalidate(leagueTableProvider(widget.leagueId)),
-        ),
-        _ => const Center(child: CircularProgressIndicator()),
-      },
+      // Гейт аккаунта нужен и здесь, хотя экран открывают из списка лиг,
+      // который уже за гейтом: на него ведёт вложенный адрес `/leagues/:id`,
+      // то есть попасть можно ссылкой снаружи и на web прямым адресом. Без
+      // гейта таблица приватной мини-лиги показалась бы вышедшему из аккаунта.
+      body: AccountGuard(
+        child: switch (table) {
+          AsyncData(:final value) => _Table(
+            leagueId: widget.leagueId,
+            table: value,
+            controller: _controller,
+          ),
+          AsyncError(:final error) => LoadFailureView(
+            error: error,
+            onRetry: () => ref.invalidate(leagueTableProvider(widget.leagueId)),
+          ),
+          _ => const Center(child: CircularProgressIndicator()),
+        },
+      ),
     );
   }
 }

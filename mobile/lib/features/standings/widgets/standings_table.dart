@@ -56,6 +56,10 @@ class StandingsTable extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
+    // Физика задаётся явно, иначе жест «потянуть вниз» не работает:
+    // `RefreshIndicator` не срабатывает, когда содержимое короче
+    // экрана и прокручивать нечего.
+    physics: const AlwaysScrollableScrollPhysics(),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

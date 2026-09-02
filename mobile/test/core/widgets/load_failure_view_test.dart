@@ -51,6 +51,32 @@ void main() {
     expect(find.text(l10n.retry), findsNothing);
   });
 
+  testWidgets('незнакомый код оставляет кнопку повтора', (tester) async {
+    // Глобальный обработчик бэкенда заворачивает в конверт `{code}` ЛЮБОЙ
+    // отказ, включая обычный 404 справочной части. Живой путь: битая ссылка на
+    // клуб (`qfl://teams/abc`) даёт `/teams/0` → 404 `{"code":"not_found"}`.
+    // По одному наличию конверта экран отнимал кнопку — и показывал при этом
+    // «Попробуйте ещё раз». Найдено pro-review всей ветки.
+    final l10n = await pumpFailure(
+      tester,
+      const ApiDomainError(code: 'not_found', statusCode: 404),
+    );
+
+    expect(find.text(l10n.retry), findsOneWidget);
+    expect(find.text(l10n.loadErrorTitle), findsOneWidget);
+  });
+
+  testWidgets('запасной код сервера тоже оставляет повтор', (tester) async {
+    // `error`/`domain_error` означают дефект на стороне сервера, а не действие
+    // пользователя, — то есть вторая попытка как раз может пройти.
+    final l10n = await pumpFailure(
+      tester,
+      const ApiDomainError(code: 'domain_error', statusCode: 400),
+    );
+
+    expect(find.text(l10n.retry), findsOneWidget);
+  });
+
   testWidgets('текст сервера пользователю не показывается', (tester) async {
     // `detail` русский, интерфейс казахский (§3.1) — поле для логов.
     await pumpFailure(
@@ -96,14 +122,20 @@ void main() {
     expect(find.text(l10n.retry), findsOneWidget);
   });
 
-  testWidgets('незнакомый код показывает общую подпись, а не пустоту',
+  testWidgets('незнакомый код показывает причину и выход, а не пустоту',
       (tester) async {
+    // Такое приходит при двух живых версиях приложения, когда сервер уже
+    // завёл новый отказ. Раньше здесь показывалась подпись `errorGeneric`
+    // БЕЗ кнопки повтора — то есть текст «попробуйте ещё раз» и никакой
+    // возможности попробовать. Теперь незнакомый код считается обычной
+    // неудачей загрузки: она объяснена и её можно повторить.
     final l10n = await pumpFailure(
       tester,
       const ApiDomainError(code: 'sudden_new_refusal', statusCode: 400),
     );
 
-    expect(find.text(l10n.errorGeneric), findsOneWidget);
+    expect(find.text(l10n.loadErrorTitle), findsOneWidget);
+    expect(find.text(l10n.retry), findsOneWidget);
   });
 
   testWidgets('кнопка повтора работает там, где она есть', (tester) async {

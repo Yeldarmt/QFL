@@ -131,6 +131,10 @@ class _LeagueList extends ConsumerWidget {
               ),
             )
           : ListView(
+            // Физика задаётся явно, иначе жест «потянуть вниз» не работает:
+            // `RefreshIndicator` не срабатывает, когда содержимое короче
+            // экрана и прокручивать нечего.
+            physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.only(bottom: AppSpacing.xl),
               children: [
                 SectionTitle(title: l10n.leaguesMiniSection),

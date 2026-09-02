@@ -2,9 +2,9 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qfl/core/cache/cache_database.dart';
+import 'package:qfl/core/time/live_polling.dart';
 import 'package:qfl/core/widgets/data_age_banner.dart';
 import 'package:qfl/core/widgets/external_link_button.dart';
-import 'package:qfl/features/matches/data/live_polling.dart';
 
 import '../../support/app_harness.dart';
 import '../../support/fake_backend.dart';

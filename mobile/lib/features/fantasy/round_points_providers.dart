@@ -2,11 +2,14 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qfl/api/export.dart';
+import 'package:qfl/core/api/api_exception.dart';
 import 'package:qfl/core/api/api_providers.dart';
 import 'package:qfl/core/api/retry_policy.dart';
+import 'package:qfl/core/auth/session_providers.dart';
+import 'package:qfl/core/time/live_polling.dart';
 import 'package:qfl/features/fantasy/data/round_breakdown.dart';
 import 'package:qfl/features/fantasy/data/round_points_repository.dart';
-import 'package:qfl/features/matches/data/live_polling.dart';
+
 
 /// Какую расшифровку смотрим: тур серии и чью команду.
 ///
@@ -45,7 +48,18 @@ class RoundPointsController extends AsyncNotifier<RoundBreakdown> {
   final PointsQuery query;
 
   @override
-  Future<RoundBreakdown> build() => _load();
+  Future<RoundBreakdown> build() {
+    // Сессия НАБЛЮДАЕТСЯ, а не просто читается, и это не формальность.
+    // Семейство keep-alive (у `.family` это значение по умолчанию), поэтому без
+    // подписки расшифровка предыдущего пользователя дожила бы до следующего
+    // входа: ключ семейства у своей команды одинаковый у всех — `team: null`,
+    // — и новый вошедший получил бы из кеша ЧУЖИЕ очки. То же правило уже
+    // записано в `myTeamProvider`, здесь оно было пропущено.
+    if (!ref.watch(sessionProvider)) {
+      return Future.error(const ApiBadStatus(statusCode: 401));
+    }
+    return _load();
+  }
 
   /// Перечитывает расшифровку с сервера.
   ///

@@ -46,8 +46,10 @@ class LeagueCard extends StatelessWidget {
             leading: _Emblem(league: league),
             title: Text(league.title(l10n)),
             subtitle: Text(
-              '${l10n.leagueMembers(league.membersCount)} · '
-              '${l10n.leagueMyPlace(league.myPlace)}',
+              l10n.leagueCardSummary(
+                l10n.leagueMembers(league.membersCount),
+                l10n.leagueMyPlace(league.myPlace),
+              ),
             ),
             trailing: const Icon(Icons.chevron_right),
           ),

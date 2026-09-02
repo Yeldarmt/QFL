@@ -69,7 +69,7 @@ class _JoinFormState extends ConsumerState<_JoinForm> {
         children: [
           Icon(
             Icons.vpn_key_outlined,
-            size: 48,
+            size: AppSizes.emptyStateIcon,
             color: theme.colorScheme.onSurfaceVariant,
           ),
           const SizedBox(height: AppSpacing.lg),

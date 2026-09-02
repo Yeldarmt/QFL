@@ -41,6 +41,10 @@ class LeagueStandingsTable extends StatelessWidget {
     final footer = this.footer;
 
     return ListView.separated(
+      // Физика задаётся явно, иначе жест «потянуть вниз» не работает:
+      // `RefreshIndicator` не срабатывает, когда содержимое короче
+      // экрана и прокручивать нечего.
+      physics: const AlwaysScrollableScrollPhysics(),
       controller: controller,
       itemCount: rows.length + (footer == null ? 1 : 2),
       separatorBuilder: (context, index) => const Divider(height: 1),

@@ -65,6 +65,10 @@ class _Player extends ConsumerWidget {
           child: RefreshIndicator(
             onRefresh: ref.read(playerProvider(playerId).notifier).refresh,
             child: ListView(
+              // Физика задаётся явно, иначе жест «потянуть вниз» не работает:
+              // `RefreshIndicator` не срабатывает, когда содержимое короче
+              // экрана и прокручивать нечего.
+              physics: const AlwaysScrollableScrollPhysics(),
               children: [
                 _Profile(player: profile),
                 const Divider(height: AppSpacing.xl),

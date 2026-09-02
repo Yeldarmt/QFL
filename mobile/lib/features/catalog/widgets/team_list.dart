@@ -19,6 +19,10 @@ class TeamList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListView.builder(
+    // Физика задаётся явно, иначе жест «потянуть вниз» не работает:
+    // `RefreshIndicator` не срабатывает, когда содержимое короче
+    // экрана и прокручивать нечего.
+    physics: const AlwaysScrollableScrollPhysics(),
         itemCount: teams.length,
         itemBuilder: (context, index) {
           final team = teams[index];

@@ -133,6 +133,10 @@ class _Breakdown extends StatelessWidget {
     }
 
     return ListView(
+      // Физика задаётся явно, иначе жест «потянуть вниз» не работает:
+      // `RefreshIndicator` не срабатывает, когда содержимое короче
+      // экрана и прокручивать нечего.
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.only(bottom: AppSpacing.xxl),
       children: [
         // «Ещё не считали» — не то же самое, что «набрал ноль»: итог нулём

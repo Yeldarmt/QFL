@@ -50,8 +50,12 @@ final routerProvider = Provider<GoRouter>((ref) {
       // то есть обрезанная в мессенджере ссылка. Открываем приложение как
       // обычно, а не показываем ошибку: ссылка привела, просто не сказала
       // куда.
+      //
+      // Сессия спрашивается заново, а не берётся из `start` выше: `start`
+      // посчитан один раз при сборке роутера, а между запуском и приходом
+      // ссылки человек мог войти — и тогда его дом уже фэнтези, а не матчи.
       if (state.uri.path.isEmpty || state.uri.path == '/') {
-        return start;
+        return AppRoutes.start(hasSession: ref.read(sessionProvider));
       }
 
       return null;
