@@ -9,6 +9,7 @@ import 'fantasy_round_short.dart';
 import 'match_list.dart';
 import 'points_adjustment.dart';
 import 'points_entry.dart';
+import 'reckoning.dart';
 import 'squad.dart';
 import 'team_ref.dart';
 
@@ -35,6 +36,7 @@ abstract class RoundPoints with _$RoundPoints {
     required PointsAdjustment? adjustment,
     required int? total,
     required int? rank,
+    required Reckoning? reckoning,
   }) = _RoundPoints;
   
   factory RoundPoints.fromJson(Map<String, Object?> json) => _$RoundPointsFromJson(json);

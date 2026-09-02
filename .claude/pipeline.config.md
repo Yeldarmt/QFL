@@ -19,8 +19,8 @@
 - dev: make up                 # web(8000) + worker + beat + postgres + redis; логи — make logs
 - build: docker compose build   # для landing: cd landing && yarn build
 - lint: docker compose exec -T web sh -c "ruff check . && ruff format --check ."   # baseline: 0
-- type_check: docker compose exec -T web mypy .   # baseline: 0 (замерено 2026-08-27, strict, 36 файлов)
-- test: docker compose exec -T web pytest         # baseline: 2 passed
+- type_check: docker compose exec -T web mypy .   # baseline: 0 (замерено 2026-09-01, strict, 162 файла)
+- test: docker compose exec -T web pytest         # baseline: 549 passed (замерено 2026-09-01, ~2 мин)
 - migrations_check: docker compose exec -T web python manage.py makemigrations --check --dry-run
 - schema: make schema          # OpenAPI → docs/openapi.yaml, источник правды контракта
 - gen_api: make gen-api        # Dart-клиент из OpenAPI; реализуется на W3
@@ -30,15 +30,16 @@ Per-context:
 |---|---|---|---|---|
 | backend | `ruff check . && ruff format --check .` | `mypy .` (strict, baseline 0) | `pytest` | `docker compose build` |
 | landing | — # TODO: подтвердить (нет eslint) | — # TODO: `vue-tsc` не установлен, добавить на W7 | — | `cd landing && yarn build` |
-| mobile | `flutter analyze` (very_good_analysis) | входит в analyze | `flutter test` | `flutter build` — с W3 |
+| mobile | `flutter analyze` (very_good_analysis, baseline 0 issues) | входит в analyze | `flutter test` (baseline 175 passed, 1 skipped, замерено 2026-09-01) | `flutter build` |
 
 ⚠ Монорепо полиглотное: единого скрипта, покрывающего все контексты, НЕТ — прогоняй команды того контекста, который менял этап. Молчаливый пропуск здесь возможен не через топологический порядок, а через «проверил backend, а менял landing».
 
 ## Dev server
 - url: http://localhost:8000          # Django: /api/docs/ (Swagger), /admin/, /api/v1/
 - url_landing: http://localhost:3000  # cd landing && yarn dev — поднимать только на W7
+- url_mobile_web: http://localhost:5000  # cd mobile && flutter run -d chrome --web-port=5000 — порт пиним, иначе devtools-verify не знает адрес
 - Держит dev-сервер оркестратор, субагент devtools-verify только подключается.
-- Flutter: Chrome DevTools MCP видит только web. Для рантайм-проверки мобильных экранов — `flutter run -d chrome` (web-таргет включить на W3) либо ручная проверка на симуляторе.
+- Flutter: Chrome DevTools MCP видит только web. Для рантайм-проверки экранов приложения — `flutter run -d chrome --web-port=5000` (web-таргет включён, `mobile/web/` на месте) либо ручная проверка на симуляторе/iPhone.
 
 ## Design sources of truth (figma-compare / figma-spec)
 - design_source: **none** # TODO: подтвердить. Figma-файла у задачи нет — ТЗ описывает экраны текстом (§8).

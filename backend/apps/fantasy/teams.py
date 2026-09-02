@@ -10,6 +10,7 @@
 """
 
 from dataclasses import dataclass
+from decimal import Decimal
 
 from django.db.models import QuerySet
 
@@ -24,7 +25,7 @@ from apps.fantasy.models import (
     FantasySquad,
     FantasyTeam,
 )
-from apps.fantasy.transfers import chip_of_round, free_transfers_for
+from apps.fantasy.transfers import chip_of_round, free_transfers_for, last_squad_before
 from apps.matches.models import Match
 
 
@@ -52,7 +53,8 @@ def create_team(user: User, series: FantasySeries, name: str) -> FantasyTeam:
 
     `budget_left` остаётся нулём и заполняется первой записью состава (`lineup._charge_budget`):
     остаток выводится из бюджета серии и цены набора, и выставить его заранее значило бы
-    завести второе место, знающее эту формулу.
+    завести второе место, знающее эту формулу. Наружу этот ноль не показывается —
+    `budget_left()` ниже отдаёт команде без состава весь бюджет серии.
     """
     if team_of(user, series) is not None:
         raise TeamExistsError(
@@ -158,24 +160,65 @@ class MyTeam:
 
     Открытых туров может не быть вовсе (серия закончилась) — тогда пусты и тур, и состав,
     и остаток трансферов. Ноль вместо `null` обещал бы, что бесплатных не осталось.
+
+    `transfer_baseline` — набор, ПРОТИВ которого движок считает дифф трансферов
+    (`transfers.last_squad_before`), то есть недостающий вход клиентского предпросмотра цены
+    (решение kickoff этапа 5 недели 6). Без него клиент знает цену только постфактум, из ответа
+    на `PUT`: сам состав тура для этого не годится — правки уже сделанные в этом туре в нём
+    учтены, и дифф против него посчитал бы вторые трансферы вместо всех. Пустой список —
+    честный ответ «сравнивать не с чем, это сбор команды», и он не то же самое, что `null`
+    «править нечего, открытых туров нет».
+
+    `budget_left` здесь своё, а не `team.budget_left`, и это не дубль поля, а разница между
+    хранимым и показываемым. В базе остаток заводится нулём и заполняется первой записью
+    состава (`create_team`, `lineup._charge_budget`) — до неё в поле стоит ноль, означающий
+    «ещё не считали». Отдать его как есть значило бы показать новому игроку «бюджет 0,0» на
+    экране, где §8 требует держать бюджет на виду: человек прочёл бы это как «денег нет»,
+    хотя не потратил ничего. Поэтому здесь ноль различается с потраченным до копейки
+    бюджетом — по наличию состава, а не по значению остатка.
     """
 
     team: FantasyTeam
     fantasy_round: FantasyRound | None
     squad: RoundSquad | None
     free_transfers: int | None
+    transfer_baseline: list[int] | None
     chip: str | None
+    budget_left: Decimal
+
+
+def budget_left(team: FantasyTeam) -> Decimal:
+    """Сколько у команды осталось на покупки.
+
+    Команда без единого состава не тратила ничего, и её остаток — весь бюджет серии.
+    Признак — наличие строк состава, а не нулевой остаток: собрать состав ровно на сто из ста
+    законно, и такая команда обязана показывать честный ноль.
+    """
+    if FantasySquad.objects.filter(team=team).exists():
+        return team.budget_left
+    return team.series.budget
 
 
 def my_team(team: FantasyTeam) -> MyTeam:
     """Собрать состояние команды на открытый тур серии."""
     fantasy_round = series_selectors.current_round(team.series)
+    remaining = budget_left(team)
     if fantasy_round is None:
-        return MyTeam(team=team, fantasy_round=None, squad=None, free_transfers=None, chip=None)
+        return MyTeam(
+            team=team,
+            fantasy_round=None,
+            squad=None,
+            free_transfers=None,
+            transfer_baseline=None,
+            chip=None,
+            budget_left=remaining,
+        )
     return MyTeam(
         team=team,
         fantasy_round=fantasy_round,
         squad=squad_of(team, fantasy_round),
         free_transfers=free_transfers_for(team, fantasy_round),
+        transfer_baseline=last_squad_before(team, fantasy_round),
         chip=chip_of_round(team, fantasy_round),
+        budget_left=remaining,
     )

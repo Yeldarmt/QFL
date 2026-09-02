@@ -251,22 +251,49 @@ def _previous_place(last: FantasyRound | None) -> Window | Value:
     )
 
 
+# Туры, которые уже играли: только у них «очки за тур» означают игру, а не пустую строку.
+#
+# Строка итога у тура появляется РАНЬШЕ, чем он начался: `recalculate_active_rounds` берёт
+# каждый незафиксированный тур (`recalculation.py:234`), включая открытый, и пишет команде
+# итог с ценой её трансферов — минус четыре очка за два трансфера появляются в базе за неделю
+# до первого матча. Поэтому «есть строка итога» и «тур играли» — разные вопросы, и таблица
+# лиги обязана спрашивать второй: иначе последним посчитанным туром для неё становится
+# ОТКРЫТЫЙ, очки за тур показываются нулём у всех, кроме заплативших за трансферы, а изменение
+# места считается против позапрошлого тура. Найдено на дев-фикстуре этапа 7 недели 6.
+PLAYED_STATUSES = (
+    FantasyRound.Status.LIVE,
+    FantasyRound.Status.PROVISIONAL,
+    FantasyRound.Status.FINAL,
+)
+
+
 def _last_scored_round(league: FantasyLeague) -> FantasyRound | None:
-    """Последний тур серии, по которому есть хоть один итог, — по дедлайну."""
+    """Последний уже сыгранный тур серии, по которому есть итоги, — по дедлайну.
+
+    `locked` в счёт не идёт наравне с `upcoming`: дедлайн прошёл, но матчи не начинались, и
+    очков за тур пока нет ни у кого.
+    """
     return (
-        FantasyRound.objects.filter(series_id=league.series_id, scores__isnull=False)
+        FantasyRound.objects.filter(
+            series_id=league.series_id,
+            scores__isnull=False,
+            status__in=PLAYED_STATUSES,
+        )
         .order_by("-deadline_at", "-round")
         .first()
     )
 
 
 def _previous_scored_round(last: FantasyRound | None) -> FantasyRound | None:
-    """Тур с итогами, стоящий в календаре перед `last`."""
+    """Сыгранный тур с итогами, стоящий в календаре перед `last`."""
     if last is None:
         return None
     return (
         FantasyRound.objects.filter(
-            series_id=last.series_id, scores__isnull=False, deadline_at__lt=last.deadline_at
+            series_id=last.series_id,
+            scores__isnull=False,
+            status__in=PLAYED_STATUSES,
+            deadline_at__lt=last.deadline_at,
         )
         .order_by("-deadline_at", "-round")
         .first()

@@ -57,3 +57,17 @@ class ConfigController extends AsyncNotifier<Cached<Config>>
   static Config _decode(Object? json) =>
       Config.fromJson(json! as Map<String, Object?>);
 }
+
+/// Показывать ли логотипы клубов.
+///
+/// Флаг — рубильник перед публикацией в сторах (§5.2): бэкенд при выключенном
+/// флаге не отдаёт ссылку вовсе, но клиент не должен зависеть от того, что
+/// сервер уже обновлён. Конфиг не доехал — логотипов нет, монограмма
+/// показывается сразу, а не после ответа (старт экранами конфига не гейтится).
+///
+/// Живёт рядом с конфигом, а не в справочнике клубов: это поле `/config/`, и
+/// спрашивают о нём все экраны, где вообще появляется клуб, — от таблицы до
+/// прайс-листа фэнтези.
+final clubLogosEnabledProvider = Provider<bool>(
+  (ref) => ref.watch(configProvider).value?.value.clubLogosEnabled ?? false,
+);

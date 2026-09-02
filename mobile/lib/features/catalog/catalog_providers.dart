@@ -5,7 +5,6 @@ import 'package:qfl/core/api/retry_policy.dart';
 import 'package:qfl/core/cache/cache_first_load.dart';
 import 'package:qfl/core/cache/cache_providers.dart';
 import 'package:qfl/core/cache/cached.dart';
-import 'package:qfl/core/config/config_provider.dart';
 import 'package:qfl/core/settings/settings_providers.dart';
 import 'package:qfl/features/catalog/data/catalog_repository.dart';
 
@@ -142,13 +141,3 @@ class PlayerController extends AsyncNotifier<Cached<PlayerWithSeasonStats>>
   Future<Cached<PlayerWithSeasonStats>> fetch() =>
       _repository.fetchPlayer(playerId);
 }
-
-/// Показывать ли логотипы клубов.
-///
-/// Флаг — рубильник перед публикацией в сторах (§5.2): бэкенд при выключенном
-/// флаге не отдаёт ссылку вовсе, но клиент не должен зависеть от того, что
-/// сервер уже обновлён. Конфиг не доехал — логотипов нет, монограмма
-/// показывается сразу, а не после ответа (старт экранами конфига не гейтится).
-final clubLogosEnabledProvider = Provider<bool>(
-  (ref) => ref.watch(configProvider).value?.value.clubLogosEnabled ?? false,
-);

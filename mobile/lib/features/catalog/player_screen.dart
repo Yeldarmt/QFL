@@ -6,12 +6,12 @@ import 'package:qfl/core/cache/cached.dart';
 import 'package:qfl/core/l10n/enum_labels.dart';
 import 'package:qfl/core/router/app_routes.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
+import 'package:qfl/core/widgets/club_logo.dart';
 import 'package:qfl/core/widgets/data_age_banner.dart';
 import 'package:qfl/core/widgets/fact_row.dart';
 import 'package:qfl/core/widgets/load_failure_view.dart';
 import 'package:qfl/core/widgets/status_view.dart';
 import 'package:qfl/features/catalog/catalog_providers.dart';
-import 'package:qfl/features/catalog/widgets/club_logo.dart';
 import 'package:qfl/features/catalog/widgets/season_stats_table.dart';
 import 'package:qfl/l10n/app_l10n.dart';
 
@@ -65,6 +65,10 @@ class _Player extends ConsumerWidget {
           child: RefreshIndicator(
             onRefresh: ref.read(playerProvider(playerId).notifier).refresh,
             child: ListView(
+              // Физика задаётся явно, иначе жест «потянуть вниз» не работает:
+              // `RefreshIndicator` не срабатывает, когда содержимое короче
+              // экрана и прокручивать нечего.
+              physics: const AlwaysScrollableScrollPhysics(),
               children: [
                 _Profile(player: profile),
                 const Divider(height: AppSpacing.xl),

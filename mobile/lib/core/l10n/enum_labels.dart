@@ -80,3 +80,45 @@ extension TournamentKindLabel on TournamentKindEnum {
         TournamentKindEnum.$unknown => l10n.unknownCode,
       };
 }
+
+/// Название фишки (§4.1).
+///
+/// В ядре, а не в листе фишек: с экраном очков её называют два экрана — лист
+/// включения и строка сыгранной фишки в расшифровке, — и вторая копия `switch`
+/// разошлась бы с первой на переименовании.
+extension ChipLabel on ChipEnum {
+  /// Название фишки на текущем языке.
+  String label(AppL10n l10n) => switch (this) {
+        ChipEnum.tripleCaptain => l10n.fantasyChipTripleCaptain,
+        ChipEnum.benchBoost => l10n.fantasyChipBenchBoost,
+        ChipEnum.wildcard => l10n.fantasyChipWildcard,
+        ChipEnum.$unknown => l10n.unknownCode,
+      };
+}
+
+/// Статус тура фэнтези (§4.3): что сейчас с его очками.
+extension FantasyRoundStatusLabel on FantasyRoundStatusEnum {
+  /// Короткая подпись статуса.
+  String label(AppL10n l10n) => switch (this) {
+        FantasyRoundStatusEnum.upcoming => l10n.fantasyRoundStatusUpcoming,
+        FantasyRoundStatusEnum.locked => l10n.fantasyRoundStatusLocked,
+        FantasyRoundStatusEnum.live => l10n.fantasyRoundStatusLive,
+        FantasyRoundStatusEnum.provisional =>
+          l10n.fantasyRoundStatusProvisional,
+        FantasyRoundStatusEnum.valueFinal => l10n.fantasyRoundStatusFinal,
+        FantasyRoundStatusEnum.$unknown => l10n.unknownCode,
+      };
+
+  /// Что статус означает для очков; `null` — объяснять нечего.
+  ///
+  /// Есть не у всех: «открыт» и «закрыт» говорят о правках состава, а не об
+  /// очках, и на экране очков объяснять там нечего — до первого матча их просто
+  /// нет.
+  String? body(AppL10n l10n) => switch (this) {
+        FantasyRoundStatusEnum.live => l10n.fantasyRoundStatusLiveBody,
+        FantasyRoundStatusEnum.provisional =>
+          l10n.fantasyRoundStatusProvisionalBody,
+        FantasyRoundStatusEnum.valueFinal => l10n.fantasyRoundStatusFinalBody,
+        _ => null,
+      };
+}

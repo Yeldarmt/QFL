@@ -23,7 +23,7 @@ from django.db.models import Sum
 from django.utils import timezone
 
 from apps.fantasy.adjustments import active_adjustments
-from apps.fantasy.lineup import effective_squad
+from apps.fantasy.lineup import Substitution, effective_squad
 from apps.fantasy.models import (
     FantasyPointsEntry,
     FantasyRound,
@@ -291,19 +291,44 @@ def _write_scores(
                 adjustment=score.adjustment,
                 total=score.total,
                 rank=ranks[team_id],
+                # Расклад зачёта пишется вместе с итогом и переписывается на каждом тике —
+                # он такой же результат пересчёта, как сами очки, и разойтись с ними не
+                # может по построению (решение kickoff этапа 6 недели 6). Список
+                # сортируется: строка итога не должна отличаться от прошлой порядком
+                # множества, иначе `updated_at` дёргался бы на каждом тике без изменений.
+                counted_ids=sorted(score.counted),
+                captain_id=score.captain_id,
+                captain_multiplier=score.captain_multiplier,
+                # Ключи `player_out`/`player_in`, а не `out`/`in`: из контракта генерируется
+                # Dart-клиент, а `in` в Dart — зарезервированное слово.
+                substitutions=[
+                    {"player_out": sub.out_player_id, "player_in": sub.in_player_id}
+                    for sub in score.substitutions
+                ],
             )
             for team_id, score in scored.items()
         ],
         update_conflicts=True,
         unique_fields=["team", "round"],
-        update_fields=["points", "transfer_cost", "adjustment", "total", "rank", "updated_at"],
+        update_fields=[
+            "points",
+            "transfer_cost",
+            "adjustment",
+            "total",
+            "rank",
+            "counted_ids",
+            "captain",
+            "captain_multiplier",
+            "substitutions",
+            "updated_at",
+        ],
     )
     FantasyRoundScore.objects.filter(round=fantasy_round).exclude(
         team_id__in=scored.keys()
     ).delete()
     return (
         {team_id: score.total for team_id, score in scored.items()},
-        sum(score.substitutions for score in scored.values()),
+        sum(len(score.substitutions) for score in scored.values()),
     )
 
 
@@ -334,13 +359,22 @@ def _ranks(totals: dict[int, int]) -> dict[int, int]:
 
 @dataclass(frozen=True, slots=True)
 class TeamScore:
-    """Итог одной команды за тур: заработанное игроками и то, что идёт в таблицу."""
+    """Итог одной команды за тур: заработанное игроками, расклад зачёта и то, что в таблицу.
+
+    Расклад (`counted`, `captain_id`, `captain_multiplier`, `substitutions`) не украшение
+    итога, а его объяснение: расшифровка §4.3 обязана показать строки, складывающиеся ровно
+    в `total`, и без него клиент не знает, чьи начисления в сумму вошли (решение kickoff
+    этапа 6 недели 6).
+    """
 
     points: int
     transfer_cost: int
     adjustment: int
     total: int
-    substitutions: int
+    counted: frozenset[int]
+    captain_id: int | None
+    captain_multiplier: int
+    substitutions: tuple[Substitution, ...]
 
 
 def _team_scores(
@@ -398,7 +432,12 @@ def _team_scores(
             transfer_cost=cost,
             adjustment=adjustment,
             total=points + captain_bonus - cost + adjustment,
-            substitutions=len(squad.substitutions),
+            counted=squad.counted,
+            captain_id=squad.captain_id,
+            # Множитель без капитана — единица: удвоения не было, и двойка в этой строке
+            # заставила бы расшифровку показать бонус там, где его не начисляли.
+            captain_multiplier=squad.captain_multiplier if squad.captain_id else 1,
+            substitutions=squad.substitutions,
         )
 
     # Команда с корректировкой, но без состава в этом туре: заведена, играть начнёт позже, а
@@ -408,7 +447,14 @@ def _team_scores(
         if team_id in scores or not adjustment:
             continue
         scores[team_id] = TeamScore(
-            points=0, transfer_cost=0, adjustment=adjustment, total=adjustment, substitutions=0
+            points=0,
+            transfer_cost=0,
+            adjustment=adjustment,
+            total=adjustment,
+            counted=frozenset(),
+            captain_id=None,
+            captain_multiplier=1,
+            substitutions=(),
         )
     return scores
 

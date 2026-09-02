@@ -1,11 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:qfl/core/auth/session_providers.dart';
+import 'package:qfl/core/deeplinks/deep_link.dart';
 import 'package:qfl/core/router/app_routes.dart';
 import 'package:qfl/core/router/app_shell.dart';
+import 'package:qfl/core/router/route_not_found_screen.dart';
+import 'package:qfl/features/auth/sign_in_screen.dart';
 import 'package:qfl/features/catalog/player_screen.dart';
 import 'package:qfl/features/catalog/team_screen.dart';
 import 'package:qfl/features/fantasy/fantasy_screen.dart';
+import 'package:qfl/features/fantasy/points_screen.dart';
+import 'package:qfl/features/leagues/join_league_screen.dart';
+import 'package:qfl/features/leagues/league_screen.dart';
 import 'package:qfl/features/leagues/leagues_screen.dart';
 import 'package:qfl/features/matches/match_screen.dart';
 import 'package:qfl/features/matches/matches_screen.dart';
@@ -19,20 +26,115 @@ import 'package:qfl/features/standings/standings_screen.dart';
 /// строки из `AppL10n` в своих `build`, а пересборка роутера сбросила бы
 /// открытые экраны.
 final routerProvider = Provider<GoRouter>((ref) {
+  // `ref.read`, а не `ref.watch`: значение нужно один раз, на старте.
+  // Подписка пересоздавала бы роутер при входе и выходе, сбрасывая открытые
+  // экраны — то же, от чего оберегает комментарий у самого провайдера.
+  //
+  // Пришедший диплинк стартовый экран НЕ перебивает: `go_router` берёт
+  // `initialLocation` только когда платформа не дала адреса
+  // (`_effectiveInitialLocation`), а ссылка его даёт.
+  final start = AppRoutes.start(hasSession: ref.read(sessionProvider));
+
   return GoRouter(
-    // Фэнтези — первый таб (§8), но стартовый экран недели 3 — «Матчи»:
-    // до недели 6 в фэнтези заглушка, и открывать приложение в неё значит
-    // показывать «раздел в разработке» вместо содержимого.
-    initialLocation: AppRoutes.matches,
+    initialLocation: start,
+    redirect: (context, state) {
+      // Ссылка своей схемы приходит целиком, и её надо привести к адресу
+      // экрана: у `qfl://leagues/join/ABC` первый сегмент пути съеден
+      // authority.
+      final target = deepLinkLocation(state.uri);
+      if (target != null) {
+        return target;
+      }
+
+      // Адрес без пути экрана не называет — так выглядит `qfl://` без хвоста,
+      // то есть обрезанная в мессенджере ссылка. Открываем приложение как
+      // обычно, а не показываем ошибку: ссылка привела, просто не сказала
+      // куда.
+      //
+      // Сессия спрашивается заново, а не берётся из `start` выше: `start`
+      // посчитан один раз при сборке роутера, а между запуском и приходом
+      // ссылки человек мог войти — и тогда его дом уже фэнтези, а не матчи.
+      if (state.uri.path.isEmpty || state.uri.path == '/') {
+        return AppRoutes.start(hasSession: ref.read(sessionProvider));
+      }
+
+      return null;
+    },
+    // Схема `qfl://` зарегистрирована без ограничения пути, поэтому приложение
+    // открывает любая ссылка этой схемы, а не только приглашение. Без своего
+    // экрана неизвестный адрес показал бы отладочную страницу `go_router`.
+    errorBuilder: (context, state) => const RouteNotFoundScreen(),
     routes: [
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) =>
             AppShell(navigationShell: navigationShell),
         branches: [
-          _branch(AppRoutes.fantasy, const FantasyScreen()),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.fantasy,
+                builder: (context, state) => const FantasyScreen(),
+                routes: [
+                  GoRoute(
+                    // Относительным путём: `go_router` склеит его с
+                    // родительским в AppRoutes.fantasyPoints.
+                    path: 'points',
+                    builder: (context, state) => const PointsScreen(),
+                  ),
+                ],
+              ),
+            ],
+          ),
           _branch(AppRoutes.matches, const MatchesScreen()),
           _branch(AppRoutes.standings, const StandingsScreen()),
-          _branch(AppRoutes.leagues, const LeaguesScreen()),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.leagues,
+                builder: (context, state) => const LeaguesScreen(),
+                routes: [
+                  GoRoute(
+                    // Вступление объявлено РАНЬШЕ шаблона с идентификатором:
+                    // `go_router` разбирает подроуты по порядку, и «join»
+                    // иначе попал бы в `:id` — то есть ссылка-приглашение
+                    // открывала бы таблицу несуществующей лиги.
+                    path: 'join',
+                    builder: (context, state) => const JoinLeagueScreen(),
+                  ),
+                  GoRoute(
+                    // Адрес ссылки-приглашения (§4.4). Отдельным роутом, а не
+                    // подроутом `join`: код подставляется в ту же форму, а
+                    // вложенность положила бы её экраном поверх пустой формы.
+                    //
+                    // Код не проверяется здесь ничем: длину и алфавит знает
+                    // сервер (§11 — валидация на бэкенде), и битый код обязан
+                    // доехать до формы, чтобы она показала отказ, а не
+                    // упереться в несовпадение роута.
+                    path: 'join/:code',
+                    builder: (context, state) =>
+                        JoinLeagueScreen(code: state.pathParameters['code']),
+                  ),
+                  GoRoute(
+                    // Относительными путями: `go_router` склеит их с
+                    // родительским в AppRoutes.league/leagueTeamPoints.
+                    path: ':id',
+                    builder: (context, state) =>
+                        LeagueScreen(leagueId: _idOf(state, 'id')),
+                    routes: [
+                      GoRoute(
+                        path: 'points/:team',
+                        // Тот же экран очков, что и у своей команды, — с чужой
+                        // командой параметром (§4.3). Второго экрана для того
+                        // же не заводим: этап 6 оставил параметр под лиги.
+                        builder: (context, state) =>
+                            PointsScreen(team: _idOf(state, 'team')),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          ),
           StatefulShellBranch(
             routes: [
               GoRoute(
@@ -50,6 +152,12 @@ final routerProvider = Provider<GoRouter>((ref) {
             ],
           ),
         ],
+      ),
+      GoRoute(
+        // Вход живёт поверх оболочки, а не в табе: его открывает любой экран,
+        // потребовавший аккаунт, и возврат должен вести обратно туда же.
+        path: AppRoutes.signIn,
+        builder: (context, state) => const SignInScreen(),
       ),
       GoRoute(
         path: AppRoutes.teamPattern,
@@ -78,6 +186,14 @@ final routerProvider = Provider<GoRouter>((ref) {
     ],
   );
 });
+
+/// Числовой параметр пути или `0`, если он не число.
+///
+/// Нечисловой идентификатор — это битая ссылка (диплинк, ручной ввод), а не
+/// сбой: экран покажет, что такой лиги или команды нет, вместо падения роутера.
+/// Тот же приём, что у клуба, матча и игрока.
+int _idOf(GoRouterState state, String name) =>
+    int.tryParse(state.pathParameters[name] ?? '') ?? 0;
 
 /// Ветка нижней навигации из одного экрана.
 StatefulShellBranch _branch(String path, Widget screen) => StatefulShellBranch(

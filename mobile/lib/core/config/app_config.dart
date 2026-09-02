@@ -14,6 +14,25 @@ abstract final class AppConfig {
     defaultValue: 'http://localhost:8000',
   );
 
+  /// Начало ссылки-приглашения в мини-лигу, до кода (§4.4).
+  ///
+  /// Здесь сборочная константа, а НЕ поле в `/config/`, и это обратно решению
+  /// недели 6 про `apple_sign_in_enabled` — обратно осознанно. Там источником
+  /// истины был сервер; здесь хост зашит в скомпилированные `intent-filter`
+  /// (Android) и `CFBundleURLTypes` (iOS), сервер сменить его не может, и
+  /// присланный сервером другой хост дал бы ссылку, которая молча не открывает
+  /// приложение.
+  ///
+  /// По умолчанию — своя схема: она работает на устройстве без домена, без
+  /// Apple Team ID и без релизного ключа, которых у проекта пока нет. Когда
+  /// появится домен (лендинг недели 7), сборка получит
+  /// `--dart-define=QFL_INVITE_LINK_BASE=https://<домен>/leagues/join/`, а
+  /// разбор ссылки не изменится: `deepLinkLocation` читает путь, а не схему.
+  static const inviteLinkBase = String.fromEnvironment(
+    'QFL_INVITE_LINK_BASE',
+    defaultValue: 'qfl://leagues/join/',
+  );
+
   /// Сколько ждём установления соединения.
   static const connectTimeout = Duration(seconds: 10);
 

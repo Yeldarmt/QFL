@@ -24,7 +24,7 @@ from apps.fantasy.models import (
     FantasySeries,
 )
 from apps.fantasy.recalculation import derive_status, recalculate_round
-from apps.matches.models import Match, MatchEvent
+from apps.matches.models import Lineup, Match, MatchEvent
 from apps.providers.capabilities import RuleCode
 from tests.conftest import Squad
 
@@ -574,3 +574,102 @@ def test_round_rank_follows_the_totals_after_a_void(
         FantasyRoundScore.objects.filter(round=fantasy_round).values_list("team_id", "rank")
     )
     assert places[leader.pk] == places[outsider.pk] == 1
+
+
+@pytest.mark.django_db
+def test_the_reckoning_records_who_was_counted_and_whose_points_doubled(
+    match: Match,
+    fantasy_round: FantasyRound,
+    squad: Squad,
+    home_team: Team,
+    fantasy_team_factory: Any,
+) -> None:
+    """Расклад зачёта сохраняется вместе с итогом (решение kickoff этапа 6 недели 6).
+
+    Без него расшифровка §4.3 недостижима: начисления приходят всем пятнадцати игрокам, а в
+    итог идут очки одиннадцати, и вывести на клиенте, какие это одиннадцать, нельзя — их
+    решают правила игры, которые §11 держит на сервере.
+    """
+    starters = squad.eleven(home_team)
+    benched = squad.add(home_team, Player.Position.MIDFIELDER)
+    FantasyRoundMatch.objects.create(round=fantasy_round, match=match)
+    team = fantasy_team_factory(
+        fantasy_round, tuple(starters), (benched,), captain=starters[0], vice_captain=starters[1]
+    )
+
+    recalculate_round(fantasy_round)
+
+    score = FantasyRoundScore.objects.get(round=fantasy_round, team=team)
+    assert score.counted_ids == sorted(player.pk for player in starters)
+    assert score.captain_id == starters[0].pk
+    assert score.captain_multiplier == 2
+    assert score.substitutions == []
+    # Скамейка своё заработала, но в зачёт не попала: расшифровка обязана показать и то, и
+    # другое — иначе очки игрока выглядели бы потерянными.
+    assert FantasyPointsEntry.objects.filter(round=fantasy_round, player=benched).exists()
+
+
+@pytest.mark.django_db
+def test_the_reckoning_names_the_autosub_and_the_stand_in_captain(
+    match: Match,
+    fantasy_round: FantasyRound,
+    squad: Squad,
+    home_team: Team,
+    fantasy_team_factory: Any,
+) -> None:
+    """Вышедший по автозамене виден вышедшим, а повязка ушла вице-капитану (§4.1).
+
+    Критерий приёмки этапа 6: очки игрока, который на поле не выходил, в расшифровке не
+    должны выглядеть просто пропавшими — расклад называет и того, кто их не принёс, и того,
+    кто занял его место.
+    """
+    starters = squad.eleven(home_team)
+    absent = starters[-1]
+    stand_in = squad.add(home_team, Player.Position.FORWARD)
+    # В заявке на матч его нет вовсе — то есть на поле он не выходил.
+    Lineup.objects.filter(match=match, player=absent).delete()
+    FantasyRoundMatch.objects.create(round=fantasy_round, match=match)
+    team = fantasy_team_factory(
+        fantasy_round, tuple(starters), (stand_in,), captain=absent, vice_captain=starters[0]
+    )
+
+    recalculate_round(fantasy_round)
+
+    score = FantasyRoundScore.objects.get(round=fantasy_round, team=team)
+    assert score.substitutions == [{"player_out": absent.pk, "player_in": stand_in.pk}]
+    assert absent.pk not in score.counted_ids
+    assert stand_in.pk in score.counted_ids
+    # Капитан на поле не вышел — удваивается вице-капитан, и расклад называет именно его.
+    assert score.captain_id == starters[0].pk
+
+
+@pytest.mark.django_db
+def test_the_reckoning_is_rewritten_on_every_run_not_accumulated(
+    match: Match,
+    fantasy_round: FantasyRound,
+    squad: Squad,
+    home_team: Team,
+    fantasy_team_factory: Any,
+) -> None:
+    """Расклад — выход пересчёта, а не его память.
+
+    Инвариант `lineup`: эффективный состав вычисляется каждый раз заново. Сохранённый
+    расклад его не нарушает ровно потому, что переписывается на каждом тике вместе с
+    очками, а обратно во вход пересчёта не читается. Проверяется тем же способом, что и
+    идемпотентность начислений: повтор на изменившихся данных даёт новый ответ, а не сумму
+    старого с новым.
+    """
+    starters = squad.eleven(home_team)
+    stand_in = squad.add(home_team, Player.Position.FORWARD)
+    FantasyRoundMatch.objects.create(round=fantasy_round, match=match)
+    team = fantasy_team_factory(fantasy_round, tuple(starters), (stand_in,), captain=starters[0])
+
+    recalculate_round(fantasy_round)
+    assert FantasyRoundScore.objects.get(round=fantasy_round, team=team).substitutions == []
+
+    # Источник прислал правку заявки: игрок, считавшийся сыгравшим, на поле не выходил.
+    Lineup.objects.filter(match=match, player=starters[-1]).delete()
+    recalculate_round(fantasy_round)
+
+    score = FantasyRoundScore.objects.get(round=fantasy_round, team=team)
+    assert score.substitutions == [{"player_out": starters[-1].pk, "player_in": stand_in.pk}]

@@ -21,6 +21,10 @@ class SquadList extends StatelessWidget {
     final groups = groupByPosition(players, (player) => player.position);
 
     return ListView.builder(
+      // Физика задаётся явно, иначе жест «потянуть вниз» не работает:
+      // `RefreshIndicator` не срабатывает, когда содержимое короче
+      // экрана и прокручивать нечего.
+      physics: const AlwaysScrollableScrollPhysics(),
       itemCount: groups.length,
       itemBuilder: (context, index) {
         final (position, group) = groups[index];

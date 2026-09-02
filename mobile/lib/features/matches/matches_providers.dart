@@ -9,7 +9,7 @@ import 'package:qfl/core/cache/cache_providers.dart';
 import 'package:qfl/core/cache/cached.dart';
 import 'package:qfl/core/config/config_provider.dart';
 import 'package:qfl/core/settings/settings_providers.dart';
-import 'package:qfl/features/matches/data/live_polling.dart';
+import 'package:qfl/core/time/live_polling.dart';
 import 'package:qfl/features/matches/data/matches_repository.dart';
 
 /// Репозиторий матчей.

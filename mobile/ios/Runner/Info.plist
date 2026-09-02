@@ -18,6 +18,33 @@
 	<string>qfl</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
+	<!-- Схема ссылки-приглашения в мини-лигу (§4.4): qfl://leagues/join/<код>.
+	     Своя схема, а не Universal Links, потому что associated domains
+	     сегодня объявить нечем: у проекта нет ни домена, ни Apple Team ID
+	     (QFL_APPLE_CLIENT_IDS на бэкенде пуст), а файл
+	     apple-app-site-association надо разместить на домене, которого нет.
+	     Когда домен появится (лендинг недели 7), рядом заводится
+	     Runner.entitlements с com.apple.developer.associated-domains, а разбор
+	     ссылки в приложении не меняется — он читает путь, а не схему.
+
+	     Ключа FlutterDeepLinkingEnabled здесь нет намеренно: при отсутствии
+	     ключа FlutterSharedApplication.isFlutterDeepLinkingEnabled возвращает
+	     YES, то есть доставка ссылок и так включена, а URL доводит до роутера
+	     FlutterSceneDelegate (scene:openURLContexts:), от которого наследует
+	     SceneDelegate.swift. -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>CFBundleURLName</key>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>qfl</string>
+			</array>
+		</dict>
+	</array>
 	<key>CFBundleShortVersionString</key>
 	<string>$(FLUTTER_BUILD_NAME)</string>
 	<key>CFBundleSignature</key>

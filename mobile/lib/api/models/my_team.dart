@@ -37,6 +37,10 @@ abstract class MyTeam with _$MyTeam {
     @JsonKey(name: 'free_transfers')
     required int? freeTransfers,
 
+    /// Набор игроков, против которого считается дифф трансферов открытого тура. Пустой список — сравнивать не с чем, состав собирается впервые; null — открытых туров нет. Разбор — в докстроке `teams.MyTeam`.
+    @JsonKey(name: 'transfer_baseline')
+    required List<int>? transferBaseline,
+
     /// Фишка открытого тура.
     ///
     /// * `triple_captain` - Тройной капитан.

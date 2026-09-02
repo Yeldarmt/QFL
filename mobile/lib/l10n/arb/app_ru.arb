@@ -1,44 +1,51 @@
 {
   "@@locale": "ru",
-
   "appTitle": "QFL",
-
   "navFantasy": "Фэнтези",
   "navMatches": "Матчи",
   "navStandings": "Таблица",
   "navLeagues": "Лиги",
   "navProfile": "Профиль",
-
-  "comingSoonTitle": "Скоро",
-  "comingSoonBody": "Этот раздел в разработке.",
-
+  "accountRequiredTitle": "Нужен аккаунт",
+  "accountRequiredBody": "Фэнтези и лиги открываются после входа. Матчи и таблица доступны и без аккаунта.",
+  "accountRequiredAction": "Войти",
+  "signInTitle": "Вход",
+  "signInPhoneLabel": "Номер телефона",
+  "signInPhoneHint": "+7 701 234 56 78",
+  "signInPhoneHelp": "Пришлём код в SMS",
+  "signInRequestCode": "Отправить код",
+  "signInCodeTitle": "Введите код",
+  "signInCodeSentTo": "Код отправлен на {phone}",
+  "signInChangePhone": "Изменить номер",
+  "signInCodeLabel": "Код из SMS",
+  "signInSubmit": "Войти",
+  "signInResend": "Выслать код ещё раз",
+  "signInResendIn": "Повтор через {seconds} с",
+  "signInFailed": "Не удалось войти. Попробуйте позже",
+  "profileAccountSectionTitle": "Аккаунт",
+  "profilePhoneTitle": "Телефон",
+  "profileSignOut": "Выйти из аккаунта",
   "languageSectionTitle": "Язык",
   "languageNameKk": "Қазақша",
   "languageNameRu": "Русский",
   "languageNameEn": "English",
-
   "languagePromptTitle": "Выберите язык",
   "languagePromptBody": "Приложение открывается на казахском. При желании переключите язык.",
   "languagePromptConfirm": "Продолжить",
-
   "profileTitle": "Профиль",
   "glyphProbeTitle": "Проба шрифта",
   "glyphProbeBody": "Если видны все буквы, шрифт подключён верно.",
-
   "unknownCode": "Неизвестно",
-
   "matchStatusScheduled": "Не начался",
   "matchStatusLive": "Идёт",
   "matchStatusHalftime": "Перерыв",
   "matchStatusFinished": "Завершён",
   "matchStatusPostponed": "Перенесён",
   "matchStatusTechnicalDefeat": "Техническое поражение",
-
   "positionGoalkeeper": "Вратарь",
   "positionDefender": "Защитник",
   "positionMidfielder": "Полузащитник",
   "positionForward": "Нападающий",
-
   "eventGoal": "Гол",
   "eventPenaltyGoal": "Забитый пенальти",
   "eventPenaltyMissed": "Незабитый пенальти",
@@ -47,30 +54,24 @@
   "eventSecondYellow": "Вторая жёлтая карточка",
   "eventRedCard": "Красная карточка",
   "eventSubstitution": "Замена",
-
   "fieldTypeNatural": "Естественный газон",
   "fieldTypeArtificial": "Искусственный газон",
   "fieldTypeHybrid": "Гибридный газон",
-
   "tournamentKindLeague": "Лига",
   "tournamentKindCup": "Кубок",
-
   "roundLabel": "{round} тур",
   "matchMinute": "{minute}′",
   "matchTimeTbd": "Время уточняется",
-
   "dataAsOf": "Данные от {time}",
   "offlineTitle": "Нет соединения",
   "offlineBody": "Проверьте интернет и повторите попытку.",
   "loadErrorTitle": "Не удалось загрузить данные",
   "loadErrorBody": "Сервер не ответил. Попробуйте позже.",
   "retry": "Повторить",
-
   "calendarEmptyTitle": "Календаря пока нет",
   "calendarEmptyBody": "Расписание сезона ещё не опубликовано.",
   "scheduleTbdTitle": "Расписание уточняется",
   "scheduleTbdBody": "Матчи этого тура ещё не опубликованы.",
-
   "standingsColumnClub": "Клуб",
   "standingsColumnPlayed": "М",
   "standingsColumnWins": "В",
@@ -81,19 +82,15 @@
   "standingsColumnGoalDifference": "РМ",
   "standingsColumnPoints": "О",
   "standingsColumnForm": "Форма",
-
   "formLetterWin": "W",
   "formLetterDraw": "D",
   "formLetterLoss": "L",
   "formWin": "Победа",
   "formDraw": "Ничья",
   "formLoss": "Поражение",
-
   "standingsEmptyTitle": "Таблицы пока нет",
   "standingsEmptyBody": "Таблица заполнится после старта сезона.",
-
   "teamTitle": "Клуб",
-
   "standingsSegmentTable": "Таблица",
   "standingsSegmentClubs": "Клубы",
   "teamsEmptyTitle": "Клубов нет",
@@ -121,7 +118,6 @@
   "statCleanSheets": "Сухие матчи",
   "statGoalsConceded": "Пропущенные голы",
   "valueMissing": "—",
-
   "leagueSeasonSummary": "{league} · {season}",
   "matchScore": "{home}:{away}",
   "matchTitle": "Матч",
@@ -149,5 +145,640 @@
   "lineupCaptain": "Капитан",
   "substitutionIn": "Вышел на поле",
   "substitutionOut": "Ушёл с поля",
-  "statSubstitutions": "Замены"
+  "statSubstitutions": "Замены",
+  "errorSquadSize": "В составе должно быть 15 игроков",
+  "errorSquadBench": "На скамейке должно быть 4 игрока",
+  "errorSquadDuplicate": "Игрок не может занимать в составе два места",
+  "errorSquadScheme": "Такая схема не подходит: нужен 1 вратарь, не меньше 3 защитников и хотя бы 1 нападающий",
+  "errorSquadInvalid": "Состав не проходит по правилам",
+  "errorFormationInvalid": "Стартовая одиннадцатка или капитан выбраны неверно",
+  "errorPlayerNotInSeries": "Этого игрока нет в серии",
+  "errorBudgetExceeded": "Не хватает бюджета",
+  "errorClubLimit": "В составе может быть не больше трёх игроков одного клуба",
+  "errorTeamNotFound": "Команда не найдена",
+  "errorTeamExists": "Команда в этой серии уже создана",
+  "errorSquadHidden": "Чужой состав откроется после дедлайна тура",
+  "errorRoundNotFound": "Такого тура в серии нет",
+  "errorRoundForeignSeries": "Этот тур из другой серии",
+  "errorRoundLocked": "Дедлайн прошёл: состав тура заморожен",
+  "errorSeriesNotStarted": "Серия ещё не началась",
+  "errorChipUnavailable": "Эта фишка сейчас недоступна",
+  "errorChipSpent": "Эта фишка уже сыграна в серии",
+  "errorLeagueCodeInvalid": "Код приглашения не подошёл",
+  "errorLeagueForeignSeries": "Эта лига играет в другой серии",
+  "errorLeagueFull": "В лиге уже максимум участников",
+  "errorLeagueNotFound": "Лига не найдена",
+  "errorPhoneInvalid": "Проверьте номер телефона",
+  "errorSmsQuotaExceeded": "Слишком много запросов кода. Попробуйте позже",
+  "errorCodeExpired": "Код больше не действует. Запросите новый",
+  "errorCodeInvalid": "Код не совпал",
+  "errorAppleTokenInvalid": "Вход через Apple не удался",
+  "errorThrottled": "Слишком много запросов. Попробуйте позже",
+  "errorInvalidParameter": "Запрос составлен неверно",
+  "errorGeneric": "Что-то пошло не так. Попробуйте ещё раз",
+  "fantasyCreateTeamTitle": "Заведите свою команду",
+  "fantasyCreateTeamBody": "Введите название — его увидят другие участники в таблице лиги.",
+  "fantasyTeamNameLabel": "Название команды",
+  "fantasyCreateTeamAction": "Создать команду",
+  "fantasyTeamNameEmpty": "Введите название",
+  "fantasyCreateTeamFailed": "Команда не создана. Попробуйте ещё раз",
+  "fantasyNoRoundTitle": "Нет открытого тура",
+  "fantasyNoRoundBody": "Состав можно будет изменить, когда откроется следующий тур.",
+  "fantasySquadEmptyTitle": "Состав не собран",
+  "fantasySquadEmptyBody": "В составе должно быть 15 игроков: 2 вратаря, 5 защитников, 5 полузащитников, 3 нападающих.",
+  "fantasyInherited": "Состав перешёл из прошлого тура. Если его не менять, он таким и останется.",
+  "fantasyBudgetLabel": "Бюджет",
+  "fantasyTransfersLabel": "Бесплатных трансферов",
+  "fantasyDeadlineLabel": "До дедлайна",
+  "fantasyRoundLocked": "Тур закрыт",
+  "fantasyCountdownDays": "{days} д {hours} ч",
+  "fantasyCountdownHours": "{hours} ч {minutes} мин",
+  "fantasyCountdownMinutes": "{minutes} мин {seconds} с",
+  "fantasyStartersTitle": "Стартовый состав",
+  "fantasyBenchTitle": "Скамейка",
+  "fantasySlotEmpty": "Свободное место",
+  "fantasySquadCount": "{filled}/{total}",
+  "fantasyCaptain": "Капитан",
+  "fantasyViceCaptain": "Вице-капитан",
+  "fantasyCaptainShort": "К",
+  "fantasyViceCaptainShort": "ВК",
+  "fantasySave": "Сохранить",
+  "fantasySaved": "Состав сохранён",
+  "fantasySaveFailed": "Состав не сохранён. Попробуйте ещё раз",
+  "fantasyUnsavedNotice": "Изменения не сохранены",
+  "fantasySquadProblemGoalkeeper": "В стартовом составе должен быть ровно один вратарь",
+  "fantasySquadProblemDefenders": "В стартовом составе должно быть не меньше 3 защитников",
+  "fantasySquadProblemForwards": "В стартовом составе должен быть хотя бы 1 нападающий",
+  "fantasySquadProblemCaptain": "Назначьте капитана",
+  "fantasySquadProblemViceCaptain": "Назначьте вице-капитана",
+  "fantasySwapHint": "Выберите второго игрока для замены",
+  "fantasyCaptainFromStarters": "Капитан выбирается из стартового состава",
+  "fantasyMakeCaptain": "Назначить капитаном",
+  "fantasyMakeViceCaptain": "Назначить вице-капитаном",
+  "fantasyCancelSelection": "Отмена",
+  "unsavedChangesTitle": "Несохранённые изменения",
+  "unsavedChangesBody": "Если выйти, изменения пропадут.",
+  "unsavedChangesLeave": "Выйти",
+  "unsavedChangesStay": "Остаться",
+  "fantasyBenchOrderSemantics": "Очередь замены: {order}",
+  "@fantasyBenchOrderSemantics": {
+    "placeholders": {
+      "order": {
+        "type": "int"
+      }
+    }
+  },
+  "fantasyPlayerSelected": "{name} выбран",
+  "@fantasyPlayerSelected": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "fantasyPickTitle": "Выбор игрока",
+  "@fantasyPickTitle": {
+    "description": "Заголовок листа выбора игрока, открытого с пустого места на поле. Без амплуа в тексте: лист всегда открыт для одной линии, и её подпись стоит строкой ниже."
+  },
+  "fantasyPickReplaceTitle": "Замена: {name}",
+  "@fantasyPickReplaceTitle": {
+    "description": "Заголовок того же листа, открытого заменой: показывает, кого меняют. Фамилия, а не полное имя, — как на карточке поля.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "fantasyPickRemove": "Убрать из состава",
+  "@fantasyPickRemove": {
+    "description": "Действие в листе выбора: убрать уже выбранного игрока, освободив место. Только при сборе состава — из собранных пятнадцати убрать некого, там игрок меняется на игрока."
+  },
+  "fantasyFilterClubAll": "Все клубы",
+  "@fantasyFilterClubAll": {
+    "description": "Фильтр прайс-листа по клубу: значение «без ограничения»."
+  },
+  "fantasyFilterAffordable": "По карману",
+  "@fantasyFilterAffordable": {
+    "description": "Фильтр прайс-листа: показывать только тех, на кого хватает остатка бюджета. Выключен по умолчанию — недоступные по цене видны недоступными, и по их ценам человек понимает, кого надо продать."
+  },
+  "fantasySortPriceDesc": "Сначала дорогие",
+  "@fantasySortPriceDesc": {
+    "description": "Порядок прайс-листа по убыванию цены — тот, с которого лист открывается: дорогие игроки решают состав, и первым делом смотрят на них."
+  },
+  "fantasySortPriceAsc": "Сначала дешёвые",
+  "@fantasySortPriceAsc": {
+    "description": "Порядок прайс-листа по возрастанию цены: так ищут, кем закрыть последнее место на остаток бюджета."
+  },
+  "fantasySortName": "По фамилии",
+  "@fantasySortName": {
+    "description": "Порядок прайс-листа по фамилии. Задаёт его бэкенд коллацией языка запроса: казахский алфавит средствами Dart не воспроизводится."
+  },
+  "fantasyPickEmpty": "По этому фильтру игроков нет",
+  "@fantasyPickEmpty": {
+    "description": "Прайс-лист пуст: сужен фильтрами до нуля строк. Не ошибка загрузки — про неё говорит LoadFailureView."
+  },
+  "fantasyPickRefusalAlreadyPicked": "Уже в составе",
+  "@fantasyPickRefusalAlreadyPicked": {
+    "description": "Почему игрока нельзя взять: он уже выбран. Отказы по деньгам и по лимиту клуба берут подписи серверных кодов (errorBudgetExceeded, errorClubLimit) — те же слова, что скажет сервер, если состав всё-таки уйдёт."
+  },
+  "fantasyPickRefusalPositionFull": "Мест этого амплуа больше нет",
+  "@fantasyPickRefusalPositionFull": {
+    "description": "Почему игрока нельзя взять: линия заполнена по §4.1 (2-5-5-3). Он же — отказ замены защитника полузащитником: место в составе принадлежит линии."
+  },
+  "fantasyAssemblyTitle": "Сбор состава",
+  "@fantasyAssemblyTitle": {
+    "description": "Заголовок поля, пока состав собирается: пятнадцать мест по амплуа, часть занята."
+  },
+  "fantasyAssemblyBody": "Нажмите на свободное место и выберите игрока.",
+  "@fantasyAssemblyBody": {
+    "description": "Подсказка сбора: единственный вход в выбор игрока — место на поле (решение kickoff этапа 5)."
+  },
+  "fantasyTransfersMade": "{count,plural,one{{count} трансфер}few{{count} трансфера}many{{count} трансферов}other{{count} трансферов}}",
+  "@fantasyTransfersMade": {
+    "description": "Сколько трансферов насчитает движок, если сохранить правку сейчас. В казахском формы one и other совпадают намеренно: существительное после числительного во множественное число не ставится.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "fantasyTransferCost": "{cost,plural,one{−{cost} очко}few{−{cost} очка}many{−{cost} очков}other{−{cost} очков}}",
+  "@fantasyTransferCost": {
+    "description": "Во сколько очков обойдётся правка (§4.1: минус 4 за каждый трансфер сверх бесплатных). Показывается ДО сохранения — это и есть предпросмотр цены, ради которого контракт отдаёт базовый набор.",
+    "placeholders": {
+      "cost": {
+        "type": "int"
+      }
+    }
+  },
+  "fantasyChipsTitle": "Фишки",
+  "@fantasyChipsTitle": {
+    "description": "Фишки серии (§4.1): заголовок листа и подпись кнопки, которая его открывает."
+  },
+  "fantasyChipsRule": "Каждая фишка — раз в серию, в туре играет одна.",
+  "@fantasyChipsRule": {
+    "description": "Правило §4.1 словами: почему сыгранная фишка больше недоступна и почему вторую в тот же тур включить нельзя. Без него недоступная кнопка читается как поломка."
+  },
+  "fantasyChipTripleCaptain": "Тройной капитан",
+  "@fantasyChipTripleCaptain": {
+    "description": "Фишка §4.1: очки капитана утраиваются."
+  },
+  "fantasyChipTripleCaptainBody": "Очки капитана утраиваются, а не удваиваются.",
+  "fantasyChipBenchBoost": "Скамейка в дело",
+  "@fantasyChipBenchBoost": {
+    "description": "Фишка §4.1: очки скамейки идут в зачёт."
+  },
+  "fantasyChipBenchBoostBody": "В этом туре очки скамейки тоже идут в зачёт.",
+  "fantasyChipWildcard": "Wildcard",
+  "@fantasyChipWildcard": {
+    "description": "Фишка §4.1: трансферы тура бесплатны. Показывается только в серии длиннее восьми туров (FantasySeries.wildcardAvailable) — в короткой её нет вовсе, и место под неё не остаётся."
+  },
+  "fantasyChipWildcardBody": "В этом туре трансферы бесплатны.",
+  "fantasyChipPlay": "Включить",
+  "@fantasyChipPlay": {
+    "description": "Действие: сыграть фишку в открытом туре."
+  },
+  "fantasyChipCancel": "Снять",
+  "@fantasyChipCancel": {
+    "description": "Действие: снять фишку до дедлайна — тур не потрачен (§4.1, решение бэкенда недели 5)."
+  },
+  "fantasyChipActive": "Включена в этом туре",
+  "@fantasyChipActive": {
+    "description": "Состояние фишки: сыграна в открытом туре и пока обратима."
+  },
+  "fantasyChipPlayedToast": "Фишка включена",
+  "@fantasyChipPlayedToast": {
+    "description": "Подтверждение включения фишки."
+  },
+  "fantasyChipCancelledToast": "Фишка снята",
+  "@fantasyChipCancelledToast": {
+    "description": "Подтверждение снятия фишки."
+  },
+  "fantasyReplacePlayer": "Заменить",
+  "@fantasyReplacePlayer": {
+    "description": "Кнопка в панели выбранного игрока: открыть прайс-лист его линии и поменять его на другого. Второй вход в выбор игрока рядом с пустым местом на поле — у собранного состава пустых мест нет."
+  },
+  "fantasyTransferSummary": "{made} · {cost}",
+  "@fantasyTransferSummary": {
+    "placeholders": {
+      "made": {
+        "type": "String"
+      },
+      "cost": {
+        "type": "String"
+      }
+    }
+  },
+  "ruleAppearance": "Выход на поле",
+  "@ruleAppearance": {
+    "description": "Правило §4.2: игрок появился на поле. Подпись машинного кода appearance."
+  },
+  "rulePlayed60": "60+ минут",
+  "@rulePlayed60": {
+    "description": "Правило §4.2: сыграно шестьдесят минут и больше."
+  },
+  "ruleGoal": "Гол",
+  "@ruleGoal": {
+    "description": "Правило §4.2: забитый мяч."
+  },
+  "ruleAssist": "Голевая передача",
+  "@ruleAssist": {
+    "description": "Правило §4.2: передача, после которой забит гол."
+  },
+  "ruleCleanSheet": "Сухой матч",
+  "@ruleCleanSheet": {
+    "description": "Правило §4.2: команда не пропустила."
+  },
+  "ruleGoalsConceded": "Пропущенные мячи",
+  "@ruleGoalsConceded": {
+    "description": "Правило §4.2: очко снимается за каждые два пропущенных."
+  },
+  "ruleSaves": "Сейвы",
+  "@ruleSaves": {
+    "description": "Правило §4.2: отражённые удары. Источник данных их не отдаёт, и правило пока не активно (rules.forbidden_rules) — подпись заведена, чтобы строка не пропала, если источник сменится."
+  },
+  "rulePenaltySaved": "Отражённый пенальти",
+  "@rulePenaltySaved": {
+    "description": "Правило §4.2: вратарь взял пенальти. Пока не активно, как и сейвы."
+  },
+  "rulePenaltyMissed": "Нереализованный пенальти",
+  "@rulePenaltyMissed": {
+    "description": "Правило §4.2: пенальти не забит."
+  },
+  "ruleYellowCard": "Жёлтая карточка",
+  "@ruleYellowCard": {
+    "description": "Правило §4.2: предупреждение."
+  },
+  "ruleSecondYellow": "Вторая жёлтая",
+  "@ruleSecondYellow": {
+    "description": "Правило §4.2: вторая жёлтая приходит от источника отдельным событием и оценивается своим правилом."
+  },
+  "ruleRedCard": "Красная карточка",
+  "@ruleRedCard": {
+    "description": "Правило §4.2: удаление."
+  },
+  "ruleOwnGoal": "Автогол",
+  "@ruleOwnGoal": {
+    "description": "Правило §4.2: мяч в свои ворота."
+  },
+  "ruleManualAdjustment": "Ручная корректировка",
+  "@ruleManualAdjustment": {
+    "description": "§4.3: очки поправил администратор. Правилом начисления не является, в ScoringRules его нет — но строка в расшифровке нужна, иначе сумма не сойдётся с итогом."
+  },
+  "pointsTitle": "Очки",
+  "@pointsTitle": {
+    "description": "Заголовок экрана расшифровки очков за тур."
+  },
+  "pointsStarters": "Стартовый состав",
+  "@pointsStarters": {
+    "description": "Заголовок группы: одиннадцать, которых человек поставил в старт."
+  },
+  "pointsBench": "Скамейка",
+  "@pointsBench": {
+    "description": "Заголовок группы: четверо запасных в порядке автозамены."
+  },
+  "pointsPlayerPoints": "Очки игроков",
+  "@pointsPlayerPoints": {
+    "description": "Строка итога: сумма очков тех, кто попал в зачёт, без повязки."
+  },
+  "pointsCaptainBonus": "Капитан ×{multiplier}",
+  "@pointsCaptainBonus": {
+    "description": "Строка итога: лишние очки за повязку. Множитель приходит числом от сервера (×2, с тройным капитаном ×3) — зашитая двойка соврала бы в туре с фишкой.",
+    "placeholders": {
+      "multiplier": {
+        "type": "int"
+      }
+    }
+  },
+  "pointsTransferCost": "Трансферы",
+  "@pointsTransferCost": {
+    "description": "Строка итога: штраф за трансферы сверх бесплатных (§4.1)."
+  },
+  "pointsTotal": "Итог тура",
+  "@pointsTotal": {
+    "description": "Строка итога: то, что уходит в таблицу лиги."
+  },
+  "pointsRank": "Место",
+  "@pointsRank": {
+    "description": "Место команды за этот тур в общей таблице серии."
+  },
+  "pointsNotCounted": "Не в зачёте",
+  "@pointsNotCounted": {
+    "description": "Пометка игрока, чьи очки в итог тура не вошли: он остался на скамейке. Строка не убирается — очки он заработал, и спрятать их значило бы показать пользователю необъяснимую разницу."
+  },
+  "pointsCameOn": "Вышел по автозамене",
+  "@pointsCameOn": {
+    "description": "Пометка запасного, который заменил не вышедшего на поле (§4.1)."
+  },
+  "pointsWentOff": "На поле не вышел",
+  "@pointsWentOff": {
+    "description": "Пометка стартового игрока, которого заменил запасной."
+  },
+  "pointsVoided": "Отменено после VAR",
+  "@pointsVoided": {
+    "description": "Пометка начисления, отменённого после видеопросмотра: очки в нём прежние, но в сумму они не идут (§4.3). Строка остаётся, иначе итог падал бы без объяснения."
+  },
+  "pointsNotCountedYet": "Очки ещё не подводили",
+  "@pointsNotCountedYet": {
+    "description": "Тур не пересчитывали ни разу: показывать нули значило бы сказать «набрал ноль», а это другое."
+  },
+  "pointsNoSquadTitle": "В этом туре состава не было",
+  "@pointsNoSquadTitle": {
+    "description": "Пустое состояние: команда завелась позже этого тура."
+  },
+  "pointsChipPlayed": "Фишка: {chip}",
+  "@pointsChipPlayed": {
+    "description": "Какая фишка сыграна в туре. Название приходит готовым (fantasyChipBenchBoost и соседние), в строке локали живёт только подводка.",
+    "placeholders": {
+      "chip": {
+        "type": "String"
+      }
+    }
+  },
+  "fantasyRoundStatusUpcoming": "Открыт",
+  "@fantasyRoundStatusUpcoming": {
+    "description": "Статус тура: правки состава принимаются, дедлайн не наступил."
+  },
+  "fantasyRoundStatusLocked": "Закрыт",
+  "@fantasyRoundStatusLocked": {
+    "description": "Статус тура: дедлайн прошёл, матчи ещё не начались."
+  },
+  "fantasyRoundStatusLive": "Идёт",
+  "@fantasyRoundStatusLive": {
+    "description": "Статус тура: матчи играются."
+  },
+  "fantasyRoundStatusProvisional": "Предварительно",
+  "@fantasyRoundStatusProvisional": {
+    "description": "Статус тура: все матчи сыграны, очки ещё не зафиксированы (§4.3)."
+  },
+  "fantasyRoundStatusFinal": "Зафиксировано",
+  "@fantasyRoundStatusFinal": {
+    "description": "Статус тура: очки закрыты администратором и больше не меняются (§4.3)."
+  },
+  "fantasyRoundStatusLiveBody": "Матчи идут — очки ещё меняются.",
+  "@fantasyRoundStatusLiveBody": {
+    "description": "Объяснение статуса live: цифры на экране обновляются сами, и человек должен знать почему."
+  },
+  "fantasyRoundStatusProvisionalBody": "Все матчи сыграны, очки ещё не зафиксированы.",
+  "@fantasyRoundStatusProvisionalBody": {
+    "description": "Объяснение статуса provisional (§4.3): поздняя правка источника ещё может их изменить."
+  },
+  "fantasyRoundStatusFinalBody": "Очки зафиксированы.",
+  "@fantasyRoundStatusFinalBody": {
+    "description": "Объяснение статуса final (§4.3): дальше они не меняются."
+  },
+  "leagueKindGlobal": "Общая лига",
+  "@leagueKindGlobal": {
+    "description": "Подпись общей лиги. Собирается клиентом, а не приходит с сервера: имя есть только у мини-лиги, иначе в казахском интерфейсе появилось бы русское название, которое неоткуда перевести (§4.4)."
+  },
+  "leagueKindClub": "Клубная лига",
+  "@leagueKindClub": {
+    "description": "Подпись клубной лиги без названия клуба. Клубная лига без клуба — расхождение контракта и базы; подпись без названия честнее пустой строки."
+  },
+  "leagueKindClubOf": "Лига «{club}»",
+  "@leagueKindClubOf": {
+    "description": "Подпись клубной лиги с названием клуба. Название приходит с сервера уже на языке запроса (Accept-Language), клиент его не выбирает из трёх полей.",
+    "placeholders": {
+      "club": {
+        "type": "String"
+      }
+    }
+  },
+  "leagueKindMini": "Мини-лига",
+  "@leagueKindMini": {
+    "description": "Подпись мини-лиги, у которой почему-то нет имени: на сервере оно обязательно (констрейнт fantasyleague_mini_fields_only), но в контракте поле обнуляемо у всех трёх видов."
+  },
+  "leagueMembers": "{count,plural,one{{count} участник}few{{count} участника}many{{count} участников}other{{count} участников}}",
+  "@leagueMembers": {
+    "description": "Сколько участников в лиге. В казахском формы one и other совпадают намеренно: существительное после числительного во множественное число не ставится.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "leagueMyPlace": "{place}-е место",
+  "@leagueMyPlace": {
+    "description": "Место команды пользователя в этой лиге — считается по сумме очков за серию (§4.4).",
+    "placeholders": {
+      "place": {
+        "type": "int"
+      }
+    }
+  },
+  "leagueInviteCode": "Код приглашения: {code}",
+  "@leagueInviteCode": {
+    "description": "Код приглашения в строке мини-лиги. Виден каждому участнику, а не только владельцу: приглашать друзей — то, ради чего мини-лига заведена (§2.1).",
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "leagueCopyCode": "Скопировать код",
+  "@leagueCopyCode": {
+    "description": "Подсказка кнопки копирования кода: восемь знаков голосом не диктуют."
+  },
+  "leagueCodeCopied": "Код скопирован",
+  "@leagueCodeCopied": {
+    "description": "Подтверждение копирования. Обязательно: буфер обмена — единственное действие без видимого следствия, и без подтверждения человек копирует второй раз."
+  },
+  "leagueCopyInvite": "Скопировать приглашение",
+  "@leagueCopyInvite": {
+    "description": "Подсказка кнопки копирования приглашения в строке мини-лиги. Именно копирует, а не открывает системный лист: листа без зависимости не сделать, а ссылка своей схемы в мессенджере всё равно не кликается — полноценный шеринг на неделе 7 вместе с доменом."
+  },
+  "leagueInviteMessage": "Играйте со мной в QFL! Код лиги: {code}\n{link}",
+  "@leagueInviteMessage": {
+    "description": "Текст приглашения в буфере обмена. Код продублирован рядом со ссылкой намеренно: пока ссылка идёт своей схемой и не кликается, ввод кода руками — единственный работающий путь для приглашённого.",
+    "placeholders": {
+      "code": {
+        "type": "String"
+      },
+      "link": {
+        "type": "String"
+      }
+    }
+  },
+  "leagueInviteCopied": "Приглашение скопировано",
+  "@leagueInviteCopied": {
+    "description": "Подтверждение копирования приглашения. Отличается от подтверждения копирования кода, чтобы человек знал, что именно легло в буфер."
+  },
+  "routeNotFoundTitle": "Страница не найдена",
+  "@routeNotFoundTitle": {
+    "description": "Заголовок экрана, который роутер показывает на неизвестном адресе. Нужен потому, что схема `qfl://` зарегистрирована без ограничения пути: приложение открывает ЛЮБАЯ ссылка этой схемы, и без своего экрана человек увидел бы отладочную страницу go_router с английским текстом."
+  },
+  "routeNotFoundBody": "Ссылка неверна или устарела. Продолжите с главного экрана.",
+  "@routeNotFoundBody": {
+    "description": "Пояснение на экране неизвестного адреса: причина в ссылке, а не в приложении, и выход есть."
+  },
+  "routeNotFoundAction": "На главный экран",
+  "@routeNotFoundAction": {
+    "description": "Действие с экрана неизвестного адреса. Формулировка нейтральная («главный экран», а не «Фэнтези»), потому что стартовый экран у гостя и у вошедшего разный."
+  },
+  "leagueCardSummary": "{members} · {place}",
+  "@leagueCardSummary": {
+    "description": "Подпись строки лиги: участники и своё место. Шаблоном в ARB, а не склейкой в коде, по тому же правилу, что `leagueSeasonSummary` и `fantasyTransferSummary`: разделитель — часть оформления строки, и место для него одно.",
+    "placeholders": {
+      "members": {
+        "type": "String"
+      },
+      "place": {
+        "type": "String"
+      }
+    }
+  },
+  "leaguesMiniSection": "Мини-лиги",
+  "@leaguesMiniSection": {
+    "description": "Заголовок секции мини-лиг. Стоит выше автоматических: место в общей лиге человеку почти ничего не говорит, а мини-лига — то, за чем он на экран и приходит (§2.1)."
+  },
+  "leaguesAutomaticSection": "Автоматические лиги",
+  "@leaguesAutomaticSection": {
+    "description": "Заголовок секции лиг, участие в которых не требует действия: общая и клубная (§4.4)."
+  },
+  "leaguesMiniInvitationTitle": "Сыграйте с друзьями",
+  "@leaguesMiniInvitationTitle": {
+    "description": "Приглашение завести мини-лигу, когда её ещё нет. Доля игроков хотя бы в одной мини-лиге — метрика продукта (§2.1, порог 60 %), и молчащий экран оставлял бы человека в двух автоматических лигах."
+  },
+  "leaguesMiniInvitationBody": "Создайте мини-лигу и отправьте код в чат — или вступите по коду, который вам прислали.",
+  "@leaguesMiniInvitationBody": {
+    "description": "Что делать с мини-лигой: создать и разослать код либо вступить по чужому."
+  },
+  "leaguesEmptyTitle": "Лиг пока нет",
+  "@leaguesEmptyTitle": {
+    "description": "Лиг нет вовсе. Это расхождение с бэкендом, а не состояние продукта: общая лига есть у каждого участника серии, значит setup_fantasy_leagues по ней ещё не отработал."
+  },
+  "leaguesEmptyBody": "Общая лига открывается вместе с серией. Загляните позже.",
+  "@leaguesEmptyBody": {
+    "description": "Пояснение к пустому списку лиг: общая лига открывается вместе с серией."
+  },
+  "leaguesNeedTeamTitle": "Сначала соберите состав",
+  "@leaguesNeedTeamTitle": {
+    "description": "Аккаунт есть, а команды нет: все три пути лиг отвечают на это 404 team_not_found (views.py, own_team). Для человека это не сбой, а первый шаг."
+  },
+  "leaguesNeedTeamBody": "Место в лиге считается по очкам команды, поэтому сначала нужна команда.",
+  "@leaguesNeedTeamBody": {
+    "description": "Почему без команды лиг нет: место в лиге считается по очкам команды."
+  },
+  "leaguesNeedTeamAction": "Перейти в фэнтези",
+  "@leaguesNeedTeamAction": {
+    "description": "Единственное действие из состояния «команды нет» — уйти в таб фэнтези, где команда и заводится. Второй формы заведения здесь не заводим (решение kickoff этапа 7)."
+  },
+  "leaguesNoClubLeague": "Клубной лиги нет: любимый клуб не выбран.",
+  "@leaguesNoClubLeague": {
+    "description": "Клубной лиги в списке нет, потому что не выбран любимый клуб: лига заводится не кнопкой, а полем профиля (§4.4, §4.5)."
+  },
+  "leaguesChooseClubAction": "Выбрать клуб",
+  "@leaguesChooseClubAction": {
+    "description": "Ссылка в профиль, где выбирается любимый клуб. Объяснение без действия упиралось бы в тупик."
+  },
+  "leagueCreateTitle": "Создать мини-лигу",
+  "@leagueCreateTitle": {
+    "description": "Заголовок листа создания мини-лиги (§4.4)."
+  },
+  "leagueCreateBody": "Название увидите вы и участники, код приглашения появится сразу после создания.",
+  "@leagueCreateBody": {
+    "description": "Что произойдёт после создания: появится код приглашения."
+  },
+  "leagueNameLabel": "Название лиги",
+  "@leagueNameLabel": {
+    "description": "Подпись поля названия мини-лиги. Длина на клиенте не проверяется — канон знает бэкенд (max_length=64)."
+  },
+  "leagueNameEmpty": "Введите название",
+  "@leagueNameEmpty": {
+    "description": "Проверка формы: пустое название. Не отказ сервера — подделывать под него доменный код нельзя, подпись такому коду взять негде."
+  },
+  "leagueCreateAction": "Создать лигу",
+  "@leagueCreateAction": {
+    "description": "Кнопка создания мини-лиги."
+  },
+  "leagueCreateFailed": "Лига не создана. Попробуйте ещё раз",
+  "@leagueCreateFailed": {
+    "description": "Отказ создания без доменного кода: «400» пользователю не говорит ничего."
+  },
+  "leagueJoinTitle": "Вступить по коду",
+  "@leagueJoinTitle": {
+    "description": "Заголовок экрана вступления по коду. Экран, а не лист: на этапе 8 сюда приходит диплинк приглашения."
+  },
+  "leagueJoinBody": "Введите код приглашения, который вам прислали.",
+  "@leagueJoinBody": {
+    "description": "Что нужно сделать на экране вступления: набрать код из чата."
+  },
+  "leagueCodeLabel": "Код приглашения",
+  "@leagueCodeLabel": {
+    "description": "Подпись поля кода приглашения. Длина не проверяется: «не тот код» и «код не той длины» — для человека одно состояние, а разные ответы подсказывали бы перебору длину кода."
+  },
+  "leagueCodeEmpty": "Введите код",
+  "@leagueCodeEmpty": {
+    "description": "Проверка формы: код не набран."
+  },
+  "leagueJoinAction": "Вступить в лигу",
+  "@leagueJoinAction": {
+    "description": "Кнопка вступления в мини-лигу."
+  },
+  "leagueJoinFailed": "Вступить не удалось. Попробуйте ещё раз",
+  "@leagueJoinFailed": {
+    "description": "Отказ вступления без доменного кода. Три отказа §4.4 — несуществующий код, чужая серия и полная лига — показываются своими подписями из реестра этапа 1."
+  },
+  "leagueColumnPlace": "Место",
+  "@leagueColumnPlace": {
+    "description": "Колонка таблицы лиги: место (§4.4)."
+  },
+  "leagueColumnTeam": "Команда",
+  "@leagueColumnTeam": {
+    "description": "Колонка таблицы лиги: команда участника, а не клуб."
+  },
+  "leagueColumnRound": "Тур",
+  "@leagueColumnRound": {
+    "description": "Колонка таблицы лиги: очки за последний сыгранный тур серии (§4.4)."
+  },
+  "leagueColumnTotal": "Всего",
+  "@leagueColumnTotal": {
+    "description": "Колонка таблицы лиги: очки за всю серию."
+  },
+  "placeChangeUp": "{count,plural,one{поднялась на {count} место}few{поднялась на {count} места}many{поднялась на {count} мест}other{поднялась на {count} мест}}",
+  "@placeChangeUp": {
+    "description": "Подпись стрелки подъёма для скринридера в обеих таблицах — турнирной (§2.2) и лиги (§4.4): направление не должно читаться только цветом. В казахском формы one и other совпадают намеренно.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "placeChangeDown": "{count,plural,one{опустилась на {count} место}few{опустилась на {count} места}many{опустилась на {count} мест}other{опустилась на {count} мест}}",
+  "@placeChangeDown": {
+    "description": "Подпись стрелки падения для скринридера в обеих таблицах.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "leagueTitleFallback": "Лига",
+  "@leagueTitleFallback": {
+    "description": "Заголовок экрана таблицы, когда подпись лиги взять негде: экран открыт ссылкой, а список лиг ещё не загружен."
+  },
+  "leagueTableEmptyTitle": "Таблица пуста",
+  "@leagueTableEmptyTitle": {
+    "description": "Таблица лиги пуста. У мини-лиги так не бывает (создатель вписывается сразу), поэтому это состояние — про лигу, которую только что завели чужие руки."
+  },
+  "leagueTableEmptyBody": "В лиге пока никого нет.",
+  "@leagueTableEmptyBody": {
+    "description": "Пояснение к пустой таблице лиги."
+  },
+  "profileFavoriteClubTitle": "Любимый клуб",
+  "@profileFavoriteClubTitle": {
+    "description": "Любимый клуб в профиле (§4.5) — и единственный способ получить клубную лигу (§4.4)."
+  },
+  "profileFavoriteClubEmpty": "Не выбран",
+  "@profileFavoriteClubEmpty": {
+    "description": "Любимый клуб не выбран."
+  },
+  "profileFavoriteClubClear": "Без клуба",
+  "@profileFavoriteClubClear": {
+    "description": "Последняя строка листа выбора: снять клуб. Клубная лига после этого из списка исчезает."
+  },
+  "profileFavoriteClubFailed": "Не сохранилось. Попробуйте ещё раз",
+  "@profileFavoriteClubFailed": {
+    "description": "Отказ сохранения любимого клуба без доменного кода."
+  }
 }

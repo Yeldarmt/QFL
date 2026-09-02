@@ -97,9 +97,16 @@ def make_player(active_series: FantasySeries):  # type: ignore[no-untyped-def]
 
 
 def scored_round(series: FantasySeries, number: int, days: int) -> FantasyRound:
-    """Тур серии с дедлайном, отстоящим от сегодняшнего дня на `days`."""
+    """Сыгранный тур серии с дедлайном, отстоящим от сегодняшнего дня на `days`.
+
+    Статус — `provisional`, а не умолчание `upcoming`: «посчитанный тур» означает
+    сыгранный, и таблица лиги отличает одно от другого (`leagues.PLAYED_STATUSES`).
+    """
     return FantasyRound.objects.create(
-        series=series, round=number, deadline_at=timezone.now() - timedelta(days=days)
+        series=series,
+        round=number,
+        deadline_at=timezone.now() - timedelta(days=days),
+        status=FantasyRound.Status.PROVISIONAL,
     )
 
 
@@ -432,6 +439,85 @@ def test_place_change_is_empty_until_there_is_a_previous_round(
 
     assert rows[0]["place_change"] is None
     assert (rows[0]["place"], rows[0]["total"], rows[0]["round_points"]) == (1, 10, 10)
+
+
+@pytest.mark.django_db
+def test_open_round_is_not_the_round_the_table_counts_points_for(
+    api: Client, active_series: FantasySeries, make_player: Any
+) -> None:
+    """Критерий: «очки за тур» берутся у сыгранного тура, а не у открытого.
+
+    Строка итога появляется у тура РАНЬШЕ, чем он начался: пересчёт берёт каждый
+    незафиксированный тур, включая открытый, и пишет команде цену её трансферов —
+    минус четыре за два трансфера. Без разделения «есть итог» и «тур играли» последним
+    посчитанным туром становился бы открытый: очки за тур показывались бы нулём у всех,
+    кроме заплативших за трансферы, а изменение места считалось бы против позапрошлого
+    тура. Найдено на дев-фикстуре этапа 7 недели 6, до правки — на живых данных.
+    """
+    team, headers = make_player(name="Алға")
+    rival, rival_headers = make_player(name="Батыр")
+    code = api.post(
+        LEAGUES, {"name": "Достар"}, content_type="application/json", headers=headers
+    ).json()["invite_code"]
+    api.post(JOIN, {"code": code}, content_type="application/json", headers=rival_headers)
+
+    played = scored_round(active_series, 23, days=2)
+    score(team, played, 30)
+    score(rival, played, 10)
+    # Открытый тур с итогом, в котором уже списана цена трансферов, — ровно то состояние,
+    # которое пересчёт создаёт в базе за неделю до первого матча.
+    upcoming = FantasyRound.objects.create(
+        series=active_series, round=24, deadline_at=timezone.now() + timedelta(days=5)
+    )
+    FantasyRoundScore.objects.create(team=team, round=upcoming, points=0, transfer_cost=4, total=-4)
+
+    league = FantasyLeague.objects.get(invite_code=code)
+    rows = api.get(standings_url(league), headers=headers).json()["results"]
+
+    assert [(row["team"]["name"], row["round_points"]) for row in rows] == [
+        ("Алға", 30),
+        ("Батыр", 10),
+    ]
+    # Цена трансферов из суммы за серию не выпадает: заплачено — значит заплачено.
+    assert [row["total"] for row in rows] == [26, 10]
+    # Изменению места по-прежнему не с чем сравниваться: сыгранный тур один.
+    assert [row["place_change"] for row in rows] == [None, None]
+
+
+@pytest.mark.django_db
+def test_locked_round_counts_no_more_than_an_open_one(
+    api: Client, active_series: FantasySeries, make_player: Any
+) -> None:
+    """Критерий: заморозка составов — ещё не игра, и «очки за тур» она не даёт.
+
+    `locked` — это прошедший дедлайн при не начавшихся матчах (§4.1: состав
+    закрывается за 60 минут до первого). Очков в таком туре нет ни у кого, а строка итога
+    уже есть — её пишет тот же пересчёт, что и открытому туру. Разница с `upcoming` только
+    в том, что здесь дедлайн УЖЕ прошёл, то есть по времени тур выглядит сыгранным: без
+    проверки статуса таблица считала бы последним посчитанным именно его.
+    """
+    team, headers = make_player(name="Алға")
+    code = api.post(
+        LEAGUES, {"name": "Достар"}, content_type="application/json", headers=headers
+    ).json()["invite_code"]
+
+    played = scored_round(active_series, 23, days=9)
+    score(team, played, 30)
+    locked = FantasyRound.objects.create(
+        series=active_series,
+        round=24,
+        deadline_at=timezone.now() - timedelta(minutes=30),
+        status=FantasyRound.Status.LOCKED,
+    )
+    score(team, locked, 0)
+
+    league = FantasyLeague.objects.get(invite_code=code)
+    row = api.get(standings_url(league), headers=headers).json()["results"][0]
+
+    # Очки за тур — из сыгранного 23-го, а не нули из замороженного 24-го.
+    assert row["round_points"] == 30
+    # И сравнивать место по-прежнему не с чем: сыгранный тур ровно один.
+    assert row["place_change"] is None
 
 
 @pytest.mark.django_db

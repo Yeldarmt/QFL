@@ -3,7 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:qfl/api/export.dart';
 import 'package:qfl/core/router/app_routes.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
-import 'package:qfl/features/catalog/widgets/club_logo.dart';
+import 'package:qfl/core/widgets/club_logo.dart';
 
 /// Алфавитный список клубов (§2.3).
 ///
@@ -19,6 +19,10 @@ class TeamList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListView.builder(
+    // Физика задаётся явно, иначе жест «потянуть вниз» не работает:
+    // `RefreshIndicator` не срабатывает, когда содержимое короче
+    // экрана и прокручивать нечего.
+    physics: const AlwaysScrollableScrollPhysics(),
         itemCount: teams.length,
         itemBuilder: (context, index) {
           final team = teams[index];

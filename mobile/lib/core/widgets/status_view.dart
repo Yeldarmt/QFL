@@ -40,7 +40,11 @@ class StatusView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 48, color: theme.colorScheme.onSurfaceVariant),
+            Icon(
+              icon,
+              size: AppSizes.emptyStateIcon,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
             const SizedBox(height: AppSpacing.lg),
             Text(title, style: theme.textTheme.titleMedium),
             if (body != null) ...[

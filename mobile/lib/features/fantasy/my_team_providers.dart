@@ -1,0 +1,72 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:qfl/api/export.dart';
+import 'package:qfl/core/api/api_providers.dart';
+import 'package:qfl/core/api/retry_policy.dart';
+import 'package:qfl/core/auth/session_providers.dart';
+import 'package:qfl/features/fantasy/data/my_team_repository.dart';
+
+/// Репозиторий моей команды.
+final myTeamRepositoryProvider = Provider<MyTeamRepository>(
+  (ref) => MyTeamRepository(api: ref.watch(apiProvider)),
+);
+
+/// Моя команда в текущей серии; `null` — команда ещё не заведена (§4.1).
+///
+/// Без `CacheFirstLoad`, в отличие от таблицы и матчей: состав — состояние,
+/// которое пользователь сам меняет, и показывать его из кеша нельзя
+/// (обоснование — в `MyTeamRepository`).
+final myTeamProvider = AsyncNotifierProvider<MyTeamController, MyTeam?>(
+  MyTeamController.new,
+  retry: noAutomaticRetry,
+);
+
+/// Загрузка и заведение команды. Логика здесь, а не в виджете (§11).
+class MyTeamController extends AsyncNotifier<MyTeam?> {
+  @override
+  Future<MyTeam?> build() async {
+    // Команда принадлежит вошедшему, поэтому провайдер зависит от сессии, а не
+    // только от репозитория. Без этой зависимости команда пережила бы и выход,
+    // и вход другим номером: провайдер живёт всё время работы приложения, и
+    // следующий пользователь увидел бы чужую — а с этапа 4b ещё и правил бы её,
+    // отправляя чужой состав в СВОЮ команду (её сервер берёт от токена).
+    if (!ref.watch(sessionProvider)) return null;
+    return ref.read(myTeamRepositoryProvider).fetchMyTeam();
+  }
+
+  /// Перечитывает команду с сервера.
+  Future<void> refresh() async {
+    state = await AsyncValue.guard(
+      () => ref.read(myTeamRepositoryProvider).fetchMyTeam(),
+    );
+  }
+
+  /// Заводит команду с именем [name].
+  ///
+  /// Ошибку не глотает и в состояние провайдера не кладёт: форма показывает её
+  /// рядом с полем ввода и остаётся открытой, а `AsyncError` подменил бы весь
+  /// экран сообщением об ошибке — вместе с уже набранным именем.
+  Future<void> createTeam(String name) async {
+    final team = await ref.read(myTeamRepositoryProvider).createTeam(name);
+    if (ref.mounted) state = AsyncData(team);
+  }
+
+  /// Включает фишку [chip] в открытом туре (§4.1).
+  ///
+  /// Ответ кладётся в состояние целиком, а не перечитывается вторым запросом:
+  /// `POST /chip/` возвращает ту же «Мою команду», что и `GET`, — уже с новой
+  /// фишкой и пересчитанным остатком бесплатных трансферов.
+  ///
+  /// Отказ не глотает: `chip_spent` и `chip_unavailable` показывает экран
+  /// подписью кода, и подменять ими весь экран через `AsyncError` было бы
+  /// потерей состава ради сообщения о фишке.
+  Future<void> playChip(ChipEnum chip) async {
+    final team = await ref.read(myTeamRepositoryProvider).playChip(chip);
+    if (ref.mounted) state = AsyncData(team);
+  }
+
+  /// Снимает фишку открытого тура (§4.1: до дедлайна её можно вернуть).
+  Future<void> cancelChip() async {
+    final team = await ref.read(myTeamRepositoryProvider).cancelChip();
+    if (ref.mounted) state = AsyncData(team);
+  }
+}

@@ -1,17 +1,26 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:qfl/core/auth/session_providers.dart';
 import 'package:qfl/core/config/config_provider.dart';
 import 'package:qfl/core/router/app_routes.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
+import 'package:qfl/features/profile/profile_providers.dart';
+import 'package:qfl/features/profile/widgets/favorite_club_selector.dart';
 import 'package:qfl/features/profile/widgets/language_selector.dart';
 import 'package:qfl/l10n/app_l10n.dart';
 
 /// Профиль.
 ///
-/// До недели 6 здесь живёт только язык интерфейса: аккаунт, регистрация и
-/// настройки уведомлений приезжают вместе с онбордингом. Переключатель стоит
-/// здесь, а не в шапке экранов, чтобы на неделе 6 ему не пришлось переезжать.
+/// Язык интерфейса и аккаунт: телефон входа и выход. Переключатель языка стоит
+/// здесь с недели 3 именно с расчётом на этот блок, поэтому переезжать ему не
+/// пришлось.
+///
+/// Гостю блок аккаунта не показывается — и второй кнопки «войти» здесь тоже
+/// нет (решение kickoff этапа 3 недели 6). Вход в систему один: его открывают
+/// табы фэнтези и лиг, которые аккаунт и требуют (§4.5). Кнопка в профиле
+/// была бы вторым входом в тот же экран, но из места, где аккаунт ни для чего
+/// не нужен.
 class ProfileScreen extends ConsumerWidget {
   /// Создаёт экран профиля.
   const ProfileScreen({super.key});
@@ -30,6 +39,7 @@ class ProfileScreen extends ConsumerWidget {
           const SizedBox(height: AppSpacing.md),
           const LanguageSelector(),
           const SizedBox(height: AppSpacing.xl),
+          const _AccountSection(),
           const Divider(),
           ListTile(
             contentPadding: EdgeInsets.zero,
@@ -43,6 +53,56 @@ class ProfileScreen extends ConsumerWidget {
           const _ServerConfigLine(),
         ],
       ),
+    );
+  }
+}
+
+/// Аккаунт: телефон входа и выход. Гостю — пусто.
+class _AccountSection extends ConsumerWidget {
+  const _AccountSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!ref.watch(sessionProvider)) return const SizedBox.shrink();
+
+    final theme = Theme.of(context);
+    final l10n = AppL10n.of(context);
+    final phone = ref.watch(meProvider).value?.phone;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          l10n.profileAccountSectionTitle,
+          style: theme.textTheme.titleMedium,
+        ),
+        const SizedBox(height: AppSpacing.md),
+        // Номер появляется, когда придёт ответ: ни спиннера, ни ошибки —
+        // профиль обязан выглядеть законченным и без сети, а выйти из
+        // аккаунта нужно тем более (выход целиком локальный).
+        if (phone != null)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.phone_outlined),
+            title: Text(phone),
+            subtitle: Text(l10n.profilePhoneTitle),
+          ),
+        // Любимый клуб стоит в блоке аккаунта, а не рядом с языком: язык —
+        // локальная настройка, живущая и без входа, а клуб принадлежит
+        // профилю на сервере (§4.5) и вместе с ним исчезает у гостя.
+        const FavoriteClubSelector(),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.logout_outlined),
+          title: Text(l10n.profileSignOut),
+          // Без диалога подтверждения (решение kickoff этапа 3): повторный
+          // вход стоит SMS (§6.3), но спрашивать на каждом выходе дороже
+          // редкого случайного нажатия — а выход ничего не удаляет, состав и
+          // лиги остаются на сервере.
+          onTap: ref.read(sessionProvider.notifier).signOut,
+        ),
+        const SizedBox(height: AppSpacing.lg),
+      ],
     );
   }
 }

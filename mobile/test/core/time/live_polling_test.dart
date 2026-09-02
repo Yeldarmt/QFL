@@ -4,7 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qfl/api/export.dart';
 import 'package:qfl/core/api/api_exception.dart';
-import 'package:qfl/features/matches/data/live_polling.dart';
+import 'package:qfl/core/time/live_polling.dart';
 
 import '../../support/fixtures.dart' as fixtures;
 
