@@ -6,6 +6,7 @@ import 'package:qfl/core/config/config_provider.dart';
 import 'package:qfl/core/router/app_routes.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
 import 'package:qfl/features/profile/profile_providers.dart';
+import 'package:qfl/features/profile/widgets/favorite_club_selector.dart';
 import 'package:qfl/features/profile/widgets/language_selector.dart';
 import 'package:qfl/l10n/app_l10n.dart';
 
@@ -86,6 +87,10 @@ class _AccountSection extends ConsumerWidget {
             title: Text(phone),
             subtitle: Text(l10n.profilePhoneTitle),
           ),
+        // Любимый клуб стоит в блоке аккаунта, а не рядом с языком: язык —
+        // локальная настройка, живущая и без входа, а клуб принадлежит
+        // профилю на сервере (§4.5) и вместе с ним исчезает у гостя.
+        const FavoriteClubSelector(),
         ListTile(
           contentPadding: EdgeInsets.zero,
           leading: const Icon(Icons.logout_outlined),

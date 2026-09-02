@@ -101,3 +101,27 @@ String apiErrorLabel(ApiException error, AppL10n l10n, {String? fallback}) =>
       final ApiDomainError domain => domain.label(l10n),
       _ => fallback ?? l10n.errorGeneric,
     };
+
+/// Что показать под полем ввода, когда запрос не прошёл.
+///
+/// Порядок не произволен и разошёлся бы, будь он выписан в каждой форме.
+/// Сообщение сервера о САМОМ поле идёт первым: оно конкретнее подписи кода
+/// («не более 64 символов» против «неверный состав»), и обычный валидатор DRF
+/// приезжает именно им — доменного кода у него нет вовсе. Дальше подпись
+/// доменного кода, и только потом [fallback]: «400» пользователю не говорит
+/// ничего.
+///
+/// Здесь, а не в форме, потому что форм с полями ввода в приложении уже
+/// четыре — вход по телефону, заведение команды, создание мини-лиги и
+/// вступление по коду, — и однажды они уже расходились: `fields` читала одна
+/// из двух (докстрока [ApiFieldMessage]).
+String? formFieldError(
+  ApiException? failure,
+  AppL10n l10n, {
+  required String field,
+  required String fallback,
+}) {
+  if (failure == null) return null;
+  if (failure.fieldMessage(field) case final message?) return message;
+  return apiErrorLabel(failure, l10n, fallback: fallback);
+}

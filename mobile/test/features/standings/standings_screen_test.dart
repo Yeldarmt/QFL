@@ -66,6 +66,10 @@ void main() {
           teamName: 'Қайрат',
           zone: 'euro_cups',
           form: 'WWWWW',
+          // Клуб поднялся на две строки: так проверяется знак изменения места.
+          // У остальных строк источник его не прислал — на живых данных поле
+          // пустое у части клубов.
+          positionChange: 2,
         ),
         fixtures.standing(position: 3, teamId: 2, teamName: 'Астана'),
       ],
@@ -101,6 +105,33 @@ void main() {
         isTrue,
       );
       expect(find.text('Астана'), findsOneWidget);
+    });
+
+    testWidgets('изменение места читается не только цветом', (tester) async {
+      // Экран принят на неделе 3, но знак изменения места тестами покрыт не
+      // был — а на этапе 7 недели 6 он стал общим с таблицей лиги
+      // (`core/widgets/place_change.dart`) и заодно получил подпись
+      // направления, которой здесь не было: до этого направление несла
+      // только разница цветов, невидимая при дальтонизме.
+      final semantics = tester.ensureSemantics();
+      await pumpStandings(tester);
+
+      expect(
+        find.descendant(
+          of: find.byType(StandingsTable),
+          matching: find.byIcon(Icons.arrow_drop_up),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        tester.getSemantics(find.byIcon(Icons.arrow_drop_up)).label,
+        'поднялась на 2 места',
+      );
+      // Остальные строки изменения не прислали: пустота, а не стрелка вниз и
+      // не ноль — «менять было не с чем» и «место не изменилось» это разные
+      // состояния.
+      expect(find.byIcon(Icons.arrow_drop_down), findsNothing);
+      semantics.dispose();
     });
 
     testWidgets('зона красится по месту, а не по коду из строки',

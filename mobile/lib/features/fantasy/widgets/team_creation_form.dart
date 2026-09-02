@@ -102,20 +102,18 @@ class _TeamCreationFormState extends ConsumerState<TeamCreationForm> {
 
   /// Что показать под полем: проверку формы, подпись отказа или ничего.
   ///
-  /// Доменный код показывается своим текстом (`team_exists` — «такое название
-  /// уже занято»), всё остальное — общей подписью: «400» пользователю не
-  /// говорит ничего.
+  /// Порядок разбора отказа — общий для всех форм приложения
+  /// (`formFieldError`): сообщение сервера о самом поле, потом подпись
+  /// доменного кода, потом общая. Пустое имя проверяет сама форма — отказа
+  /// сервера на него нет.
   String? _errorText(AppL10n l10n) {
     if (_isNameEmpty) return l10n.fantasyTeamNameEmpty;
-    // Сообщение сервера о самом поле идёт первым: оно конкретнее подписи кода
-    // («не более 64 символов» против «неверный состав»), и `ApiDomainError`
-    // без своего кода иначе схлопнулся бы в общую подпись.
-    if (_failure.fieldMessage('name') case final message?) return message;
-    return switch (_failure) {
-      final ApiDomainError error => error.label(l10n),
-      final ApiException _ => l10n.fantasyCreateTeamFailed,
-      null => null,
-    };
+    return formFieldError(
+      _failure,
+      l10n,
+      field: 'name',
+      fallback: l10n.fantasyCreateTeamFailed,
+    );
   }
 
   Future<void> _submit() async {

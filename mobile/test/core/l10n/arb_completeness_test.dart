@@ -167,6 +167,14 @@ void main() {
               'rulePlayed60', // 60+ минут
               'pointsCaptainBonus', // капитан ×N
               'pointsChipPlayed', // фишка
+              // Лиги (§4.4). «Мини-лига» и «лига» — те же заимствования, что
+              // и `tournamentKindLeague` выше; «команда» — что и
+              // `fantasyTeamNameLabel`; «тур» в казахском интерфейсе стоит с
+              // недели 3 (`roundLabel` — «{round}-тур»).
+              'leagueKindMini', // мини-лига
+              'leagueTitleFallback', // лига
+              'leagueColumnTeam', // команда
+              'leagueColumnRound', // тур
             },
           }),
           isEmpty,

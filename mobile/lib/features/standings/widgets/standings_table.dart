@@ -3,6 +3,7 @@ import 'package:qfl/api/export.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
 import 'package:qfl/core/theme/hex_color.dart';
 import 'package:qfl/core/widgets/club_monogram.dart';
+import 'package:qfl/core/widgets/place_change.dart';
 import 'package:qfl/features/standings/data/standing_zones.dart';
 import 'package:qfl/features/standings/widgets/form_badges.dart';
 import 'package:qfl/l10n/app_l10n.dart';
@@ -143,7 +144,12 @@ class _TeamColumn extends StatelessWidget {
   }
 }
 
-/// Изменение места с прошлого тура.
+/// Изменение места с прошлого тура — с шириной под колонку.
+///
+/// Знак рисует общий `PlaceChange` (§2.2 и §4.4 показывают его одинаково), а
+/// ширина остаётся здесь: колонка места в этой таблице закреплена, и пустое
+/// место обязано занимать столько же, сколько стрелка, — иначе строки с
+/// изменением и без разъезжаются по горизонтали.
 ///
 /// Показывается, только когда источник его прислал: в справочнике поле
 /// заполняет парсер (`apps/providers/kff/parsers.py:339`), и на части данных
@@ -159,15 +165,9 @@ class _PositionChange extends StatelessWidget {
     if (change == null || change == 0) {
       return const SizedBox(width: AppSpacing.sm);
     }
-
-    final theme = Theme.of(context);
     return SizedBox(
       width: AppSpacing.md,
-      child: Icon(
-        change > 0 ? Icons.arrow_drop_up : Icons.arrow_drop_down,
-        size: 16,
-        color: change > 0 ? theme.colorScheme.primary : theme.colorScheme.error,
-      ),
+      child: PlaceChange(change: change),
     );
   }
 }

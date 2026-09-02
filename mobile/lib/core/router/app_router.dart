@@ -8,6 +8,8 @@ import 'package:qfl/features/catalog/player_screen.dart';
 import 'package:qfl/features/catalog/team_screen.dart';
 import 'package:qfl/features/fantasy/fantasy_screen.dart';
 import 'package:qfl/features/fantasy/points_screen.dart';
+import 'package:qfl/features/leagues/join_league_screen.dart';
+import 'package:qfl/features/leagues/league_screen.dart';
 import 'package:qfl/features/leagues/leagues_screen.dart';
 import 'package:qfl/features/matches/match_screen.dart';
 import 'package:qfl/features/matches/matches_screen.dart';
@@ -49,7 +51,41 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           _branch(AppRoutes.matches, const MatchesScreen()),
           _branch(AppRoutes.standings, const StandingsScreen()),
-          _branch(AppRoutes.leagues, const LeaguesScreen()),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.leagues,
+                builder: (context, state) => const LeaguesScreen(),
+                routes: [
+                  GoRoute(
+                    // Вступление объявлено РАНЬШЕ шаблона с идентификатором:
+                    // `go_router` разбирает подроуты по порядку, и «join»
+                    // иначе попал бы в `:id` — то есть ссылка-приглашение
+                    // этапа 8 открывала бы таблицу несуществующей лиги.
+                    path: 'join',
+                    builder: (context, state) => const JoinLeagueScreen(),
+                  ),
+                  GoRoute(
+                    // Относительными путями: `go_router` склеит их с
+                    // родительским в AppRoutes.league/leagueTeamPoints.
+                    path: ':id',
+                    builder: (context, state) =>
+                        LeagueScreen(leagueId: _idOf(state, 'id')),
+                    routes: [
+                      GoRoute(
+                        path: 'points/:team',
+                        // Тот же экран очков, что и у своей команды, — с чужой
+                        // командой параметром (§4.3). Второго экрана для того
+                        // же не заводим: этап 6 оставил параметр под лиги.
+                        builder: (context, state) =>
+                            PointsScreen(team: _idOf(state, 'team')),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          ),
           StatefulShellBranch(
             routes: [
               GoRoute(
@@ -101,6 +137,14 @@ final routerProvider = Provider<GoRouter>((ref) {
     ],
   );
 });
+
+/// Числовой параметр пути или `0`, если он не число.
+///
+/// Нечисловой идентификатор — это битая ссылка (диплинк, ручной ввод), а не
+/// сбой: экран покажет, что такой лиги или команды нет, вместо падения роутера.
+/// Тот же приём, что у клуба, матча и игрока.
+int _idOf(GoRouterState state, String name) =>
+    int.tryParse(state.pathParameters[name] ?? '') ?? 0;
 
 /// Ветка нижней навигации из одного экрана.
 StatefulShellBranch _branch(String path, Widget screen) => StatefulShellBranch(

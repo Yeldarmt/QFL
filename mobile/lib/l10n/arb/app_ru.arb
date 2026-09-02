@@ -528,5 +528,215 @@
   "fantasyRoundStatusFinalBody": "Очки зафиксированы.",
   "@fantasyRoundStatusFinalBody": {
     "description": "Объяснение статуса final (§4.3): дальше они не меняются."
+  },
+  "leagueKindGlobal": "Общая лига",
+  "@leagueKindGlobal": {
+    "description": "Подпись общей лиги. Собирается клиентом, а не приходит с сервера: имя есть только у мини-лиги, иначе в казахском интерфейсе появилось бы русское название, которое неоткуда перевести (§4.4)."
+  },
+  "leagueKindClub": "Клубная лига",
+  "@leagueKindClub": {
+    "description": "Подпись клубной лиги без названия клуба. Клубная лига без клуба — расхождение контракта и базы; подпись без названия честнее пустой строки."
+  },
+  "leagueKindClubOf": "Лига «{club}»",
+  "@leagueKindClubOf": {
+    "description": "Подпись клубной лиги с названием клуба. Название приходит с сервера уже на языке запроса (Accept-Language), клиент его не выбирает из трёх полей.",
+    "placeholders": {
+      "club": {
+        "type": "String"
+      }
+    }
+  },
+  "leagueKindMini": "Мини-лига",
+  "@leagueKindMini": {
+    "description": "Подпись мини-лиги, у которой почему-то нет имени: на сервере оно обязательно (констрейнт fantasyleague_mini_fields_only), но в контракте поле обнуляемо у всех трёх видов."
+  },
+  "leagueMembers": "{count,plural,one{{count} участник}few{{count} участника}many{{count} участников}other{{count} участников}}",
+  "@leagueMembers": {
+    "description": "Сколько участников в лиге. В казахском формы one и other совпадают намеренно: существительное после числительного во множественное число не ставится.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "leagueMyPlace": "{place}-е место",
+  "@leagueMyPlace": {
+    "description": "Место команды пользователя в этой лиге — считается по сумме очков за серию (§4.4).",
+    "placeholders": {
+      "place": {
+        "type": "int"
+      }
+    }
+  },
+  "leagueInviteCode": "Код приглашения: {code}",
+  "@leagueInviteCode": {
+    "description": "Код приглашения в строке мини-лиги. Виден каждому участнику, а не только владельцу: приглашать друзей — то, ради чего мини-лига заведена (§2.1).",
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "leagueCopyCode": "Скопировать код",
+  "@leagueCopyCode": {
+    "description": "Подсказка кнопки копирования кода: восемь знаков голосом не диктуют."
+  },
+  "leagueCodeCopied": "Код скопирован",
+  "@leagueCodeCopied": {
+    "description": "Подтверждение копирования. Обязательно: буфер обмена — единственное действие без видимого следствия, и без подтверждения человек копирует второй раз."
+  },
+  "leaguesMiniSection": "Мини-лиги",
+  "@leaguesMiniSection": {
+    "description": "Заголовок секции мини-лиг. Стоит выше автоматических: место в общей лиге человеку почти ничего не говорит, а мини-лига — то, за чем он на экран и приходит (§2.1)."
+  },
+  "leaguesAutomaticSection": "Автоматические лиги",
+  "@leaguesAutomaticSection": {
+    "description": "Заголовок секции лиг, участие в которых не требует действия: общая и клубная (§4.4)."
+  },
+  "leaguesMiniInvitationTitle": "Сыграйте с друзьями",
+  "@leaguesMiniInvitationTitle": {
+    "description": "Приглашение завести мини-лигу, когда её ещё нет. Доля игроков хотя бы в одной мини-лиге — метрика продукта (§2.1, порог 60 %), и молчащий экран оставлял бы человека в двух автоматических лигах."
+  },
+  "leaguesMiniInvitationBody": "Создайте мини-лигу и отправьте код в чат — или вступите по коду, который вам прислали.",
+  "@leaguesMiniInvitationBody": {
+    "description": "Что делать с мини-лигой: создать и разослать код либо вступить по чужому."
+  },
+  "leaguesEmptyTitle": "Лиг пока нет",
+  "@leaguesEmptyTitle": {
+    "description": "Лиг нет вовсе. Это расхождение с бэкендом, а не состояние продукта: общая лига есть у каждого участника серии, значит setup_fantasy_leagues по ней ещё не отработал."
+  },
+  "leaguesEmptyBody": "Общая лига открывается вместе с серией. Загляните позже.",
+  "@leaguesEmptyBody": {
+    "description": "Пояснение к пустому списку лиг: общая лига открывается вместе с серией."
+  },
+  "leaguesNeedTeamTitle": "Сначала соберите состав",
+  "@leaguesNeedTeamTitle": {
+    "description": "Аккаунт есть, а команды нет: все три пути лиг отвечают на это 404 team_not_found (views.py, own_team). Для человека это не сбой, а первый шаг."
+  },
+  "leaguesNeedTeamBody": "Место в лиге считается по очкам команды, поэтому сначала нужна команда.",
+  "@leaguesNeedTeamBody": {
+    "description": "Почему без команды лиг нет: место в лиге считается по очкам команды."
+  },
+  "leaguesNeedTeamAction": "Перейти в фэнтези",
+  "@leaguesNeedTeamAction": {
+    "description": "Единственное действие из состояния «команды нет» — уйти в таб фэнтези, где команда и заводится. Второй формы заведения здесь не заводим (решение kickoff этапа 7)."
+  },
+  "leaguesNoClubLeague": "Клубной лиги нет: любимый клуб не выбран.",
+  "@leaguesNoClubLeague": {
+    "description": "Клубной лиги в списке нет, потому что не выбран любимый клуб: лига заводится не кнопкой, а полем профиля (§4.4, §4.5)."
+  },
+  "leaguesChooseClubAction": "Выбрать клуб",
+  "@leaguesChooseClubAction": {
+    "description": "Ссылка в профиль, где выбирается любимый клуб. Объяснение без действия упиралось бы в тупик."
+  },
+  "leagueCreateTitle": "Создать мини-лигу",
+  "@leagueCreateTitle": {
+    "description": "Заголовок листа создания мини-лиги (§4.4)."
+  },
+  "leagueCreateBody": "Название увидите вы и участники, код приглашения появится сразу после создания.",
+  "@leagueCreateBody": {
+    "description": "Что произойдёт после создания: появится код приглашения."
+  },
+  "leagueNameLabel": "Название лиги",
+  "@leagueNameLabel": {
+    "description": "Подпись поля названия мини-лиги. Длина на клиенте не проверяется — канон знает бэкенд (max_length=64)."
+  },
+  "leagueNameEmpty": "Введите название",
+  "@leagueNameEmpty": {
+    "description": "Проверка формы: пустое название. Не отказ сервера — подделывать под него доменный код нельзя, подпись такому коду взять негде."
+  },
+  "leagueCreateAction": "Создать лигу",
+  "@leagueCreateAction": {
+    "description": "Кнопка создания мини-лиги."
+  },
+  "leagueCreateFailed": "Лига не создана. Попробуйте ещё раз",
+  "@leagueCreateFailed": {
+    "description": "Отказ создания без доменного кода: «400» пользователю не говорит ничего."
+  },
+  "leagueJoinTitle": "Вступить по коду",
+  "@leagueJoinTitle": {
+    "description": "Заголовок экрана вступления по коду. Экран, а не лист: на этапе 8 сюда приходит диплинк приглашения."
+  },
+  "leagueJoinBody": "Введите код приглашения, который вам прислали.",
+  "@leagueJoinBody": {
+    "description": "Что нужно сделать на экране вступления: набрать код из чата."
+  },
+  "leagueCodeLabel": "Код приглашения",
+  "@leagueCodeLabel": {
+    "description": "Подпись поля кода приглашения. Длина не проверяется: «не тот код» и «код не той длины» — для человека одно состояние, а разные ответы подсказывали бы перебору длину кода."
+  },
+  "leagueCodeEmpty": "Введите код",
+  "@leagueCodeEmpty": {
+    "description": "Проверка формы: код не набран."
+  },
+  "leagueJoinAction": "Вступить в лигу",
+  "@leagueJoinAction": {
+    "description": "Кнопка вступления в мини-лигу."
+  },
+  "leagueJoinFailed": "Вступить не удалось. Попробуйте ещё раз",
+  "@leagueJoinFailed": {
+    "description": "Отказ вступления без доменного кода. Три отказа §4.4 — несуществующий код, чужая серия и полная лига — показываются своими подписями из реестра этапа 1."
+  },
+  "leagueColumnPlace": "Место",
+  "@leagueColumnPlace": {
+    "description": "Колонка таблицы лиги: место (§4.4)."
+  },
+  "leagueColumnTeam": "Команда",
+  "@leagueColumnTeam": {
+    "description": "Колонка таблицы лиги: команда участника, а не клуб."
+  },
+  "leagueColumnRound": "Тур",
+  "@leagueColumnRound": {
+    "description": "Колонка таблицы лиги: очки за последний сыгранный тур серии (§4.4)."
+  },
+  "leagueColumnTotal": "Всего",
+  "@leagueColumnTotal": {
+    "description": "Колонка таблицы лиги: очки за всю серию."
+  },
+  "placeChangeUp": "{count,plural,one{поднялась на {count} место}few{поднялась на {count} места}many{поднялась на {count} мест}other{поднялась на {count} мест}}",
+  "@placeChangeUp": {
+    "description": "Подпись стрелки подъёма для скринридера в обеих таблицах — турнирной (§2.2) и лиги (§4.4): направление не должно читаться только цветом. В казахском формы one и other совпадают намеренно.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "placeChangeDown": "{count,plural,one{опустилась на {count} место}few{опустилась на {count} места}many{опустилась на {count} мест}other{опустилась на {count} мест}}",
+  "@placeChangeDown": {
+    "description": "Подпись стрелки падения для скринридера в обеих таблицах.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "leagueTitleFallback": "Лига",
+  "@leagueTitleFallback": {
+    "description": "Заголовок экрана таблицы, когда подпись лиги взять негде: экран открыт ссылкой, а список лиг ещё не загружен."
+  },
+  "leagueTableEmptyTitle": "Таблица пуста",
+  "@leagueTableEmptyTitle": {
+    "description": "Таблица лиги пуста. У мини-лиги так не бывает (создатель вписывается сразу), поэтому это состояние — про лигу, которую только что завели чужие руки."
+  },
+  "leagueTableEmptyBody": "В лиге пока никого нет.",
+  "@leagueTableEmptyBody": {
+    "description": "Пояснение к пустой таблице лиги."
+  },
+  "profileFavoriteClubTitle": "Любимый клуб",
+  "@profileFavoriteClubTitle": {
+    "description": "Любимый клуб в профиле (§4.5) — и единственный способ получить клубную лигу (§4.4)."
+  },
+  "profileFavoriteClubEmpty": "Не выбран",
+  "@profileFavoriteClubEmpty": {
+    "description": "Любимый клуб не выбран."
+  },
+  "profileFavoriteClubClear": "Без клуба",
+  "@profileFavoriteClubClear": {
+    "description": "Последняя строка листа выбора: снять клуб. Клубная лига после этого из списка исчезает."
+  },
+  "profileFavoriteClubFailed": "Не сохранилось. Попробуйте ещё раз",
+  "@profileFavoriteClubFailed": {
+    "description": "Отказ сохранения любимого клуба без доменного кода."
   }
 }
