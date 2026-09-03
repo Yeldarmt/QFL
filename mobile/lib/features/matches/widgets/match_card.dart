@@ -6,7 +6,7 @@ import 'package:qfl/core/l10n/enum_labels.dart';
 import 'package:qfl/core/router/app_routes.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
 import 'package:qfl/core/time/time_providers.dart';
-import 'package:qfl/core/widgets/club_monogram.dart';
+import 'package:qfl/core/widgets/club_logo.dart';
 import 'package:qfl/l10n/app_l10n.dart';
 
 /// Карточка матча в списке тура (§2.1).
@@ -62,7 +62,12 @@ class _TeamRow extends StatelessWidget {
 
     return Row(
       children: [
-        ClubMonogram(name: team.name, colorHex: team.primaryColor, size: 28),
+        ClubLogo(
+          name: team.name,
+          logoUrl: team.logoUrl,
+          colorHex: team.primaryColor,
+          size: 28,
+        ),
         const SizedBox(width: AppSpacing.md),
         Expanded(
           child: Text(

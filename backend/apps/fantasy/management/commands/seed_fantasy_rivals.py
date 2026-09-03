@@ -23,6 +23,10 @@
 - любимый клуб у пользователей, у которых он не выбран, — только у заведённых этой командой.
 
 Чужие команды и составы живых пользователей не трогаются никогда.
+
+Именно из-за первого пункта команда **не работает вне `DEBUG`** (`_refuse_outside_debug`):
+сдвинутый дедлайн и пересчёт по нему в боевой базе — это чужие очки, посчитанные не по тому
+расписанию, и восстановить их нечем.
 """
 
 from collections import Counter
@@ -31,6 +35,7 @@ from datetime import timedelta
 from decimal import Decimal
 from typing import Any
 
+from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.db.models import Count
@@ -122,6 +127,7 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args: Any, **options: Any) -> None:
+        self._refuse_outside_debug()
         series = self._series(options["series_id"])
         roster = series_players(series.pk)
         if not roster:
@@ -154,6 +160,34 @@ class Command(BaseCommand):
             )
 
         self._report(series, teams, rounds, written, leagues)
+
+    def _refuse_outside_debug(self) -> None:
+        """Не дать команде отработать вне разработки.
+
+        Единственная из дев-фикстур проекта, которая переписывает УЖЕ СУЩЕСТВУЮЩИЕ данные:
+        сдвигает дедлайны туров под «уже сыграно» и запускает настоящий `recalculate_round`.
+        В бою это означало бы чужие очки, посчитанные по сдвинутому расписанию, — а §1.3
+        держит ноль расхождений в очках единственной метрикой доверия к продукту. Восстановить
+        такое нечем: пересчёт идемпотентен относительно данных, но данные к этому моменту уже
+        другие.
+
+        Обхода флагом нет намеренно. Флаг «я знаю, что делаю» существует ровно для того, чтобы
+        однажды быть скопированным из чужой инструкции в боевую консоль, а причин запускать
+        соперников в бою не бывает: соперники там живые.
+
+        `seed_fantasy_prices` и `seed_mock` такого гарда не получили — они добавляют, а не
+        переписывают (цены боевые команда не трогает по своему `--overwrite`, фикстуры сезона
+        идут через `ingest/mappers.py` идемпотентно), и цена запрета там выше цены ошибки:
+        на бете (§10, неделя 8) `DEBUG` выключен, а наполнить 513 цен руками через админку —
+        рабочий день.
+        """
+        if not settings.DEBUG:
+            raise CommandError(
+                "seed_fantasy_rivals — инструмент разработки, а DEBUG выключен. Команда "
+                "сдвигает дедлайны туров и пересчитывает очки: в боевой базе это перепишет "
+                "очки живым пользователям (§1.3 — ноль расхождений). Запускать только на "
+                "базе разработки."
+            )
 
     def _series(self, series_id: int) -> FantasySeries:
         try:

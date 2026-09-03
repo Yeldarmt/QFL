@@ -53,6 +53,22 @@ def test_preflight_is_answered_without_reaching_the_view() -> None:
 
 
 @pytest.mark.django_db
+def test_retry_after_is_readable_by_the_web_client() -> None:
+    """`Retry-After` не входит в безопасный перечень CORS, и без объявления браузер не даёт
+    его прочитать — молча, без ошибки в консоли.
+
+    Заголовок несёт паузу до повтора после 429, из которой клиент собирает строку «сколько
+    ждать». На iOS и Android он читается и без этого (CORS там нет), поэтому пропуск не
+    проявлялся в продукте — но Flutter web остаётся единственным каналом рантайм-проверки
+    приложения, и на нём поведение по `Retry-After` было непроверяемым. Найдено
+    devtools-verify этапа 1 недели 7.
+    """
+    response = Client().get("/api/v1/config/", HTTP_ORIGIN=ALLOWED_ORIGIN)
+
+    assert "Retry-After" in response["Access-Control-Expose-Headers"]
+
+
+@pytest.mark.django_db
 def test_unknown_origin_gets_no_permission() -> None:
     """`*` недопустим даже в разработке: иначе любая открытая в браузере страница
     читает локальный API разработчика."""

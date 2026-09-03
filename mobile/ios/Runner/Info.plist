@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Qfl</string>
+	<string>QFL</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -15,7 +15,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>qfl</string>
+	<string>QFL</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<!-- Схема ссылки-приглашения в мини-лигу (§4.4): qfl://leagues/join/<код>.

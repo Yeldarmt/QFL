@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:qfl/api/export.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
 import 'package:qfl/core/theme/hex_color.dart';
-import 'package:qfl/core/widgets/club_monogram.dart';
+import 'package:qfl/core/widgets/club_logo.dart';
 import 'package:qfl/core/widgets/place_change.dart';
 import 'package:qfl/features/standings/data/standing_zones.dart';
 import 'package:qfl/features/standings/widgets/form_badges.dart';
@@ -124,8 +124,9 @@ class _TeamColumn extends StatelessWidget {
                       ),
                     ),
                     _PositionChange(change: row.positionChange),
-                    ClubMonogram(
+                    ClubLogo(
                       name: row.team.name,
+                      logoUrl: row.team.logoUrl,
                       colorHex: row.team.primaryColor,
                       size: 24,
                     ),

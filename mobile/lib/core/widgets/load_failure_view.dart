@@ -17,6 +17,10 @@ import 'package:qfl/l10n/app_l10n.dart';
 /// откроется после дедлайна», — поэтому он показывается своим текстом и без
 /// кнопки повтора: повторять нечего, ответ не изменится.
 ///
+/// Из третьего случая есть одно исключение — ограничение частоты
+/// (`ApiDomainErrorLabel.waitHelps`): причина названа, но снимается она
+/// временем, и повтор после ожидания — единственное, что человеку остаётся.
+///
 /// Незнакомый код сюда НЕ относится, хотя приезжает в том же конверте:
 /// глобальный обработчик бэкенда оборачивает любой отказ, и по одному наличию
 /// конверта экран остался бы без выхода — с текстом «попробуйте ещё раз» и без
@@ -51,6 +55,18 @@ class LoadFailureView extends StatelessWidget {
     // ещё раз». Незнакомый код падает ниже, в общую ветку с кнопкой.
     if (error is ApiDomainError) {
       final known = error.knownLabel(l10n);
+      // Ограничение частоты — единственный понятый отказ, который проходит
+      // сам: кнопку у него не отнимаем, а рядом говорим, сколько ждать, если
+      // сервер это назвал. Без кнопки экран в день тура оставался без выхода
+      // (докстрока `waitHelps`).
+      if (known != null && error.waitHelps) {
+        return StatusView(
+          icon: Icons.timer_outlined,
+          title: known,
+          body: error.retryDelayLabel(l10n),
+          action: FilledButton(onPressed: onRetry, child: Text(l10n.retry)),
+        );
+      }
       if (known != null) {
         return StatusView(icon: Icons.info_outline, title: known);
       }

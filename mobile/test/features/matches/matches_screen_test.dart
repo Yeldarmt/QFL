@@ -2,6 +2,8 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qfl/core/cache/cache_database.dart';
+import 'package:qfl/core/widgets/club_logo.dart';
+import 'package:qfl/core/widgets/club_monogram.dart';
 import 'package:qfl/core/widgets/data_age_banner.dart';
 import 'package:qfl/features/matches/widgets/match_card.dart';
 
@@ -58,6 +60,16 @@ void main() {
             .queryParameters['round'],
         2,
       );
+    });
+
+    testWidgets('клуб в карточке идёт через рубильник логотипов',
+        (tester) async {
+      // Тот же долг недели 6, что и у таблицы: карточка рисовала голую
+      // монограмму, и рубильник §5.2 на список тура не действовал.
+      await pumpMatches(tester);
+
+      expect(find.byType(ClubLogo), findsWidgets);
+      expect(find.byType(ClubMonogram), findsWidgets);
     });
 
     testWidgets('без сети показывает кеш с плашкой времени, а не ошибку',

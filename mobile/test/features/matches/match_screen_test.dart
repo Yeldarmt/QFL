@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qfl/core/cache/cache_database.dart';
 import 'package:qfl/core/time/live_polling.dart';
+import 'package:qfl/core/widgets/club_logo.dart';
+import 'package:qfl/core/widgets/club_monogram.dart';
 import 'package:qfl/core/widgets/data_age_banner.dart';
 import 'package:qfl/core/widgets/external_link_button.dart';
 
@@ -158,6 +160,18 @@ void main() {
       expect(find.text('2 тур'), findsOneWidget);
       expect(find.text('Судья'), findsOneWidget);
       expect(find.text('Данияр Сахи'), findsOneWidget);
+    });
+  });
+
+  group('шапка матча', () {
+    testWidgets('клуб в шапке идёт через рубильник логотипов', (tester) async {
+      // Третий из трёх экранов недели 3, обходивших рубильник §5.2 голой
+      // монограммой. Здесь логотип крупный — на нём выключение флага заметнее
+      // всего.
+      await openMatch(tester);
+
+      expect(find.byType(ClubLogo), findsWidgets);
+      expect(find.byType(ClubMonogram), findsWidgets);
     });
   });
 

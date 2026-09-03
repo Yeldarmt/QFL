@@ -6,7 +6,7 @@ import 'package:qfl/core/l10n/enum_labels.dart';
 import 'package:qfl/core/router/app_routes.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
 import 'package:qfl/core/time/time_providers.dart';
-import 'package:qfl/core/widgets/club_monogram.dart';
+import 'package:qfl/core/widgets/club_logo.dart';
 import 'package:qfl/l10n/app_l10n.dart';
 
 /// Шапка матча: клубы, счёт, время и статус (§2.1).
@@ -111,8 +111,9 @@ class _Club extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
         child: Column(
           children: [
-            ClubMonogram(
+            ClubLogo(
               name: team.name,
+              logoUrl: team.logoUrl,
               colorHex: team.primaryColor,
               size: AppSpacing.xxl + AppSpacing.lg,
             ),

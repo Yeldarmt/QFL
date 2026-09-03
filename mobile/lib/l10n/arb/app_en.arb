@@ -174,6 +174,8 @@
   "errorCodeInvalid": "The code didn’t match",
   "errorAppleTokenInvalid": "Apple sign-in failed",
   "errorThrottled": "Too many requests. Try again later",
+  "errorRetryAfterSeconds": "Wait {seconds}s.",
+  "errorRetryAfterMinutes": "Wait {minutes}m.",
   "errorInvalidParameter": "The request is malformed",
   "errorGeneric": "Something went wrong. Try again",
   "fantasyCreateTeamTitle": "Create your team",
