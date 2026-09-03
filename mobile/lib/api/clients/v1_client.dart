@@ -8,6 +8,9 @@ import 'package:retrofit/retrofit.dart';
 import '../models/apple_sign_in.dart';
 import '../models/chip.dart';
 import '../models/config.dart';
+import '../models/device.dart';
+import '../models/device_registration.dart';
+import '../models/device_token.dart';
 import '../models/fantasy_series.dart';
 import '../models/league.dart';
 import '../models/league_create.dart';
@@ -76,6 +79,32 @@ abstract class V1Client {
 
   @GET('/api/v1/config/')
   Future<Config> v1ConfigRetrieve();
+
+  /// Регистрация и обновление устройства (§2.4, §6.4).
+  ///
+  /// `AllowAny` выписан явно, хотя таков и глобальный дефолт: справочные пуши работают без.
+  /// аккаунта (§4.5), и на пути, который принимает push-токен, молчаливое наследование читалось.
+  /// бы как забытый `IsAuthenticated`. Кто пришёл — видно по токену доступа: он же решает,.
+  /// привязать устройство к аккаунту или оставить ничьим.
+  ///
+  /// Один `POST` и на создание, и на обновление: приложение шлёт токен при каждом старте и не.
+  /// обязано помнить, регистрировало ли оно его раньше. Идемпотентность — по `push_token`.
+  @POST('/api/v1/devices/')
+  Future<Device> v1DevicesCreate({
+    @Body() required DeviceRegistration body,
+  });
+
+  /// Отвязка устройства от аккаунта при выходе (§4.5).
+  ///
+  /// Своим путём, а не полем в теле регистрации: отвязка требует аутентификации — иначе её мог бы.
+  /// выполнить всякий, кто знает токен, — а регистрация обязана работать и без неё.
+  ///
+  /// Устройство остаётся активным: справочные пуши после выхода из аккаунта продолжают.
+  /// приходить (§2.4). Гаснут только те, которые адресуются человеку.
+  @POST('/api/v1/devices/detach/')
+  Future<Device> v1DevicesDetachCreate({
+    @Body() required DeviceToken body,
+  });
 
   /// Мои лиги и создание мини-лиги (§6.3).
   ///

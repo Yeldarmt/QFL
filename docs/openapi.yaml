@@ -137,6 +137,101 @@ paths:
               schema:
                 $ref: '#/components/schemas/Config'
           description: ''
+  /api/v1/devices/:
+    post:
+      operationId: v1_devices_create
+      description: |-
+        Регистрация и обновление устройства (§2.4, §6.4).
+
+        `AllowAny` выписан явно, хотя таков и глобальный дефолт: справочные пуши работают без
+        аккаунта (§4.5), и на пути, который принимает push-токен, молчаливое наследование читалось
+        бы как забытый `IsAuthenticated`. Кто пришёл — видно по токену доступа: он же решает,
+        привязать устройство к аккаунту или оставить ничьим.
+
+        Один `POST` и на создание, и на обновление: приложение шлёт токен при каждом старте и не
+        обязано помнить, регистрировало ли оно его раньше. Идемпотентность — по `push_token`.
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceRegistration'
+        required: true
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Device'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Device'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+  /api/v1/devices/detach/:
+    post:
+      operationId: v1_devices_detach_create
+      description: |-
+        Отвязка устройства от аккаунта при выходе (§4.5).
+
+        Своим путём, а не полем в теле регистрации: отвязка требует аутентификации — иначе её мог бы
+        выполнить всякий, кто знает токен, — а регистрация обязана работать и без неё.
+
+        Устройство остаётся активным: справочные пуши после выхода из аккаунта продолжают
+        приходить (§2.4). Гаснут только те, которые адресуются человеку.
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceToken'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Device'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
   /api/v1/fantasy/leagues/:
     get:
       operationId: v1_fantasy_leagues_list
@@ -1111,6 +1206,106 @@ components:
       - standing_zones
       - timezone
       - tournament
+    Device:
+      type: object
+      description: 'Ответ: то же, что прислали, плюс то, что об устройстве знает только
+        бэкенд.'
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        push_token:
+          type: string
+          maxLength: 255
+        platform:
+          $ref: '#/components/schemas/PlatformEnum'
+        app_version:
+          type: string
+          maxLength: 32
+        language:
+          $ref: '#/components/schemas/LanguageEnum'
+        timezone:
+          type: string
+          maxLength: 64
+        quiet_hours_start:
+          type:
+          - string
+          - 'null'
+          format: time
+        quiet_hours_end:
+          type:
+          - string
+          - 'null'
+          format: time
+        push_settings:
+          type: object
+          additionalProperties:
+            type: boolean
+          description: Тумблеры категорий (§2.4). Присланные ключи сливаются с сохранёнными;
+            отсутствующий ключ означает «включено».
+        is_active:
+          type: boolean
+          readOnly: true
+        is_linked_to_account:
+          type: boolean
+          description: Привязано ли устройство к аккаунту. Пуши фэнтези шлются только
+            привязанным.
+          readOnly: true
+      required:
+      - id
+      - is_active
+      - is_linked_to_account
+      - platform
+      - push_token
+    DeviceRegistration:
+      type: object
+      description: 'Тело запроса регистрации: только то, что присылает приложение.'
+      properties:
+        push_token:
+          type: string
+          maxLength: 255
+        platform:
+          $ref: '#/components/schemas/PlatformEnum'
+        app_version:
+          type: string
+          maxLength: 32
+        language:
+          $ref: '#/components/schemas/LanguageEnum'
+        timezone:
+          type: string
+          maxLength: 64
+        quiet_hours_start:
+          type:
+          - string
+          - 'null'
+          format: time
+        quiet_hours_end:
+          type:
+          - string
+          - 'null'
+          format: time
+        push_settings:
+          type: object
+          additionalProperties:
+            type: boolean
+          description: Тумблеры категорий (§2.4). Присланные ключи сливаются с сохранёнными;
+            отсутствующий ключ означает «включено».
+      required:
+      - platform
+      - push_token
+    DeviceToken:
+      type: object
+      description: |-
+        Только push-токен — тело отвязки устройства при выходе из аккаунта.
+
+        Токен в теле, а не в пути: путь запроса попадает в логи nginx и в трейсы Sentry, то есть
+        токен в URL противоречил бы политике PII, которую вводит этот же этап (`config/sentry.py`).
+      properties:
+        push_token:
+          type: string
+          maxLength: 255
+      required:
+      - push_token
     EventTypeEnum:
       enum:
       - goal
@@ -1955,6 +2150,14 @@ components:
       required:
       - code
       - phone
+    PlatformEnum:
+      enum:
+      - ios
+      - android
+      type: string
+      description: |-
+        * `ios` - iOS
+        * `android` - Android
     Player:
       type: object
       description: 'Игрок: профиль целиком (карточка §2.3 и состав клуба).'
