@@ -69,12 +69,14 @@ def make_device(
     push_settings: dict[str, bool] | None = None,
     quiet: tuple[time, time] | None = None,
     is_active: bool = True,
+    favorite_team: Team | None = None,
 ) -> Device:
     return Device.objects.create(
         push_token=token,
         platform=Device.Platform.ANDROID,
         user=user,
         language=language,
+        favorite_team=favorite_team,
         push_settings=push_settings or {},
         quiet_hours_start=quiet[0] if quiet else None,
         quiet_hours_end=quiet[1] if quiet else None,
@@ -82,11 +84,21 @@ def make_device(
     )
 
 
+def all_owners() -> Audience:
+    """Аудитория «все, у кого есть аккаунт».
+
+    Продакшн-аудитории «все устройства» больше нет: пуши о матчах уходят по «моим матчам»
+    (решение kickoff 5 этапа 5), а дедлайн и очки всегда адресны. Тесты механики доставки
+    называют аудиторию явно, вместо того чтобы держать ради них лишний конструктор.
+    """
+    return Audience.users(get_user_model().objects.values_list("pk", flat=True))
+
+
 def deadline(dedup_key: str = "deadline_1h:round:12", **audience: Any) -> PushRequest:
     return PushRequest(
         event="deadline_1h_set",
         dedup_key=dedup_key,
-        audience=audience.pop("audience", Audience.all_devices()),
+        audience=audience.pop("audience", all_owners()),
         params=DEADLINE_PARAMS,
     )
 
@@ -102,11 +114,16 @@ class TestAddressing:
     def test_addressed_category_skips_devices_without_an_account(
         self, sender: RecordingSender, no_alerts: list[tuple[str, str]]
     ) -> None:
-        """Дедлайн и очки нечем адресовать гостю: у него нет фэнтези-команды."""
-        make_device("guest-token")
-        make_device("owner-token", user=make_user())
+        """Дедлайн и очки нечем адресовать гостю: у него нет фэнтези-команды.
 
-        report = delivery.deliver(deadline(audience=Audience.all_devices()))
+        Аудитория взята болельщицкая — та, в которую гость ПОПАДАЕТ: иначе его отсекал бы
+        сам запрос, и правило адресности осталось бы непроверенным.
+        """
+        kairat = Team.objects.create(name_kk="Қайрат", name_ru="Кайрат", city="Алматы")
+        make_device("guest-token", favorite_team=kairat)
+        make_device("owner-token", user=make_user(favorite_team=kairat))
+
+        report = delivery.deliver(deadline(audience=Audience.fans_of(kairat.pk)))
 
         assert [message.token for message in sender.sent] == ["owner-token"]
         assert report.sent == 1
@@ -119,13 +136,14 @@ class TestAddressing:
         Это и есть правило из блока подтверждений: выход из аккаунта отвязывает устройство, но
         не гасит его, — иначе выход стал бы тихой отпиской от справочных пушей.
         """
-        make_device("guest-token")
+        kairat = Team.objects.create(name_kk="Қайрат", name_ru="Кайрат", city="Алматы")
+        make_device("guest-token", favorite_team=kairat)
 
         report = delivery.deliver(
             PushRequest(
                 event="match_started",
                 dedup_key="match_started:match:88",
-                audience=Audience.all_devices(),
+                audience=Audience.watchers_of(team_ids=(kairat.pk,), user_ids=()),
                 params={"match_id": 88, "match": "Қайрат — Астана"},
             )
         )
@@ -221,7 +239,7 @@ class TestQuietHours:
             PushRequest(
                 event="deadline_24h_set",
                 dedup_key="deadline_24h:round:12",
-                audience=Audience.all_devices(),
+                audience=all_owners(),
                 params=DEADLINE_PARAMS,
             ),
             now=almaty(23, 30),
@@ -243,7 +261,7 @@ class TestQuietHours:
         request = PushRequest(
             event="deadline_24h_set",
             dedup_key="deadline_24h:round:12",
-            audience=Audience.all_devices(),
+            audience=all_owners(),
             params=DEADLINE_PARAMS,
         )
 
@@ -456,13 +474,14 @@ class TestMessage:
         self, sender: RecordingSender, no_alerts: list[tuple[str, str]]
     ) -> None:
         """§6.4 называет три топика; четвёртое имя было бы строкой без слушателя."""
-        make_device()
+        kairat = Team.objects.create(name_kk="Қайрат", name_ru="Кайрат", city="Алматы")
+        make_device(favorite_team=kairat)
 
         delivery.deliver(
             PushRequest(
                 event="match_started",
                 dedup_key="match_started:match:88",
-                audience=Audience.all_devices(),
+                audience=Audience.watchers_of(team_ids=(kairat.pk,), user_ids=()),
                 params={"match_id": 88, "match": "Қайрат — Астана"},
             )
         )

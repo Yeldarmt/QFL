@@ -17,6 +17,7 @@ from django.contrib.auth import get_user_model
 from django.test import Client
 from rest_framework_simplejwt.tokens import AccessToken
 
+from apps.catalog.models import Team
 from apps.devices.models import Device
 from apps.devices.push_categories import PushCategory
 
@@ -332,3 +333,55 @@ def test_the_response_does_not_carry_the_owner(api: Client) -> None:
     response = post(api, DEVICES, body(), headers=auth())
 
     assert "user" not in response.json()
+
+
+def a_club(name_kk: str = "Қайрат", name_ru: str = "Кайрат") -> Team:
+    return Team.objects.create(name_kk=name_kk, name_ru=name_ru, city="Алматы")
+
+
+@pytest.mark.django_db
+def test_a_guest_may_name_a_favorite_club(api: Client) -> None:
+    """Аддитивная правка контракта этапа 5: без неё гость недостижим голом любимого клуба.
+
+    Любимый клуб человека живёт в профиле, а у устройства с `user IS NULL` его знать неоткуда
+    (§2.4, §4.5 требуют голов клуба и без аккаунта).
+    """
+    kairat = a_club()
+
+    response = post(api, DEVICES, body(favorite_team=kairat.pk))
+
+    assert response.status_code == 201
+    assert response.json()["favorite_team"] == kairat.pk
+    assert Device.objects.get().favorite_team_id == kairat.pk
+
+
+@pytest.mark.django_db
+def test_the_favorite_club_may_be_cleared(api: Client) -> None:
+    """Человек вправе передумать: `null` снимает выбор, а не оставляет прежний клуб."""
+    kairat = a_club()
+    post(api, DEVICES, body(favorite_team=kairat.pk))
+
+    response = post(api, DEVICES, body(favorite_team=None))
+
+    assert response.status_code == 200
+    assert response.json()["favorite_team"] is None
+    assert Device.objects.get().favorite_team_id is None
+
+
+@pytest.mark.django_db
+def test_registration_without_a_favorite_club_is_still_legal(api: Client) -> None:
+    """Поле необязательное: приложение старой версии его не знает и присылать не обязано."""
+    response = post(api, DEVICES, body())
+
+    assert response.status_code == 201
+    assert response.json()["favorite_team"] is None
+
+
+@pytest.mark.django_db
+def test_an_unknown_club_is_refused(api: Client) -> None:
+    """Неизвестный клуб отклоняется, а не пишется в базу молча — как и ключи `push_settings`."""
+    response = post(api, DEVICES, body(favorite_team=99_999))
+
+    assert response.status_code == 400, response.content
+    assert "favorite_team" in response.json()["fields"]
+    assert not Device.objects.exists()

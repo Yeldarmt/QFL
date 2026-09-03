@@ -4,6 +4,10 @@
 (тумблер, тихие часы, язык, журнал отправок, мёртвый токен), решает `apps/devices/delivery.py`, и
 повторять его правила здесь нельзя: второй экземпляр разошёлся бы с первым.
 
+Сюда же вынесен `owners_watching` — ответ фэнтези на чужой вопрос «кому этот матч свой».
+Спрашивает его справочная часть (`apps/matches/notifications.py`), а состав тура знает только
+фэнтези.
+
 Четыре решения kickoff этапа 4 недели 7, без которых код читается неправильно:
 
 1. **Напоминание о дедлайне различает три состояния состава, а не два.** `lineup.carry_over_squads`
@@ -50,6 +54,7 @@ from apps.fantasy.models import (
     FantasyTeam,
 )
 from apps.fantasy.recalculation import RoundRecalculation
+from apps.matches.models import Match
 
 logger = logging.getLogger(__name__)
 
@@ -129,6 +134,28 @@ class PointsNotice:
     round_id: int
     summary_sent: int
     corrections_sent: int
+
+
+def owners_watching(match: Match) -> tuple[int, ...]:
+    """Владельцы составов, чьи игроки играют в этом матче.
+
+    Единственный вопрос, который справочная часть задаёт фэнтези, и потому он живёт здесь, а
+    не в `apps/matches`: пуши о старте, конце и составах матча адресованы «моим матчам»
+    (решение kickoff 5 этапа 5 недели 7), а «мой» — это матч любимого клуба ЛИБО матч, где
+    играют мои игроки. Первую половину знает справочник, вторую — только фэнтези.
+
+    Тур ищется через `FantasyRoundMatch`, а не по номеру тура матча: перенесённые матчи
+    привязаны к туру серии явно (см. докстроку модели), и по номеру владелец перенесённого
+    матча не получил бы ни очков, ни пуша.
+    """
+    return tuple(
+        FantasySquad.objects.filter(
+            round__matches__match=match,
+            player__team_id__in=(match.home_team_id, match.away_team_id),
+        )
+        .values_list("team__user_id", flat=True)
+        .distinct()
+    )
 
 
 def send_deadline_reminders(now: datetime | None = None) -> list[Reminder]:

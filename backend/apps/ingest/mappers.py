@@ -8,6 +8,7 @@
 по паре (клуб, номер) — обратный порядок теряет почти половину начислений (аудит §5).
 """
 
+from dataclasses import dataclass, replace
 from urllib.parse import urlparse
 
 from django.db import IntegrityError, models, transaction
@@ -45,6 +46,68 @@ class UnknownTournamentError(IngestError):
 
 
 ALLOWED_URL_SCHEMES = ("http", "https")
+
+
+@dataclass(frozen=True, slots=True)
+class MatchChanges:
+    """Что изменилось в матче за один проход синхронизации — шов R1.
+
+    Проход синхронизации знает то, что после записи узнать уже нельзя: каким был статус матча
+    ДО обновления и было ли у матча хоть что-то похожее на составы. Без этого шва ни один пуш
+    §2.4 о матчах недостижим — `sync_live_matches` ходит каждые 30 секунд, и «матч начался»
+    пришлось бы выводить из состояния базы, которое к этому моменту уже новое.
+
+    **Голов здесь нет намеренно.** Они выводятся из сохранённых событий в любой момент
+    (`apps/matches/notifications.py`), а «этот гол уже объявляли» решает журнал отправок, а не
+    признак «создано» у `update_or_create`. Отчёт несёт ровно то, что теряется при записи.
+
+    Отчёт ничего не рассылает и о пушах не знает: рассылку зовёт ЗАДАЧА после возврата маппера
+    (решение kickoff 1 этапа 5), потому что запрос к FCM внутри прохода ingest растянул бы
+    синхронизацию на время сети, а один мёртвый токен не должен ронять загрузку матча.
+    """
+
+    match: Match
+    # `None` — матч загружен впервые. Тогда переходов нет вовсе: первая загрузка уже идущего
+    # матча (перепарс сезона, `seed_mock`, новый матч в окне календаря) — это не начало игры,
+    # и пуш «матч начался» о матче, который идёт второй час, был бы ложью.
+    status_before: str | None
+    # Сколько клубов имели заявку до прохода и после него. Составы объявляются двумя клубами,
+    # и источник вправе отдать сначала один: пуш по одному был бы объявлением половины.
+    lineup_teams_before: int = 0
+    lineup_teams_after: int = 0
+    # Приходили ли на этом проходе детали матча (состав и события) или только строка календаря.
+    #
+    # Разница не косметическая: проход календаря (`sync_matches`) событий не видит вовсе, и
+    # искать по нему голы значило бы объявлять голы матча, доигранного месяц назад, — у
+    # перепарса сезона (`backfill_season`) его события в базе есть, а в журнале отправок их нет.
+    details_applied: bool = False
+
+    @property
+    def kicked_off(self) -> bool:
+        """Матч только что начался."""
+        return (
+            self.status_before is not None
+            and self.status_before not in Match.LIVE_STATUSES
+            and self.match.status in Match.LIVE_STATUSES
+        )
+
+    @property
+    def finished(self) -> bool:
+        """Матч только что завершился.
+
+        Только `finished`: перенос и техническое поражение — не конец игры, а её отсутствие,
+        и человеку о них рассказывает календарь, а не пуш «матч завершён».
+        """
+        return (
+            self.status_before is not None
+            and self.status_before != Match.Status.FINISHED
+            and self.match.status == Match.Status.FINISHED
+        )
+
+    @property
+    def lineups_published(self) -> bool:
+        """Составы обеих команд появились именно на этом проходе."""
+        return self.lineup_teams_before < 2 and self.lineup_teams_after == 2
 
 
 def safe_url(value: str) -> str:
@@ -166,6 +229,22 @@ def upsert_player(dto: PlayerDTO, source: str, team: Team | None = None) -> Play
 
 
 def upsert_match(dto: MatchDTO, source: str) -> Match:
+    """Записать матч. Отчёт об изменениях — `upsert_match_with_changes`."""
+    return upsert_match_with_changes(dto, source).match
+
+
+def upsert_match_with_changes(dto: MatchDTO, source: str) -> MatchChanges:
+    """Записать матч и рассказать, каким был его статус до записи (шов R1).
+
+    Отдельной функцией, а не вторым значением у `upsert_match`: отчёт нужен двум местам из
+    шести — задаче календаря и деталям матча, — а `seed_mock`, `backfill_season` и тесты
+    просят ровно матч, и `.match` был бы у них шумом.
+
+    Статус матча меняется ЗДЕСЬ, а не в `apply_match_details`: календарь ведёт `sync_matches`,
+    а `sync_live_matches` берёт уже идущие матчи по статусу. Через эту функцию идут оба пути —
+    `apply_match_details` начинается с её вызова, — поэтому граница «матч начался/завершился»
+    стоит на ней одной.
+    """
     if dto.status not in Match.Status.values:
         raise IngestError(f"Неизвестный статус матча {dto.status!r} ({dto.external_id})")
     try:
@@ -192,6 +271,7 @@ def upsert_match(dto: MatchDTO, source: str) -> Match:
     else:
         stadium = None
     match = _lookup(Match, source, dto.external_id)
+    status_before = match.status if match is not None else None
     fields: dict[str, object] = {
         "tournament": tournament,
         "season": dto.season,
@@ -221,7 +301,8 @@ def upsert_match(dto: MatchDTO, source: str) -> Match:
         fields["stadium"] = stadium
     try:
         if match is None:
-            return Match.objects.create(external_ids={source: dto.external_id}, **fields)
+            created = Match.objects.create(external_ids={source: dto.external_id}, **fields)
+            return MatchChanges(match=created, status_before=None)
         written = _apply_updates(match, fields)
         match.save(update_fields=[*written, "updated_at"])
     except IntegrityError as exc:
@@ -233,7 +314,12 @@ def upsert_match(dto: MatchDTO, source: str) -> Match:
             f"{dto.away_team_external_id}) конфликтует с уже загруженным матчем той же "
             f"пары клубов в этом туре: {exc}"
         ) from exc
-    return match
+    return MatchChanges(match=match, status_before=status_before)
+
+
+def _teams_with_lineup(match: Match) -> int:
+    """Сколько клубов уже имеют заявку на этот матч."""
+    return Lineup.objects.filter(match=match).values("team_id").distinct().count()
 
 
 def _upsert_lineup_slot(match: Match, dto: LineupSlotDTO, source: str) -> Lineup:
@@ -326,13 +412,18 @@ def _resolve_optional_player(
     return _find_player(match, team, external_id, number, source)
 
 
-def apply_match_details(dto: MatchDetailsDTO, source: str) -> Match:
+def apply_match_details(dto: MatchDetailsDTO, source: str) -> MatchChanges:
     """Записать матч, его состав и события — в этом порядке.
 
     Идемпотентно: повторный вызов на тех же данных не создаёт ни дублей составов,
     ни дублей событий (дедуп-констрейнт `matchevent_dedup`).
+
+    Возвращает отчёт об изменениях (шов R1): статус до записи берётся у `upsert_match`, а
+    появление составов видно только здесь — после записи «их не было» уже неотличимо от
+    «они были всегда».
     """
-    match = upsert_match(dto.match, source)
+    changes = replace(upsert_match_with_changes(dto.match, source), details_applied=True)
+    match = changes.match
     match.home_formation = dto.home_formation
     match.away_formation = dto.away_formation
     match.home_coach = dto.home_coach
@@ -351,8 +442,17 @@ def apply_match_details(dto: MatchDetailsDTO, source: str) -> Match:
         ]
     )
 
-    for slot in dto.lineups:
-        _upsert_lineup_slot(match, slot, source)
+    if dto.lineups:
+        # Считаем до и после, а не «были ли строки»: заявку двух клубов источник вправе отдать
+        # по одной, и объявление половины составов было бы пушем ни о чём.
+        lineups_before = _teams_with_lineup(match)
+        for slot in dto.lineups:
+            _upsert_lineup_slot(match, slot, source)
+        changes = replace(
+            changes,
+            lineup_teams_before=lineups_before,
+            lineup_teams_after=_teams_with_lineup(match),
+        )
 
     seen: set[tuple[str, int, int]] = set()
     for event in dto.events:
@@ -390,7 +490,7 @@ def apply_match_details(dto: MatchDetailsDTO, source: str) -> Match:
                 "source_player_name": event.player_name,
             },
         )
-    return match
+    return changes
 
 
 def _alert_indistinguishable_event(match: Match, dto: MatchEventDTO, player: Player) -> None:

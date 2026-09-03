@@ -7,6 +7,7 @@
 from django.conf import settings
 from django.db import models
 
+from apps.catalog.models import Team
 from apps.devices.push_categories import PushCategory
 from apps.models_base import ExternalIdsModel, TimestampedModel
 
@@ -33,6 +34,24 @@ class Device(ExternalIdsModel, TimestampedModel):
     quiet_hours_end = models.TimeField(null=True, blank=True)
     # Категории пушей с отдельными тумблерами (§2.4): ключ категории → включена ли.
     push_settings = models.JSONField(default=dict, blank=True)
+    # Любимый клуб ТЕЛЕФОНА, а не человека, и существует ровно для гостя.
+    #
+    # Голы любимого клуба обязаны приходить без аккаунта (§2.4, §4.5), а сам клуб живёт в
+    # `User.favorite_team` — у устройства с `user IS NULL` его знать неоткуда. Под топиками
+    # §6.4 гость подписался бы сам, но отправка адресная (решение kickoff 1 этапа 3), поэтому
+    # выбор гостя приходится хранить здесь. Крючок роли «болельщик клуба» (§1.2) этой
+    # категорией и оправдан: заставлять регистрироваться ради него — значит его потерять.
+    #
+    # **Читается только при `user IS NULL`** (`delivery._devices`): у вошедшего человека
+    # источник правды — профиль, который он и правит. Иначе гость, выбравший «Кайрат» и
+    # вошедший с «Астаной» в профиле, получал бы голы обоих клубов и не понимал почему.
+    favorite_team = models.ForeignKey(
+        Team,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="fan_devices",
+    )
     is_active = models.BooleanField(default=True)
     last_seen_at = models.DateTimeField(null=True, blank=True)
 
@@ -42,6 +61,9 @@ class Device(ExternalIdsModel, TimestampedModel):
         indexes = [
             *ExternalIdsModel.Meta.indexes,
             models.Index(fields=["user", "is_active"]),
+            # Выборка болельщиков клуба среди устройств без аккаунта — запрос гола
+            # (`delivery._devices`), который идёт на каждый гол каждого матча тура.
+            models.Index(fields=["favorite_team", "is_active"]),
         ]
 
     def __str__(self) -> str:

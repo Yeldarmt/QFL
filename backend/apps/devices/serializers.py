@@ -24,6 +24,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from rest_framework import serializers
 
+from apps.catalog.models import Team
 from apps.devices.models import Device
 from apps.devices.push_categories import known_categories, resolve_push_settings
 
@@ -44,6 +45,15 @@ class DeviceRegistrationSerializer(serializers.ModelSerializer[Device]):
         help_text="Тумблеры категорий (§2.4). Присланные ключи сливаются с сохранёнными; "
         "отсутствующий ключ означает «включено».",
     )
+    # Объявлено полем, а не взято у модели, ради help_text: смысл поля не выводится из его
+    # имени, и клиент, приняв его за «любимый клуб пользователя», прислал бы его и после входа.
+    favorite_team = serializers.PrimaryKeyRelatedField(
+        queryset=Team.objects.all(),
+        required=False,
+        allow_null=True,
+        help_text="Любимый клуб ГОСТЯ — для голов клуба без аккаунта (§2.4, §4.5). "
+        "У устройства с аккаунтом не используется: там любимый клуб берётся из профиля.",
+    )
 
     class Meta:
         model = Device
@@ -58,6 +68,7 @@ class DeviceRegistrationSerializer(serializers.ModelSerializer[Device]):
             "quiet_hours_start",
             "quiet_hours_end",
             "push_settings",
+            "favorite_team",
         )
 
     def validate_timezone(self, value: str) -> str:

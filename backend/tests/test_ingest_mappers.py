@@ -141,7 +141,7 @@ def test_event_resolves_by_number_when_source_omits_player_id(
             ),
         ),
     )
-    match = apply_match_details(details, SOURCE)
+    match = apply_match_details(details, SOURCE).match
     event = MatchEvent.objects.get(match=match)
     assert event.player.external_ids == {SOURCE: "886"}
     # Сырой номер и имя сохранены для разбора спорных начислений (§4.3).
@@ -189,7 +189,7 @@ def test_two_indistinguishable_events_raise_an_alert(
         events=(same_minute, same_minute),
     )
 
-    match = apply_match_details(details, SOURCE)
+    match = apply_match_details(details, SOURCE).match
 
     assert MatchEvent.objects.filter(match=match).count() == 1
     assert [kind for kind, _ in alerts] == [AlertKind.DUPLICATE_EVENT]
@@ -598,3 +598,147 @@ def test_normal_url_from_source_is_kept() -> None:
 
     assert team.website == "https://fckairat.com"
     assert team.logo_url == "https://kffleague.kz/storage/logo.png"
+
+
+def _slot(team: str, player: str, number: int) -> LineupSlotDTO:
+    """Место в заявке с именем игрока: справочник его может ещё не знать."""
+    return LineupSlotDTO(
+        team_external_id=team,
+        player_external_id=player,
+        jersey_number=number,
+        position="DEF",
+        is_starter=True,
+        first_name="Игрок",
+        last_name=f"Номер{number}",
+    )
+
+
+@pytest.mark.django_db
+class TestMatchChanges:
+    """Шов «что изменилось в матче» (R1) — вход всех трёх категорий пушей §2.4 этапа 5.
+
+    Отчёт несёт ровно то, что теряется при записи: статус до неё и число клубов с заявкой.
+    Голов в отчёте нет намеренно — они выводятся из сохранённых событий в любой момент.
+    """
+
+    def test_first_load_reports_no_previous_status(
+        self, tournament: Tournament, teams: tuple[Team, Team]
+    ) -> None:
+        """Первая загрузка — не переход: матч из перепарса сезона мог идти второй час."""
+        changes = mappers.upsert_match_with_changes(_match_dto(), SOURCE)
+
+        assert changes.status_before is None
+        assert changes.kicked_off is False
+        assert changes.finished is False
+
+    def test_kick_off_is_reported_by_the_calendar_pass(
+        self, tournament: Tournament, teams: tuple[Team, Team]
+    ) -> None:
+        """Статус ведёт `sync_matches`, поэтому границу видит именно `upsert_match`."""
+        scheduled = dataclasses.replace(_match_dto(), status="scheduled")
+        mappers.upsert_match_with_changes(scheduled, SOURCE)
+
+        changes = mappers.upsert_match_with_changes(
+            dataclasses.replace(scheduled, status="live"), SOURCE
+        )
+
+        assert changes.status_before == Match.Status.SCHEDULED
+        assert changes.kicked_off is True
+        assert changes.finished is False
+
+    def test_halftime_is_not_a_new_kick_off(
+        self, tournament: Tournament, teams: tuple[Team, Team]
+    ) -> None:
+        live = dataclasses.replace(_match_dto(), status="live")
+        mappers.upsert_match_with_changes(live, SOURCE)
+
+        changes = mappers.upsert_match_with_changes(
+            dataclasses.replace(live, status="halftime"), SOURCE
+        )
+
+        assert changes.kicked_off is False
+
+    def test_full_time_is_reported_once(
+        self, tournament: Tournament, teams: tuple[Team, Team]
+    ) -> None:
+        live = dataclasses.replace(_match_dto(), status="live")
+        mappers.upsert_match_with_changes(live, SOURCE)
+        finished = dataclasses.replace(live, status="finished")
+
+        first = mappers.upsert_match_with_changes(finished, SOURCE)
+        second = mappers.upsert_match_with_changes(finished, SOURCE)
+
+        assert first.finished is True
+        assert second.finished is False
+
+    def test_calendar_pass_does_not_claim_to_have_seen_details(
+        self, tournament: Tournament, teams: tuple[Team, Team]
+    ) -> None:
+        """Без этого признака проход календаря объявлял бы голы доигранного тура."""
+        changes = mappers.upsert_match_with_changes(_match_dto(), SOURCE)
+
+        assert changes.details_applied is False
+
+    def test_details_pass_reports_both_lineups_appearing(
+        self, tournament: Tournament, teams: tuple[Team, Team]
+    ) -> None:
+        details = MatchDetailsDTO(
+            match=_match_dto(),
+            lineups=(_slot("92", "886", 13), _slot("51", "901", 7)),
+        )
+
+        changes = apply_match_details(details, SOURCE)
+
+        assert changes.details_applied is True
+        assert (changes.lineup_teams_before, changes.lineup_teams_after) == (0, 2)
+        assert changes.lineups_published is True
+
+    def test_one_club_alone_is_not_a_publication(
+        self, tournament: Tournament, teams: tuple[Team, Team]
+    ) -> None:
+        """Источник вправе отдать заявку одного клуба; второй достраивает объявление."""
+        home_only = MatchDetailsDTO(match=_match_dto(), lineups=(_slot("92", "886", 13),))
+
+        first = apply_match_details(home_only, SOURCE)
+        second = apply_match_details(
+            MatchDetailsDTO(
+                match=_match_dto(),
+                lineups=(_slot("92", "886", 13), _slot("51", "901", 7)),
+            ),
+            SOURCE,
+        )
+
+        assert (first.lineup_teams_after, first.lineups_published) == (1, False)
+        assert (second.lineup_teams_before, second.lineups_published) == (1, True)
+
+    def test_repeat_details_pass_does_not_republish_lineups(
+        self, tournament: Tournament, teams: tuple[Team, Team]
+    ) -> None:
+        details = MatchDetailsDTO(
+            match=_match_dto(),
+            lineups=(_slot("92", "886", 13), _slot("51", "901", 7)),
+        )
+        apply_match_details(details, SOURCE)
+
+        changes = apply_match_details(details, SOURCE)
+
+        assert (changes.lineup_teams_before, changes.lineup_teams_after) == (2, 2)
+        assert changes.lineups_published is False
+
+    def test_details_without_lineups_leave_the_counters_alone(
+        self, tournament: Tournament, teams: tuple[Team, Team]
+    ) -> None:
+        """Лёгкий live-апдейт заявки не несёт — и объявлять составы по нему нельзя."""
+        changes = apply_match_details(MatchDetailsDTO(match=_match_dto()), SOURCE)
+
+        assert (changes.lineup_teams_before, changes.lineup_teams_after) == (0, 0)
+        assert changes.lineups_published is False
+
+    def test_upsert_match_still_hands_back_the_match(
+        self, tournament: Tournament, teams: tuple[Team, Team]
+    ) -> None:
+        """Четырём вызывающим отчёт не нужен, и `.match` был бы у них шумом."""
+        match = upsert_match(_match_dto(), SOURCE)
+
+        assert isinstance(match, Match)
+        assert match.external_ids == {SOURCE: "932"}

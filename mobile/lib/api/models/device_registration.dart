@@ -29,6 +29,10 @@ abstract class DeviceRegistration with _$DeviceRegistration {
     /// Тумблеры категорий (§2.4). Присланные ключи сливаются с сохранёнными; отсутствующий ключ означает «включено».
     @JsonKey(name: 'push_settings')
     Map<String, bool>? pushSettings,
+
+    /// Любимый клуб ГОСТЯ — для голов клуба без аккаунта (§2.4, §4.5). У устройства с аккаунтом не используется: там любимый клуб берётся из профиля.
+    @JsonKey(name: 'favorite_team')
+    int? favoriteTeam,
   }) = _DeviceRegistration;
   
   factory DeviceRegistration.fromJson(Map<String, Object?> json) => _$DeviceRegistrationFromJson(json);

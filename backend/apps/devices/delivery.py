@@ -27,7 +27,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from django.db import IntegrityError, transaction
-from django.db.models import QuerySet
+from django.db.models import Q, QuerySet
 from django.utils import timezone
 
 from apps.devices import push_events, quiet_hours, services
@@ -60,11 +60,16 @@ class Audience:
 
     Не «список устройств»: выборку строит этот модуль, иначе правила 1–3 пришлось бы повторять в
     каждой задаче. Место вызова говорит, ЧЕЙ это пуш, а не КАКИМ телефонам его нести.
+
+    Признаков два, и они **складываются, а не пересекаются**: зритель матча — это болельщик
+    любого из двух клубов ЛИБО владелец состава с игроками этих клубов, и требовать оба
+    признака сразу значило бы не сказать о матче ни тому, ни другому.
     """
 
     user_ids: tuple[int, ...] | None = None
-    favorite_team_id: int | None = None
-    everyone: bool = False
+    # Клубы, чьих болельщиков зовут. `None` у `user_ids` означает «этот признак не задан»,
+    # а пустой кортеж — «по этому признаку никто», и разница видна в `_devices`.
+    fan_team_ids: tuple[int, ...] = ()
 
     @classmethod
     def users(cls, user_ids: Iterable[int]) -> "Audience":
@@ -73,19 +78,24 @@ class Audience:
 
     @classmethod
     def fans_of(cls, team_id: int) -> "Audience":
-        """Те, у кого этот клуб выбран любимым (`User.favorite_team`).
+        """Болельщики клуба — гол любимого клуба (§2.4).
 
-        Гостя без аккаунта такая рассылка не достаёт: любимый клуб — поле пользователя, и у
-        устройства с `user IS NULL` его знать неоткуда. Под топиками §6.4 гость подписался бы
-        сам; отказавшись от топиков, мы приняли и это следствие — вопрос «как достать гостя
-        голом любимого клуба» стоит перед этапом 5, а не перед транспортом.
+        Достаёт и гостя: любимый клуб вошедшего человека живёт в профиле, а любимый клуб
+        телефона — в `Device.favorite_team` (решение kickoff 4 этапа 5). Какое из двух полей
+        читать, решает `_devices`, а не место вызова.
         """
-        return cls(favorite_team_id=team_id)
+        return cls(fan_team_ids=(team_id,))
 
     @classmethod
-    def all_devices(cls) -> "Audience":
-        """Все живые устройства — старт и конец матча, объявленные составы."""
-        return cls(everyone=True)
+    def watchers_of(cls, team_ids: Iterable[int], user_ids: Iterable[int]) -> "Audience":
+        """Зрители матча — старт и конец матча, объявленные составы (решение kickoff 5 этапа 5).
+
+        Не «все устройства», хотя §2.4 объёма не называет: восемь матчей тура дали бы до 24
+        пушей всем в один игровой день, и это самый короткий путь к тому, что человек выключит
+        пуши целиком. Зритель — тот, кому матч свой: болельщик одного из клубов или владелец
+        состава, чьи игроки в нём играют.
+        """
+        return cls(user_ids=tuple(user_ids), fan_team_ids=tuple(team_ids))
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,6 +111,24 @@ class PushRequest:
     dedup_key: str
     audience: Audience
     params: Mapping[str, Any] = field(default_factory=dict)
+    # Параметры, которые у каждого языка свои — названия клубов и матчей.
+    #
+    # `params` одна на рассылку, а текст собирается на языке устройства, поэтому «Гол: Қайрат»
+    # приезжал бы и на русское устройство: справочник для этого и держит явные `name_kk /
+    # name_ru / name_en` (§6.1). Язык → перекрывающие значения; отсутствующий язык берёт
+    # казахские (`push_events.FALLBACK_LANGUAGE`), как и сам текст.
+    localized_params: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
+
+    def params_for(self, language: str) -> Mapping[str, Any]:
+        """Параметры текста на этом языке."""
+        if not self.localized_params:
+            return self.params
+        # `is None`, а не `or`: у языка, для которого место вызова осознанно прислало пустой
+        # набор, перекрытий нет — и подменять его казахскими значило бы врать об именно этом.
+        override = self.localized_params.get(language)
+        if override is None:
+            override = self.localized_params.get(push_events.FALLBACK_LANGUAGE, {})
+        return {**self.params, **override}
 
 
 @dataclass(slots=True)
@@ -158,7 +186,7 @@ def deliver(
 
         if device.language not in rendered:
             rendered[device.language] = push_events.render(
-                request.event, device.language, request.params
+                request.event, device.language, request.params_for(device.language)
             )
         _send(channel, device, rendered[device.language], kind.category, reserved, report, errors)
 
@@ -189,19 +217,29 @@ def _devices(category: str, audience: Audience) -> QuerySet[Device]:
     Устройства без аккаунта отсекаются для адресных категорий (дедлайн, очки): их не на что
     адресовать. Для справочных они остаются — §2.4 и §4.5 требуют, чтобы гол любимого клуба
     приходил и без аккаунта, и выход из аккаунта не стал бы тихой отпиской.
+
+    Любимый клуб читается из ДВУХ полей, но не из обоих сразу: у вошедшего человека — профиль
+    (`User.favorite_team`), у гостя — телефон (`Device.favorite_team`). Правило «совпало хотя бы
+    по одному полю» отвергнуто на kickoff этапа 5: гость, выбравший «Кайрат» и вошедший потом с
+    «Астаной» в профиле, получал бы голы обоих клубов и не понимал почему.
     """
-    if not audience.everyone and audience.user_ids is None and audience.favorite_team_id is None:
-        # Пустая аудитория — не «всем», а ошибка вызова: «всем» объявляется явно.
-        raise ValueError("Аудитория рассылки не задана: нужен Audience.users/fans_of/all_devices")
+    if audience.user_ids is None and not audience.fan_team_ids:
+        # Пустая аудитория — не «всем», а ошибка вызова: аудитория объявляется явно.
+        raise ValueError("Аудитория рассылки не задана: нужен Audience.users/fans_of/watchers_of")
 
     devices = Device.objects.filter(is_active=True)
     if is_addressed(category):
         devices = devices.exclude(user__isnull=True)
+
+    # Признаки складываются: см. докстроку `Audience`.
+    wanted = Q()
     if audience.user_ids is not None:
-        devices = devices.filter(user_id__in=audience.user_ids)
-    if audience.favorite_team_id is not None:
-        devices = devices.filter(user__favorite_team_id=audience.favorite_team_id)
-    return devices
+        wanted |= Q(user_id__in=audience.user_ids)
+    if audience.fan_team_ids:
+        wanted |= Q(user__favorite_team_id__in=audience.fan_team_ids) | Q(
+            user__isnull=True, favorite_team_id__in=audience.fan_team_ids
+        )
+    return devices.filter(wanted)
 
 
 def _reserve(device: Device, kind: push_events.PushEvent, dedup_key: str) -> PushDelivery | None:
