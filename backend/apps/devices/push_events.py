@@ -73,8 +73,24 @@ class PushEvent:
     params: tuple[str, ...] = field(default_factory=tuple)
 
 
-DEADLINE_24H = PushEvent(
-    code="deadline_24h",
+# --- Дедлайн тура: два горизонта × три состояния состава (решение kickoff этапа 4 недели 7) ---
+#
+# Почему состояний три, а не два. `lineup.carry_over_squads` переносит состав прошлого тура в
+# момент ЗАМОРОЗКИ, то есть уже после дедлайна. Значит «строк состава на тур нет» до дедлайна
+# означает два разных будущих: человек сыграет прошлым составом и не знает об этом (`carried`)
+# либо не сыграет вовсе (`empty`). Один текст на оба соврал бы одному из них, а `carried` — это
+# ровно тот, кто отваливается, и напоминание адресовано прежде всего ему.
+#
+# Категория при этом ОДНА на горизонт: тумблер в профиле (этап 7) размножаться не должен —
+# человек выключает «дедлайн за час», а не «дедлайн за час при пустом составе».
+#
+# Почему заголовок часового горизонта не называет час. Задача §6.4 ежечасная, а дедлайны на
+# круглые часы не попадают: окно расширено до 90 минут, иначе при дедлайне 18:05 пуш пришёл бы
+# за пять минут до закрытия составов (решение kickoff 5). Пуш приходит за 30–90 минут, и «1 сағат
+# қалды» в половине случаев было бы неправдой.
+
+DEADLINE_24H_SET = PushEvent(
+    code="deadline_24h_set",
     category=PushCategory.DEADLINE_24H,
     link=f"{DEEP_LINK_SCHEME}://fantasy",
     topic="fantasy_deadline",
@@ -82,37 +98,125 @@ DEADLINE_24H = PushEvent(
     texts={
         "kk": Text(
             title="{round}-тур: 24 сағат қалды",
-            body="Дедлайнға дейін құрамыңызды жинап қойыңыз.",
+            body="Құрам дайын. Дедлайнға дейін өзгертуге болады.",
         ),
         "ru": Text(
             title="{round}-й тур: остались сутки",
-            body="Соберите состав до дедлайна.",
+            body="Состав готов. До дедлайна его ещё можно изменить.",
         ),
         "en": Text(
             title="Round {round}: 24 hours left",
-            body="Set your squad before the deadline.",
+            body="Your squad is set. You can still change it before the deadline.",
         ),
     },
 )
 
-DEADLINE_1H = PushEvent(
-    code="deadline_1h",
+DEADLINE_24H_CARRIED = PushEvent(
+    code="deadline_24h_carried",
+    category=PushCategory.DEADLINE_24H,
+    link=f"{DEEP_LINK_SCHEME}://fantasy",
+    topic="fantasy_deadline",
+    params=("round",),
+    texts={
+        "kk": Text(
+            title="{round}-тур: 24 сағат қалды",
+            body="Өткен турдың құрамы көшіріледі. Өзгерткіңіз келсе — үлгеріңіз.",
+        ),
+        "ru": Text(
+            title="{round}-й тур: остались сутки",
+            body="Перенесём состав прошлого тура. Успейте изменить, если нужно.",
+        ),
+        "en": Text(
+            title="Round {round}: 24 hours left",
+            body="Last round's squad will carry over. Change it if you want.",
+        ),
+    },
+)
+
+DEADLINE_24H_EMPTY = PushEvent(
+    code="deadline_24h_empty",
+    category=PushCategory.DEADLINE_24H,
+    link=f"{DEEP_LINK_SCHEME}://fantasy",
+    topic="fantasy_deadline",
+    params=("round",),
+    texts={
+        "kk": Text(
+            title="{round}-тур: 24 сағат қалды",
+            body="Құрам жоқ: тур ұпайсыз өтеді.",
+        ),
+        "ru": Text(
+            title="{round}-й тур: остались сутки",
+            body="Состава нет: тур пройдёт без очков.",
+        ),
+        "en": Text(
+            title="Round {round}: 24 hours left",
+            body="No squad yet: you will score nothing this round.",
+        ),
+    },
+)
+
+DEADLINE_1H_SET = PushEvent(
+    code="deadline_1h_set",
     category=PushCategory.DEADLINE_1H,
     link=f"{DEEP_LINK_SCHEME}://fantasy",
     topic="fantasy_deadline",
     params=("round",),
     texts={
         "kk": Text(
-            title="{round}-тур: 1 сағат қалды",
-            body="Дедлайннан кейін құрам бекітіледі.",
+            title="{round}-тур: дедлайн жақын",
+            body="Құрам дайын. Дедлайннан кейін ол бекітіледі.",
         ),
         "ru": Text(
-            title="{round}-й тур: остался час",
-            body="После дедлайна состав фиксируется.",
+            title="{round}-й тур: дедлайн совсем скоро",
+            body="Состав готов. После дедлайна он фиксируется.",
         ),
         "en": Text(
-            title="Round {round}: 1 hour left",
-            body="Your squad locks at the deadline.",
+            title="Round {round}: deadline is close",
+            body="Your squad is set. It locks at the deadline.",
+        ),
+    },
+)
+
+DEADLINE_1H_CARRIED = PushEvent(
+    code="deadline_1h_carried",
+    category=PushCategory.DEADLINE_1H,
+    link=f"{DEEP_LINK_SCHEME}://fantasy",
+    topic="fantasy_deadline",
+    params=("round",),
+    texts={
+        "kk": Text(
+            title="{round}-тур: дедлайн жақын",
+            body="Өткен турдың құрамы көшіріледі. Өзгертуге әлі уақыт бар.",
+        ),
+        "ru": Text(
+            title="{round}-й тур: дедлайн совсем скоро",
+            body="Перенесём состав прошлого тура. Изменить ещё успеете.",
+        ),
+        "en": Text(
+            title="Round {round}: deadline is close",
+            body="Last round's squad will carry over. There is still time to change it.",
+        ),
+    },
+)
+
+DEADLINE_1H_EMPTY = PushEvent(
+    code="deadline_1h_empty",
+    category=PushCategory.DEADLINE_1H,
+    link=f"{DEEP_LINK_SCHEME}://fantasy",
+    topic="fantasy_deadline",
+    params=("round",),
+    texts={
+        "kk": Text(
+            title="{round}-тур: дедлайн жақын",
+            body="Құрам жоқ: жинауға уақыт азайып барады.",
+        ),
+        "ru": Text(
+            title="{round}-й тур: дедлайн совсем скоро",
+            body="Состава нет: собрать его можно ещё несколько десятков минут.",
+        ),
+        "en": Text(
+            title="Round {round}: deadline is close",
+            body="No squad yet: only a few dozen minutes left to pick one.",
         ),
     },
 )
@@ -213,8 +317,12 @@ LINEUPS_PUBLISHED = PushEvent(
 EVENTS: Mapping[str, PushEvent] = {
     event.code: event
     for event in (
-        DEADLINE_24H,
-        DEADLINE_1H,
+        DEADLINE_24H_SET,
+        DEADLINE_24H_CARRIED,
+        DEADLINE_24H_EMPTY,
+        DEADLINE_1H_SET,
+        DEADLINE_1H_CARRIED,
+        DEADLINE_1H_EMPTY,
         ROUND_POINTS,
         ROUND_POINTS_CORRECTED,
         FAVORITE_TEAM_GOAL,

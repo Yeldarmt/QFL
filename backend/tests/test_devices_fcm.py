@@ -43,7 +43,7 @@ MESSAGE = PushMessage(
     token=PUSH_TOKEN,
     title="12-тур: 1 сағат қалды",
     body="Дедлайннан кейін құрам бекітіледі.",
-    data={"event": "deadline_1h", "link": "qfl://fantasy"},
+    data={"event": "deadline_1h_set", "link": "qfl://fantasy"},
     urgent=True,
 )
 

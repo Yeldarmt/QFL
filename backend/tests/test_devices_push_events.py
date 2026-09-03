@@ -116,7 +116,7 @@ class TestKazakhDeclension:
 class TestDeepLinks:
     def test_deadline_push_opens_the_squad_screen(self) -> None:
         """DoD недели: пуш о дедлайне открывает экран команды."""
-        assert push_events.render("deadline_1h", "kk", PARAMS).link == "qfl://fantasy"
+        assert push_events.render("deadline_1h_set", "kk", PARAMS).link == "qfl://fantasy"
 
     def test_goal_push_opens_its_match(self) -> None:
         rendered = push_events.render("favorite_team_goal", "kk", PARAMS)
@@ -132,13 +132,15 @@ class TestUnknownInput:
 
     def test_language_outside_the_contract_falls_back_to_kazakh(self) -> None:
         """Фолбэк на казахский, а не на русский: тексты пишем мы, и казахский заполнен всегда."""
-        rendered = push_events.render("deadline_1h", "tr", PARAMS)
+        rendered = push_events.render("deadline_1h_set", "tr", PARAMS)
 
-        assert rendered.title == push_events.render("deadline_1h", FALLBACK_LANGUAGE, PARAMS).title
+        assert (
+            rendered.title == push_events.render("deadline_1h_set", FALLBACK_LANGUAGE, PARAMS).title
+        )
 
     def test_missing_param_does_not_produce_a_push_with_a_hole(self) -> None:
         with pytest.raises(KeyError):
-            push_events.render("deadline_1h", "kk", {})
+            push_events.render("deadline_1h_set", "kk", {})
 
 
 def _placeholders(template: str) -> set[str]:

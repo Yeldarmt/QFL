@@ -119,19 +119,26 @@ class DeliveryReport:
         return self.sent + self.failed + self.deactivated
 
 
-def deliver(request: PushRequest, *, now: datetime | None = None) -> DeliveryReport:
+def deliver(
+    request: PushRequest, *, now: datetime | None = None, sender: PushSender | None = None
+) -> DeliveryReport:
     """Разослать повод по его аудитории и вернуть итог.
 
     Исключения наружу не выпускаются: рассылка — фон, и упавшая задача Celery не должна
     оставлять тур без напоминания из-за одного мёртвого токена. Провал доставки виден в
     журнале, в отчёте и, если он не единичный, в Telegram.
+
+    `sender` передаётся, когда один повод распадается на НЕСКОЛЬКО рассылок с разным текстом:
+    итог тура называет число очков, а оно у каждой команды своё, поэтому этап 4 зовёт `deliver`
+    по группе на каждое значение. Без общего канала каждая такая группа заново читала бы
+    service account и заново брала access-токен у Google — десятки лишних обменов на один тур.
     """
     moment = now or timezone.now()
     kind = push_events.event(request.event)
     report = DeliveryReport()
     # Канал создаётся один раз на рассылку: у боевого в конструкторе чтение service account, а
     # access-токен он кеширует между сообщениями.
-    sender = get_push_sender()
+    channel = sender or get_push_sender()
     # Текст на язык, а не на устройство: языков три, а устройств в туре тысячи.
     rendered: dict[str, push_events.RenderedPush] = {}
     errors: list[str] = []
@@ -153,10 +160,27 @@ def deliver(request: PushRequest, *, now: datetime | None = None) -> DeliveryRep
             rendered[device.language] = push_events.render(
                 request.event, device.language, request.params
             )
-        _send(sender, device, rendered[device.language], kind.category, reserved, report, errors)
+        _send(channel, device, rendered[device.language], kind.category, reserved, report, errors)
 
     _report(request, report, errors)
     return report
+
+
+def was_delivered(dedup_key: str) -> bool:
+    """Уходил ли этот пуш хоть кому-нибудь.
+
+    Вопрос РАССЫЛКИ, а не устройства: журнал сам по себе отвечает «этому телефону уже носили»,
+    и на него отвечает `_reserve` внутри `deliver`. Здесь спрашивают другое — «повод вообще уже
+    объявляли?», — и ответ нужен местам вызова, где второй пуш зависит от факта первого:
+    корректирующий пуш об очках (§4.3) имеет смысл только после того, как итог за тур уходил.
+
+    Живёт здесь, а не у спрашивающего, чтобы схема журнала не расползлась по приложениям:
+    `apps/fantasy` не должен знать ни про поле `status`, ни про то, что неудачная попытка
+    отправкой не считается.
+    """
+    return PushDelivery.objects.filter(
+        dedup_key=dedup_key, status=PushDelivery.Status.SENT
+    ).exists()
 
 
 def _devices(category: str, audience: Audience) -> QuerySet[Device]:

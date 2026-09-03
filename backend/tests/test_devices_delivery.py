@@ -24,6 +24,7 @@ from apps.devices.push.base import (
     PushUnavailableError,
 )
 from apps.devices.push_categories import PushCategory
+from tests.conftest import RecordingSender
 
 DEADLINE_PARAMS = {"round": 12}
 GOAL_PARAMS = {
@@ -33,21 +34,6 @@ GOAL_PARAMS = {
     "team_genitive": "Қайраттың",
     "score": "Қайрат 1:0 Астана",
 }
-
-
-class RecordingSender(PushSender):
-    """Канал, который ничего не отправляет, но помнит, о чём его просили."""
-
-    code = "recording"
-
-    def __init__(self, error: Exception | None = None) -> None:
-        self.sent: list[PushMessage] = []
-        self._error = error
-
-    def send(self, message: PushMessage) -> None:
-        self.sent.append(message)
-        if self._error is not None:
-            raise self._error
 
 
 @pytest.fixture
@@ -98,7 +84,7 @@ def make_device(
 
 def deadline(dedup_key: str = "deadline_1h:round:12", **audience: Any) -> PushRequest:
     return PushRequest(
-        event="deadline_1h",
+        event="deadline_1h_set",
         dedup_key=dedup_key,
         audience=audience.pop("audience", Audience.all_devices()),
         params=DEADLINE_PARAMS,
@@ -177,7 +163,9 @@ class TestAddressing:
     def test_empty_audience_is_a_programming_error(self, sender: RecordingSender) -> None:
         """«Никому не адресовано» не должно молча означать «всем»."""
         with pytest.raises(ValueError, match="Аудитория"):
-            delivery.deliver(PushRequest(event="deadline_1h", dedup_key="x", audience=Audience()))
+            delivery.deliver(
+                PushRequest(event="deadline_1h_set", dedup_key="x", audience=Audience())
+            )
 
 
 @pytest.mark.django_db
@@ -231,7 +219,7 @@ class TestQuietHours:
 
         report = delivery.deliver(
             PushRequest(
-                event="deadline_24h",
+                event="deadline_24h_set",
                 dedup_key="deadline_24h:round:12",
                 audience=Audience.all_devices(),
                 params=DEADLINE_PARAMS,
@@ -253,7 +241,7 @@ class TestQuietHours:
         """
         make_device(user=make_user(), quiet=(time(22, 0), time(8, 0)))
         request = PushRequest(
-            event="deadline_24h",
+            event="deadline_24h_set",
             dedup_key="deadline_24h:round:12",
             audience=Audience.all_devices(),
             params=DEADLINE_PARAMS,
@@ -302,7 +290,7 @@ class TestJournal:
 
         record = PushDelivery.objects.get()
         assert record.status == PushDelivery.Status.SENT
-        assert record.event == "deadline_1h"
+        assert record.event == "deadline_1h_set"
         assert record.category == PushCategory.DEADLINE_1H
         assert record.sent_at is not None
 
@@ -319,7 +307,7 @@ class TestJournal:
         abandoned = PushDelivery.objects.create(
             device=device,
             category=PushCategory.DEADLINE_1H,
-            event="deadline_1h",
+            event="deadline_1h_set",
             dedup_key="deadline_1h:round:12",
             status=PushDelivery.Status.PENDING,
         )
@@ -345,7 +333,7 @@ class TestJournal:
         PushDelivery.objects.create(
             device=device,
             category=PushCategory.DEADLINE_1H,
-            event="deadline_1h",
+            event="deadline_1h_set",
             dedup_key="deadline_1h:round:12",
             status=PushDelivery.Status.PENDING,
         )
@@ -447,8 +435,8 @@ class TestMessage:
         delivery.deliver(deadline())
 
         by_token = {message.token: message.title for message in sender.sent}
-        assert by_token["kk-token"] == "12-тур: 1 сағат қалды"
-        assert by_token["ru-token"] == "12-й тур: остался час"
+        assert by_token["kk-token"] == "12-тур: дедлайн жақын"
+        assert by_token["ru-token"] == "12-й тур: дедлайн совсем скоро"
 
     def test_payload_carries_the_deep_link_and_the_event_code(
         self, sender: RecordingSender, no_alerts: list[tuple[str, str]]
@@ -460,7 +448,7 @@ class TestMessage:
 
         data = sender.sent[0].data
         assert data["link"] == "qfl://fantasy"
-        assert data["event"] == "deadline_1h"
+        assert data["event"] == "deadline_1h_set"
         assert data["category"] == PushCategory.DEADLINE_1H
         assert data["topic"] == "fantasy_deadline"
 
