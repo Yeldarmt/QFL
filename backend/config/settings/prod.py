@@ -2,7 +2,7 @@
 
 from config.sentry import init_sentry
 from config.settings.base import *
-from config.settings.guards import refuse_dev_only_sms_provider
+from config.settings.guards import refuse_dev_only_push_provider, refuse_dev_only_sms_provider
 
 DEBUG = False
 
@@ -17,6 +17,7 @@ SECURE_HSTS_PRELOAD = True
 # Ниже — не настройка, а отказ стартовать: `manage.py check` в бою никто не выполняет,
 # а импорт настроек выполняется всегда (`config/settings/guards.py`).
 refuse_dev_only_sms_provider(QFL_SMS_PROVIDER)
+refuse_dev_only_push_provider(QFL_PUSH_PROVIDER)
 
 # Мониторинг (§7). Пустой DSN бой не гейтит — в отличие от поставщика SMS выше: он означает не
 # дыру, а слепоту, и до появления проекта Sentry на неделе 8 отказ стартовать не дал бы поднять

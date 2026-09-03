@@ -53,6 +53,17 @@ class Team(LocalizedNameModel, ExternalIdsModel, TimestampedModel):
     short_name = models.CharField(max_length=32, blank=True)
     city = models.CharField(max_length=120)
     city_kk = models.CharField(max_length=120, blank=True)
+    # Казахское название в родительном падеже — «Қайраттың» для пуша «Қайраттың голы» (§3.1).
+    #
+    # Полем, а не вычислением: суффикс ілік септік зависит от последней буквы и гармонии
+    # гласных («Қайрат» → «Қайраттың», «Ақтөбе» → «Ақтөбенің», «Тобыл» → «Тобылдың»), и
+    # правило с исключениями на шестнадцати именах собственных короче не станет, а ошибётся
+    # заметнее — в пуше, который человек видит чаще любого экрана.
+    #
+    # Источник его не отдаёт, поэтому поле НЕ проходит через `DataProvider` и `ingest/mappers`:
+    # заполняется командой `setup_team_genitives` и правится в админке. Пустое значение
+    # допустимо — текст пуша тогда берёт формулировку, которой падеж не нужен.
+    name_kk_genitive = models.CharField(max_length=200, blank=True)
     stadium = models.ForeignKey(
         Stadium, null=True, blank=True, on_delete=models.SET_NULL, related_name="teams"
     )

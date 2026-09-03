@@ -256,6 +256,15 @@ SIMPLE_JWT = {
     "ROTATE_REFRESH_TOKENS": True,
 }
 
+# Доставка пушей (§6.4): console (пуш в лог) | fcm (боевой канал).
+# Переменной окружения, как и поставщик SMS: Firebase-проект приносит владелец, его секреты в
+# репозиторий не кладутся (§11), а бэкенд обязан быть проверяемым до их появления. Боевые
+# настройки с `console` не поднимаются вовсе (`config/settings/guards.py`).
+QFL_PUSH_PROVIDER = env("QFL_PUSH_PROVIDER", "console")
+# JSON service account того же проекта Firebase, что и `google-services.json`. Путь, а не
+# содержимое: приватный ключ — многострочный PEM, и в `.env` его переводы строк ломаются молча.
+QFL_FCM_CREDENTIALS_FILE = env("QFL_FCM_CREDENTIALS_FILE", "")
+
 # Отправка SMS (§6.3): console | mobizon | smsc — выбор боевого поставщика за заказчиком
 # (§12), поэтому это переменная окружения, как и `QFL_DATA_PROVIDER`.
 QFL_SMS_PROVIDER = env("QFL_SMS_PROVIDER", "console")

@@ -182,8 +182,13 @@ class TestProductionStartup:
             _reimport_production_settings()
 
     def test_production_starts_with_a_real_provider(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Обратная сторона запрета: с боевым поставщиком настройки поднимаются как прежде."""
+        """Обратная сторона запрета: с боевым поставщиком настройки поднимаются как прежде.
+
+        Канал пушей здесь тоже боевой: с недели 7 боевые настройки отказываются подниматься и
+        с консольным каналом доставки (`refuse_dev_only_push_provider`), а этот тест — про SMS.
+        """
         monkeypatch.setattr(base_settings, "QFL_SMS_PROVIDER", "mobizon")
+        monkeypatch.setattr(base_settings, "QFL_PUSH_PROVIDER", "fcm")
 
         production = _reimport_production_settings()
 

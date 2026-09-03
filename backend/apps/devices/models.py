@@ -7,6 +7,7 @@
 from django.conf import settings
 from django.db import models
 
+from apps.devices.push_categories import PushCategory
 from apps.models_base import ExternalIdsModel, TimestampedModel
 
 
@@ -45,3 +46,56 @@ class Device(ExternalIdsModel, TimestampedModel):
 
     def __str__(self) -> str:
         return f"{self.get_platform_display()} · {self.push_token[:12]}…"
+
+
+class PushDelivery(TimestampedModel):
+    """Журнал отправок: что именно этому устройству уже уходило (§6.4).
+
+    Зачем он вообще. Задача напоминаний о дедлайне идёт **ежечасно** (§6.4), а окно «за 24 часа»
+    и «за час» шире одного прохода — без записи о факте отправки один и тот же пуш ушёл бы
+    столько раз, сколько проходов попало в окно. То же у матчей: `sync_live_matches` работает
+    каждые 15 секунд, и «гол забит» без журнала превратилось бы в пуш каждые 15 секунд.
+
+    `dedup_key` — это ответ на вопрос «что считается ТЕМ ЖЕ САМЫМ пушем», и его формулирует
+    место вызова, а не журнал: для дедлайна это тур и окно (`deadline_1h:round:12`), для гола —
+    событие матча (`favorite_team_goal:event:8842`). Ключ, а не пара «событие + объект», потому
+    что у корректирующего пуша §4.3 повод повторяется осознанно: пересчёт после отмены гола по
+    VAR обязан прийти вторым сообщением, и его ключ несёт номер пересчёта.
+
+    Уникальность **частичная** — только для `pending` и `sent`. Неудачная попытка остаётся в
+    журнале историей и повтору не мешает: FCM лежал минуту, а тур ждать не будет. Полная
+    уникальность превратила бы любой сетевой сбой в потерянный навсегда пуш.
+    """
+
+    class Status(models.TextChoices):
+        # `pending` ставится ДО обращения к FCM: два воркера, взявшие рассылку одновременно,
+        # иначе оба увидели бы «ещё не отправляли» и человек получил бы два одинаковых пуша.
+        PENDING = "pending", "В отправке"
+        SENT = "sent", "Отправлен"
+        FAILED = "failed", "Не отправлен"
+
+    device = models.ForeignKey(
+        "devices.Device", on_delete=models.CASCADE, related_name="deliveries"
+    )
+    category = models.CharField(max_length=32, choices=PushCategory.choices)
+    event = models.CharField(max_length=48)
+    dedup_key = models.CharField(max_length=200)
+    status = models.CharField(max_length=8, choices=Status.choices, default=Status.PENDING)
+    sent_at = models.DateTimeField(null=True, blank=True)
+    # Код исхода FCM (`UNREGISTERED`, `UNAVAILABLE`, `HTTP 503`) — без текста ответа и без токена.
+    error = models.CharField(max_length=64, blank=True)
+
+    class Meta:
+        verbose_name = "отправка пуша"
+        verbose_name_plural = "отправки пушей"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["device", "dedup_key"],
+                condition=models.Q(status__in=("pending", "sent")),
+                name="push_delivery_once_per_device",
+            )
+        ]
+        indexes = [models.Index(fields=["dedup_key"])]
+
+    def __str__(self) -> str:
+        return f"{self.dedup_key} → {self.device_id} ({self.get_status_display()})"
