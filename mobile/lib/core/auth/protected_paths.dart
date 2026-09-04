@@ -10,9 +10,17 @@
 ///
 /// Перечень выверен по бэкенду, а не угадан: глобальный дефолт API —
 /// `AllowAny` (`config/settings/base.py`), а `IsAuthenticated` выписан ровно
-/// на этих восьми путях (`apps/accounts/views.py`, `apps/fantasy/views.py`).
-/// Публичны в том числе `/fantasy/series/current/` и `/fantasy/players/`:
-/// прайс-лист и календарь серии смотрят и без аккаунта.
+/// на этих путях (`apps/accounts/views.py`, `apps/fantasy/views.py`,
+/// `apps/devices/views.py:78`). Публичны в том числе
+/// `/fantasy/series/current/` и `/fantasy/players/`: прайс-лист и календарь
+/// серии смотрят и без аккаунта.
+///
+/// **Второй список — «от имени аккаунта, если он есть».** Регистрация
+/// устройства открыта гостю (`AllowAny`, `devices/views.py:37`), но владельца
+/// устройства бэкенд берёт из токена запроса: без заголовка устройство
+/// осталось бы ничьим НАВСЕГДА, и адресные пуши — дедлайн тура и очки моих
+/// игроков — не дошли бы никому. Требованием аккаунта это описать нельзя:
+/// гость регистрирует устройство ровно так же, просто без заголовка.
 library;
 
 final _protectedPaths = <RegExp>[
@@ -22,15 +30,31 @@ final _protectedPaths = <RegExp>[
   RegExp(r'^/api/v1/fantasy/rounds/\d+/points/$'),
   // Список лиг, вступление по коду и таблица конкретной лиги.
   RegExp(r'^/api/v1/fantasy/leagues/(join/|\d+/standings/)?$'),
+  // Отвязка устройства при выходе из аккаунта (§4.5).
+  RegExp(r'^/api/v1/devices/detach/$'),
+];
+
+final _accountAwarePaths = <RegExp>[
+  // Регистрация устройства: гостю открыта, но вошедшему обязана уехать с
+  // заголовком — иначе телефон не привяжется к аккаунту.
+  RegExp(r'^/api/v1/devices/$'),
 ];
 
 /// Нужен ли аккаунт для запроса по адресу [path].
-bool requiresAccount(String path) {
-  // Строка запроса отрезается: у `?round=25` тот же владелец, что и у пути,
-  // а якорь `$` в шаблоне иначе не совпал бы.
-  final withoutQuery = path.split('?').first;
-  return _protectedPaths.any((pattern) => pattern.hasMatch(withoutQuery));
-}
+bool requiresAccount(String path) =>
+    _protectedPaths.any((pattern) => pattern.hasMatch(_withoutQuery(path)));
+
+/// Уходит ли запрос по адресу [path] от имени аккаунта, когда он есть.
+///
+/// Именно этим предикатом пользуется интерсептор: он шире [requiresAccount] на
+/// пути, которые работают и без аккаунта, но с ним ведут себя иначе.
+bool sendsAccount(String path) =>
+    requiresAccount(path) ||
+    _accountAwarePaths.any((pattern) => pattern.hasMatch(_withoutQuery(path)));
+
+// Строка запроса отрезается: у `?round=25` тот же владелец, что и у пути, а
+// якорь `$` в шаблоне иначе не совпал бы.
+String _withoutQuery(String path) => path.split('?').first;
 
 /// Адрес обновления пары токенов.
 ///

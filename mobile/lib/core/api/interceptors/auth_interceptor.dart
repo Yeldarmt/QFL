@@ -6,7 +6,7 @@ import 'package:qfl/core/auth/token_store.dart';
 
 /// Подставляет `Authorization` и обновляет протухшую пару токенов.
 ///
-/// Заголовок ставится только запросам из [requiresAccount] — почему не всем
+/// Заголовок ставится только запросам из [sendsAccount] — почему не всем
 /// подряд, написано там же. Обновление по `401` прозрачно для вызывающего:
 /// запрос повторяется с новым `access`, и экран не узнаёт, что токен успел
 /// протухнуть.
@@ -50,7 +50,7 @@ class AuthInterceptor extends Interceptor {
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
     final access = tokens.current?.access;
-    if (access != null && requiresAccount(options.path)) {
+    if (access != null && sendsAccount(options.path)) {
       options.headers['Authorization'] = 'Bearer $access';
     }
     handler.next(options);
@@ -98,7 +98,7 @@ class AuthInterceptor extends Interceptor {
         // Отказ самого обновления обновлением не лечится.
         options.path != refreshPath &&
         options.extra[_retriedKey] != true &&
-        requiresAccount(options.path);
+        sendsAccount(options.path);
   }
 
   Future<String?> _refreshAccess(String refresh) =>

@@ -1,0 +1,114 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:qfl/api/models/token_pair.dart';
+import 'package:qfl/core/push/push_notification.dart';
+import 'package:qfl/core/router/route_not_found_screen.dart';
+import 'package:qfl/features/matches/match_screen.dart';
+
+import '../../support/app_harness.dart';
+import '../../support/fake_push.dart';
+
+const _deadline = PushNotification(
+  event: 'deadline_1h',
+  category: 'fantasy_deadline',
+  title: 'Тур жабылады',
+  body: 'Құрамды бір сағат ішінде бекітіңіз',
+  link: 'qfl://fantasy',
+);
+
+const _goal = PushNotification(
+  event: 'favorite_team_goal',
+  category: 'favorite_team_goal',
+  title: 'Қайраттың голы',
+  body: '1:0',
+  link: 'qfl://matches/42',
+);
+
+const _tokens = TokenPair(access: 'access-1', refresh: 'refresh-1');
+
+void main() {
+  testWidgets('пуш о дедлайне из закрытого приложения открывает команду', (
+    tester,
+  ) async {
+    // DoD недели: приложение подняли тапом по нотификации, и первый же экран,
+    // который человек видит, — команда, а не стартовый.
+    await pumpApp(
+      tester,
+      tokens: _tokens,
+      push: FakePushMessaging(launch: _deadline),
+    );
+
+    expect(find.widgetWithText(AppBar, 'Фэнтези'), findsOneWidget);
+  });
+
+  testWidgets('тап по пушу в фоне открывает экран из payload', (tester) async {
+    final messaging = FakePushMessaging();
+    await pumpApp(tester, tokens: _tokens, push: messaging);
+
+    messaging.tap(_goal);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(MatchScreen), findsOneWidget);
+  });
+
+  testWidgets('адрес, которого нет, приложение не роняет', (tester) async {
+    await pumpApp(
+      tester,
+      push: FakePushMessaging(
+        launch: const PushNotification(
+          event: 'unknown_event',
+          category: 'fantasy_deadline',
+          title: 'Жаңалық',
+          link: 'qfl://nowhere/13',
+        ),
+      ),
+    );
+
+    expect(find.byType(RouteNotFoundScreen), findsOneWidget);
+  });
+
+  testWidgets('пуш без адреса просто открывает приложение', (tester) async {
+    await pumpApp(
+      tester,
+      push: FakePushMessaging(
+        launch: const PushNotification(
+          event: 'deadline_1h',
+          category: 'fantasy_deadline',
+          title: 'Тур жабылады',
+        ),
+      ),
+    );
+
+    // Стартовый экран гостя — матчи (§4.5), и пуш его не подменил.
+    expect(find.byType(RouteNotFoundScreen), findsNothing);
+    expect(find.widgetWithText(AppBar, 'Матчтар'), findsOneWidget);
+  });
+
+  testWidgets('пуш в открытом приложении показывается и ведёт на экран', (
+    tester,
+  ) async {
+    final messaging = FakePushMessaging();
+    await pumpApp(tester, tokens: _tokens, push: messaging);
+
+    messaging.arrive(_goal);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Қайраттың голы'), findsOneWidget);
+    expect(find.text('1:0'), findsOneWidget);
+
+    await tester.tap(find.text('Ашу'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(MatchScreen), findsOneWidget);
+  });
+
+  testWidgets('без конфигурации Firebase приложение открывается обычно', (
+    tester,
+  ) async {
+    // Сборка без `google-services.json` (§11, R8) — это CI и всякий, кто
+    // клонировал репозиторий.
+    await pumpApp(tester, push: FakePushMessaging(configured: false));
+
+    expect(find.widgetWithText(AppBar, 'Матчтар'), findsOneWidget);
+  });
+}

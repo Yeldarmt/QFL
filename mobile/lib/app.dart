@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:qfl/core/push/push_host.dart';
 import 'package:qfl/core/router/app_router.dart';
 import 'package:qfl/core/settings/settings_providers.dart';
 import 'package:qfl/core/theme/app_theme.dart';
@@ -17,6 +18,11 @@ class QflApp extends ConsumerWidget {
     return MaterialApp.router(
       onGenerateTitle: (context) => AppL10n.of(context).appTitle,
       routerConfig: ref.watch(routerProvider),
+      // Пуш-слой оборачивает всё дерево: разрешение спрашивается после первого
+      // кадра, а уведомление в открытом приложении показывается поверх любого
+      // экрана и потому требует `ScaffoldMessenger` из `MaterialApp`.
+      builder: (context, child) =>
+          PushHost(child: child ?? const SizedBox.shrink()),
       theme: AppTheme.dark,
       // Тёмная тема — не «как в системе», а единственная (§8). Светлая
       // появится вместе с макетами, и `themeMode` тогда станет настройкой.

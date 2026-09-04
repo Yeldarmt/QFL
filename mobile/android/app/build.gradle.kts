@@ -4,6 +4,19 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Firebase подключается, только если конфигурация проекта на месте.
+//
+// `google-services.json` держит владелец проекта, а не репозиторий (§11,
+// `.gitignore`): CI и всякий, кто клонировал репозиторий, обязаны собирать
+// приложение без него. Плагин же при безусловном применении падает с
+// «File google-services.json is missing» — то есть сборка ломалась бы у всех,
+// кроме одного человека. Без конфигурации приложение просто живёт без пушей:
+// `Firebase.initializeApp()` отвечает отказом, и пуш-слой это переживает
+// (`lib/core/push/firebase_push_messaging.dart`).
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 android {
     namespace = "kz.qfl.qfl"
     compileSdk = flutter.compileSdkVersion

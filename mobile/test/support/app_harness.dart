@@ -13,6 +13,8 @@ import 'package:qfl/core/auth/session_providers.dart';
 import 'package:qfl/core/auth/token_store.dart';
 import 'package:qfl/core/cache/cache_database.dart';
 import 'package:qfl/core/cache/cache_providers.dart';
+import 'package:qfl/core/push/push_messaging.dart';
+import 'package:qfl/core/push/push_providers.dart';
 import 'package:qfl/core/settings/settings_providers.dart';
 import 'package:qfl/core/settings/settings_store.dart';
 import 'package:qfl/core/time/time_providers.dart';
@@ -39,6 +41,10 @@ import 'fake_backend.dart';
 /// [now] подменяет часы приложения. Нужен там, где тест проверяет обратный
 /// отсчёт: настенное время `tester.pump` не двигает, и без подмены пауза
 /// повтора кода в тесте не кончалась бы никогда.
+///
+/// [push] подменяет канал пушей. Без него приложение поднимает настоящий
+/// Firebase, которого в тестах нет: канал отвечает «не сконфигурирован», и
+/// пуш-слой молчит — ровно как в сборке без `google-services.json`.
 Future<SettingsStore> pumpApp(
   WidgetTester tester, {
   String? language,
@@ -47,6 +53,7 @@ Future<SettingsStore> pumpApp(
   CacheDatabase? database,
   TokenPair? tokens,
   DateTime Function()? now,
+  PushMessaging? push,
 }) async {
   final store = await _store(
     language: language,
@@ -59,6 +66,7 @@ Future<SettingsStore> pumpApp(
       backend: backend,
       database: database,
       now: now,
+      push: push,
     ),
   );
   await tester.pumpAndSettle();
@@ -101,6 +109,7 @@ Widget _app(
   required FakeBackend? backend,
   required CacheDatabase? database,
   DateTime Function()? now,
+  PushMessaging? push,
 }) {
   final api = backend ?? (FakeBackend(const {})..offline = true);
   final cache = database ?? _memoryDatabase();
@@ -121,6 +130,7 @@ Widget _app(
       ),
       cacheDatabaseProvider.overrideWithValue(cache),
       if (now != null) clockProvider.overrideWithValue(now),
+      if (push != null) pushMessagingProvider.overrideWithValue(push),
     ],
     child: const QflApp(),
   );

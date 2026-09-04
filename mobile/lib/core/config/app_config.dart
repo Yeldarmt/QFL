@@ -33,6 +33,22 @@ abstract final class AppConfig {
     defaultValue: 'qfl://leagues/join/',
   );
 
+  /// Версия приложения — то же, что `versionName` в сторе.
+  ///
+  /// Константой сборки, а не пакетом: прочитать НАСТОЯЩУЮ версию установленного
+  /// приложения можно только платформенным каналом (`package_info_plus`), а
+  /// §11 требует обходиться без зависимости там, где хватает своего. Цена —
+  /// значение может разъехаться с `pubspec.yaml`, и ровно от этого стоит тест
+  /// `test/core/config/app_version_test.dart`: он читает `version:` из
+  /// `pubspec.yaml` и сверяет с дефолтом отсюда.
+  ///
+  /// Уезжает в `/devices/` при регистрации устройства и понадобится сверке
+  /// `min_app_version` на этапе 9.
+  static const appVersion = String.fromEnvironment(
+    'QFL_APP_VERSION',
+    defaultValue: '1.0.0',
+  );
+
   /// Сколько ждём установления соединения.
   static const connectTimeout = Duration(seconds: 10);
 

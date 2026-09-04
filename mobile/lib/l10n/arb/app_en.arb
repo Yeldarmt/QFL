@@ -782,5 +782,9 @@
   "profileFavoriteClubFailed": "Not saved. Try again",
   "@profileFavoriteClubFailed": {
     "description": "Отказ сохранения любимого клуба без доменного кода."
+  },
+  "pushOpenAction": "Open",
+  "@pushOpenAction": {
+    "description": "Кнопка в уведомлении, показанном поверх экрана, когда пуш пришёл в открытое приложение: открыть экран, на который ведёт пуш. Сам текст пуша собирает бэкенд и в ARB его нет (решение 3 kickoff этапа 3 недели 7)."
   }
 }

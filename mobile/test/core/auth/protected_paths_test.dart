@@ -18,6 +18,7 @@ void main() {
     '/api/v1/fantasy/leagues/',
     '/api/v1/fantasy/leagues/join/',
     '/api/v1/fantasy/leagues/7/standings/',
+    '/api/v1/devices/detach/',
   ];
 
   /// Пути, открытые всем: справочная часть (§4.5) и публичное фэнтези.
@@ -56,6 +57,22 @@ void main() {
   test('строка запроса владельца пути не меняет', () {
     expect(requiresAccount('/api/v1/fantasy/players/?position=GK'), isFalse);
     expect(requiresAccount('/api/v1/fantasy/leagues/?cursor=abc'), isTrue);
+  });
+
+  test('регистрация устройства уходит от имени аккаунта, когда он есть', () {
+    // Путь открыт гостю (`AllowAny`), но владельца устройства бэкенд берёт из
+    // токена: без заголовка телефон вошедшего остаётся ничьим, и адресные
+    // пуши — дедлайн тура и очки моих игроков — не доходят никому. Найдено на
+    // реализации этапа 6: заголовок не ставился, потому что путь не требует
+    // аккаунта.
+    expect(requiresAccount('/api/v1/devices/'), isFalse);
+    expect(sendsAccount('/api/v1/devices/'), isTrue);
+  });
+
+  test('публичные пути от имени аккаунта не ходят', () {
+    for (final path in public) {
+      expect(sendsAccount(path), isFalse, reason: '$path получил бы токен');
+    }
   });
 
   test('похожий путь чужого раздела за защищённый не принимается', () {
