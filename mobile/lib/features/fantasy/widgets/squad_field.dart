@@ -3,6 +3,7 @@ import 'package:qfl/api/export.dart';
 import 'package:qfl/core/l10n/enum_labels.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
 import 'package:qfl/core/widgets/armband.dart';
+import 'package:qfl/core/widgets/notice_card.dart';
 import 'package:qfl/core/widgets/section_title.dart';
 import 'package:qfl/features/fantasy/data/squad_draft.dart';
 import 'package:qfl/features/fantasy/data/squad_layout.dart';
@@ -206,36 +207,21 @@ class _Notice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final background = isAlert
-        ? theme.colorScheme.errorContainer
-        : theme.colorScheme.secondaryContainer;
-    final foreground = isAlert
-        ? theme.colorScheme.onErrorContainer
-        : theme.colorScheme.onSecondaryContainer;
-
-    return Container(
+    // Поверхность, цвет текста и иконок — общей плашкой ядра; здесь остаётся
+    // только форма содержимого: знак слева, строка справа.
+    return NoticeCard(
+      isAlert: isAlert,
       margin: const EdgeInsets.fromLTRB(
         AppSpacing.lg,
         0,
         AppSpacing.lg,
         AppSpacing.lg,
       ),
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-      ),
       child: Row(
         children: [
-          Icon(icon, size: 20, color: foreground),
+          Icon(icon),
           const SizedBox(width: AppSpacing.sm),
-          Expanded(
-            child: Text(
-              text,
-              style: theme.textTheme.bodySmall?.copyWith(color: foreground),
-            ),
-          ),
+          Expanded(child: Text(text)),
         ],
       ),
     );

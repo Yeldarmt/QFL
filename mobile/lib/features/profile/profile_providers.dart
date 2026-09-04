@@ -1,8 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qfl/api/export.dart';
+import 'package:qfl/core/api/api_exception.dart';
 import 'package:qfl/core/api/api_providers.dart';
 import 'package:qfl/core/api/retry_policy.dart';
 import 'package:qfl/core/auth/session_providers.dart';
+import 'package:qfl/core/settings/settings_providers.dart';
 import 'package:qfl/features/leagues/leagues_providers.dart';
 import 'package:qfl/features/profile/data/profile_repository.dart';
 
@@ -55,5 +57,35 @@ class MeController extends AsyncNotifier<Me?> {
     if (!ref.mounted) return;
     state = AsyncData(updated);
     await ref.read(myLeaguesProvider.notifier).refresh();
+  }
+
+  /// Переносит в профиль клуб, выбранный до входа (§4.5).
+  ///
+  /// Гость выбирает клуб на экране настроек пушей, и живёт этот выбор в самом
+  /// устройстве (`Device.favorite_team`) — потому что профиля у гостя нет.
+  /// Но бэкенд читает поле устройства ТОЛЬКО при `user IS NULL`
+  /// (`apps/devices/models.py`): без переноса вход в аккаунт молча выключал бы
+  /// голы клуба человеку, который клуб уже выбрал, — а он ровно наоборот
+  /// ожидал бы, что вход ничего не отнимает.
+  ///
+  /// Клуб устройства при этом не стирается: выход из аккаунта возвращает
+  /// человека в то же состояние гостя, и обнулять поле значило бы отнимать
+  /// голы во второй раз.
+  Future<void> adoptDeviceClub() async {
+    final club = ref.read(pushPreferencesProvider).favoriteTeam;
+    if (club == null) return;
+
+    try {
+      // Профиль перечитывается входом (провайдер зависит от сессии), поэтому
+      // здесь ждём именно его, а не берём state — тот может быть ещё пустым.
+      final me = await future;
+      // Клуб в профиле главнее: он выбран осознанно и позже, а поле устройства
+      // могло остаться от прошлого владельца телефона.
+      if (me == null || me.favoriteTeam != null) return;
+      await setFavoriteClub(club);
+    } on ApiException {
+      // Перенос не удался — вход от этого не отменяется. Человек увидит пустой
+      // клуб в профиле и выберет его сам; молчаливой потери тут нет.
+    }
   }
 }

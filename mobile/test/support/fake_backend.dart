@@ -29,6 +29,13 @@ class FakeBackend implements HttpClientAdapter {
   /// проверяется листание по курсору и обновление живого счёта.
   final Map<String, List<Object?>> sequences = {};
 
+  /// Пути, ответ которых считается по запросу.
+  ///
+  /// Нужны там, где бэкенд отвечает присланным: регистрация устройства
+  /// возвращает его новое состояние, и статичный ответ откатывал бы в тесте
+  /// только что сделанную правку — то есть проверял бы заглушку, а не экран.
+  final Map<String, Object? Function(RequestOptions request)> handlers = {};
+
   /// Заголовки ответа по путям — сверх `Content-Type`.
   ///
   /// Нужны исчерпанной ставке: паузу до следующей попытки сервер называет
@@ -74,8 +81,11 @@ class FakeBackend implements HttpClientAdapter {
       return ResponseBody.fromString('{}', 503, headers: _jsonHeaders);
     }
 
+    final handler = handlers[path];
     final sequence = sequences[path];
-    final body = sequence == null
+    final body = handler != null
+        ? handler(options)
+        : sequence == null
         ? responses[path]
         // Последний ответ повторяется: тест задаёт ровно столько шагов,
         // сколько проверяет, и не обязан описывать хвост.

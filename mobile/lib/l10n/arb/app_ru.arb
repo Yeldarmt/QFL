@@ -786,5 +786,69 @@
   "pushOpenAction": "Открыть",
   "@pushOpenAction": {
     "description": "Кнопка в уведомлении, показанном поверх экрана, когда пуш пришёл в открытое приложение: открыть экран, на который ведёт пуш. Сам текст пуша собирает бэкенд и в ARB его нет (решение 3 kickoff этапа 3 недели 7)."
+  },
+  "pushSettingsTitle": "Пуш-уведомления",
+  "@pushSettingsTitle": {
+    "description": "Заголовок экрана настроек пушей и строка, открывающая его из профиля (§2.4)."
+  },
+  "pushSettingsCategoriesTitle": "О чём уведомлять",
+  "@pushSettingsCategoriesTitle": {
+    "description": "Заголовок секции с шестью категориями §2.4."
+  },
+  "pushSettingsSystemOffTitle": "Уведомления выключены",
+  "@pushSettingsSystemOffTitle": {
+    "description": "Строка состояния наверху экрана: разрешение на пуши не выдано либо пушей на этой сборке нет вовсе — устройство тогда не зарегистрировано (решение 7 kickoff этапа 6 недели 7)."
+  },
+  "pushSettingsSystemOffBody": "Разрешение не выдано в настройках телефона. Настройки с этого экрана сохранятся и заработают, когда разрешение появится.",
+  "@pushSettingsSystemOffBody": {
+    "description": "Пояснение к выключенным пушам: правки не пропадут, а уедут при первой удачной регистрации."
+  },
+  "pushCategoryDeadline": "Дедлайн тура",
+  "@pushCategoryDeadline": {
+    "description": "Один тумблер на два ключа контракта (deadline_24h и deadline_1h): §2.4 называет дедлайн одним пунктом, а разделять их в интерфейсе значило бы обещать комбинацию, которой человек не задумывал (решение 1 kickoff этапа 7)."
+  },
+  "pushCategoryDeadlineNote": "За сутки и за час",
+  "@pushCategoryDeadlineNote": {
+    "description": "Подпись тумблера дедлайна: какие два напоминания он включает."
+  },
+  "pushCategoryPoints": "Очки моих игроков",
+  "@pushCategoryPoints": {
+    "description": "Категория §2.4: очки за тур, включая корректирующий пуш после пересчёта (§4.3)."
+  },
+  "pushCategoryGoals": "Гол любимого клуба",
+  "@pushCategoryGoals": {
+    "description": "Категория §2.4: гол в матче любимого клуба. Работает и без аккаунта (§4.5)."
+  },
+  "pushCategoryMatchStartEnd": "Старт и конец матча",
+  "@pushCategoryMatchStartEnd": {
+    "description": "Категория §2.4 по матчам моих клубов."
+  },
+  "pushCategoryLineups": "Объявленные составы",
+  "@pushCategoryLineups": {
+    "description": "Категория §2.4: составы объявлены перед матчем."
+  },
+  "pushQuietHoursTitle": "Тихие часы",
+  "@pushQuietHoursTitle": {
+    "description": "Интервал, в который пуши не приходят. Считается на бэкенде по таймзоне устройства (§6.4)."
+  },
+  "pushQuietHoursNote": "Напоминание за час до дедлайна приходит и в тихие часы: откладывать его некуда.",
+  "@pushQuietHoursNote": {
+    "description": "Исключение из тишины (URGENT_CATEGORIES, apps/devices/push_categories.py). Без этой строки пуш за час читался бы как отказ тихих часов работать."
+  },
+  "pushQuietHoursFrom": "Начало",
+  "@pushQuietHoursFrom": {
+    "description": "Начало интервала тишины."
+  },
+  "pushQuietHoursTo": "Конец",
+  "@pushQuietHoursTo": {
+    "description": "Конец интервала тишины. Переход через полночь законен: 22:00–08:00 — это ночь, а не ошибка."
+  },
+  "pushSettingsSaveFailed": "Не сохранилось. Попробуйте ещё раз",
+  "@pushSettingsSaveFailed": {
+    "description": "Отказ сохранения настроек пушей: значение не уехало на бэкенд. Локально оно сохранено и уедет при следующей регистрации."
+  },
+  "pushQuietHoursSwitch": "Не беспокоить ночью",
+  "@pushQuietHoursSwitch": {
+    "description": "Имя самого переключателя тихих часов. Отличается от заголовка секции намеренно: заголовок стоит прямо над ним, и повтор читался бы как сбой вёрстки."
   }
 }

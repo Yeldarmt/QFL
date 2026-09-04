@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/widgets.dart';
@@ -13,8 +15,10 @@ import 'package:qfl/core/auth/session_providers.dart';
 import 'package:qfl/core/auth/token_store.dart';
 import 'package:qfl/core/cache/cache_database.dart';
 import 'package:qfl/core/cache/cache_providers.dart';
+import 'package:qfl/core/push/device_environment.dart';
 import 'package:qfl/core/push/push_messaging.dart';
 import 'package:qfl/core/push/push_providers.dart';
+import 'package:qfl/core/settings/push_preferences.dart';
 import 'package:qfl/core/settings/settings_providers.dart';
 import 'package:qfl/core/settings/settings_store.dart';
 import 'package:qfl/core/time/time_providers.dart';
@@ -42,9 +46,17 @@ import 'fake_backend.dart';
 /// отсчёт: настенное время `tester.pump` не двигает, и без подмены пауза
 /// повтора кода в тесте не кончалась бы никогда.
 ///
+/// [pushPreferences] задают последнее известное состояние настроек пушей —
+/// то, что экран настроек показывает, не дожидаясь ответа бэкенда, и то, что
+/// уезжает в теле каждой регистрации.
+///
 /// [push] подменяет канал пушей. Без него приложение поднимает настоящий
 /// Firebase, которого в тестах нет: канал отвечает «не сконфигурирован», и
 /// пуш-слой молчит — ровно как в сборке без `google-services.json`.
+///
+/// [environment] подменяет платформенные поля устройства. Без него платформа
+/// теста контракту неизвестна (ни Android, ни iOS), и регистрация не уходит
+/// вовсе — то есть тест про настройки пушей проверял бы молчание.
 Future<SettingsStore> pumpApp(
   WidgetTester tester, {
   String? language,
@@ -54,10 +66,13 @@ Future<SettingsStore> pumpApp(
   TokenPair? tokens,
   DateTime Function()? now,
   PushMessaging? push,
+  PushPreferences? pushPreferences,
+  DeviceEnvironment? environment,
 }) async {
   final store = await _store(
     language: language,
     languagePromptSeen: languagePromptSeen,
+    pushPreferences: pushPreferences,
   );
   await tester.pumpWidget(
     _app(
@@ -67,6 +82,7 @@ Future<SettingsStore> pumpApp(
       database: database,
       now: now,
       push: push,
+      environment: environment,
     ),
   );
   await tester.pumpAndSettle();
@@ -110,6 +126,7 @@ Widget _app(
   required CacheDatabase? database,
   DateTime Function()? now,
   PushMessaging? push,
+  DeviceEnvironment? environment,
 }) {
   final api = backend ?? (FakeBackend(const {})..offline = true);
   final cache = database ?? _memoryDatabase();
@@ -131,6 +148,8 @@ Widget _app(
       cacheDatabaseProvider.overrideWithValue(cache),
       if (now != null) clockProvider.overrideWithValue(now),
       if (push != null) pushMessagingProvider.overrideWithValue(push),
+      if (environment != null)
+        deviceEnvironmentProvider.overrideWithValue(environment),
     ],
     child: const QflApp(),
   );
@@ -159,10 +178,13 @@ Future<TokenStore> _tokenStore(TokenPair? tokens) async {
 Future<SettingsStore> _store({
   required String? language,
   required bool languagePromptSeen,
+  PushPreferences? pushPreferences,
 }) async {
   SharedPreferences.setMockInitialValues({
     'settings.language': ?language,
     'settings.language_prompt_seen': languagePromptSeen,
+    if (pushPreferences != null)
+      'settings.push': jsonEncode(pushPreferences.toJson()),
   });
   return SettingsStore(await SharedPreferences.getInstance());
 }

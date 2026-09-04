@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qfl/core/l10n/app_language.dart';
+import 'package:qfl/core/settings/push_preferences.dart';
 import 'package:qfl/core/settings/settings_store.dart';
 
 /// Хранилище настроек.
@@ -51,5 +52,29 @@ class LanguagePromptController extends Notifier<bool> {
     final store = ref.read(settingsStoreProvider);
     state = false;
     await store.markLanguagePromptSeen();
+  }
+}
+
+/// Последнее известное состояние настроек пушей.
+///
+/// Живёт в настройках, а не в пуш-слое, хотя правит его пуш-слой: тело
+/// регистрации собирается из него (`deviceRegistration`), и обратная
+/// зависимость замкнула бы `core/settings` → `core/push` → `core/settings` —
+/// тот же цикл, который pro-review этапа 6 уже разводил у роутера.
+final pushPreferencesProvider =
+    NotifierProvider<PushPreferencesController, PushPreferences>(
+  PushPreferencesController.new,
+);
+
+/// Хранение настроек пушей. Отправкой на бэкенд занимается `PushController`.
+class PushPreferencesController extends Notifier<PushPreferences> {
+  @override
+  PushPreferences build() => ref.read(settingsStoreProvider).pushPreferences;
+
+  /// Запоминает [preferences] локально.
+  Future<void> set(PushPreferences preferences) async {
+    if (preferences == state) return;
+    state = preferences;
+    await ref.read(settingsStoreProvider).setPushPreferences(preferences);
   }
 }

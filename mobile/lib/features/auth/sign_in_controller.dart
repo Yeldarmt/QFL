@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qfl/api/export.dart';
 import 'package:qfl/core/api/api_call.dart';
@@ -5,6 +7,7 @@ import 'package:qfl/core/api/api_exception.dart';
 import 'package:qfl/core/api/api_providers.dart';
 import 'package:qfl/core/auth/session_providers.dart';
 import 'package:qfl/core/time/time_providers.dart';
+import 'package:qfl/features/profile/profile_providers.dart';
 
 /// Сколько цифр в коде подтверждения.
 ///
@@ -142,6 +145,10 @@ class SignInController extends Notifier<SignInState> {
       // Сессия открывается до снятия `isBusy`: экран закрывается сразу за
       // этим, и лишний кадр «кнопка снова активна» пользователю не нужен.
       await ref.read(sessionProvider.notifier).signIn(pair);
+      // Клуб, выбранный до входа, переезжает в профиль — но экран его не
+      // ждёт: это второй запрос после и без того долгого входа, а его отказ
+      // ничего не отменяет (`MeController.adoptDeviceClub`).
+      unawaited(ref.read(meProvider.notifier).adoptDeviceClub());
       return true;
     } on ApiException catch (error) {
       if (ref.mounted) {

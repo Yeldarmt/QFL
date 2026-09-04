@@ -17,6 +17,7 @@ import 'package:qfl/core/l10n/app_language.dart';
 import 'package:qfl/core/push/push_controller.dart';
 import 'package:qfl/core/push/push_notification.dart';
 import 'package:qfl/core/push/push_providers.dart';
+import 'package:qfl/core/settings/push_preferences.dart';
 import 'package:qfl/core/settings/settings_providers.dart';
 import 'package:qfl/core/settings/settings_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -219,6 +220,119 @@ void main() {
     // Токена нет — отвязывать нечего, и запроса быть не должно.
     expect(backend.requestsTo(_detachPath), 0);
   });
+
+  test('сохранённые тихие часы и клуб гостя уезжают КАЖДОЙ регистрацией',
+      () async {
+    // Регрессия на молчаливое стирание: сгенерированный клиент кладёт в тело
+    // все поля модели, а `services.py:81` пишет присланное как есть — то есть
+    // регистрация без зеркала обнуляла бы `quiet_hours_*` и `favorite_team`
+    // при каждом старте приложения.
+    final backend = _backend();
+    final container = await _container(
+      backend: backend,
+      messaging: FakePushMessaging(),
+      preferences: const PushPreferences()
+          .withCategories({PushCategoryKey.lineups: false})
+          .withQuietHours(start: 22 * 60, end: 8 * 60)
+          .withFavoriteTeam(7),
+    );
+
+    await container.read(pushControllerProvider.notifier).start();
+
+    final body = _lastBody(backend, _devicesPath);
+    expect(body['quiet_hours_start'], '22:00');
+    expect(body['quiet_hours_end'], '08:00');
+    expect(body['favorite_team'], 7);
+    expect(body['push_settings'], {'lineups': false});
+  });
+
+  test('ответ бэкенда становится новым состоянием тумблеров', () async {
+    // Тумблер, выключенный со второго телефона того же человека, иначе так и
+    // остался бы здесь включённым: источник истины — бэкенд.
+    final backend = FakeBackend({
+      _devicesPath: <String, Object?>{
+        ..._deviceResponse,
+        'push_settings': const {'my_players_points': false},
+        'quiet_hours_start': '23:30:00',
+        'quiet_hours_end': '07:00:00',
+      },
+      _detachPath: _deviceResponse,
+    });
+    final container = await _container(
+      backend: backend,
+      messaging: FakePushMessaging(),
+    );
+
+    await container.read(pushControllerProvider.notifier).start();
+
+    final preferences = container.read(pushPreferencesProvider);
+    expect(preferences.isOn(PushCategoryKey.myPlayersPoints), isFalse);
+    expect(preferences.isOn(PushCategoryKey.lineups), isTrue);
+    expect(preferences.quietStartMinutes, 23 * 60 + 30);
+    expect(preferences.quietEndMinutes, 7 * 60);
+  });
+
+  test('правка тумблера уезжает на бэкенд', () async {
+    final backend = _backend();
+    final container = await _container(
+      backend: backend,
+      messaging: FakePushMessaging(),
+    );
+    final controller = container.read(pushControllerProvider.notifier);
+    await controller.start();
+
+    final saved = await controller.savePreferences(
+      const PushPreferences().withCategories({
+        PushCategoryKey.favoriteTeamGoals: false,
+      }),
+    );
+
+    expect(saved, isTrue);
+    expect(
+      _lastBody(backend, _devicesPath)['push_settings'],
+      {'favorite_team_goals': false},
+    );
+  });
+
+  test('без сети правка остаётся локально, а экран узнаёт об отказе', () async {
+    final backend = _backend();
+    final container = await _container(
+      backend: backend,
+      messaging: FakePushMessaging(),
+    );
+    final controller = container.read(pushControllerProvider.notifier);
+    await controller.start();
+    backend.failing.add(_devicesPath);
+
+    final saved = await controller.savePreferences(
+      const PushPreferences().withCategories({PushCategoryKey.lineups: false}),
+    );
+
+    expect(saved, isFalse);
+    // Правка, сделанная в самолёте, обязана дожить до сети.
+    expect(
+      container.read(pushPreferencesProvider).isOn(PushCategoryKey.lineups),
+      isFalse,
+    );
+  });
+
+  test('без разрешения правка копится и уходит первой регистрацией', () async {
+    // Отказавшему в разрешении устройство не регистрируется вовсе (токена
+    // нет), но настройки у него есть — и они не должны пропадать.
+    final backend = _backend();
+    final messaging = FakePushMessaging(permitted: false);
+    final container = await _container(backend: backend, messaging: messaging);
+    final controller = container.read(pushControllerProvider.notifier);
+    await controller.start();
+
+    final saved = await controller.savePreferences(
+      const PushPreferences().withQuietHours(start: 22 * 60, end: 8 * 60),
+    );
+
+    expect(saved, isFalse);
+    expect(backend.requestsTo(_devicesPath), 0);
+    expect(container.read(pushPreferencesProvider).hasQuietHours, isTrue);
+  });
 }
 
 FakeBackend _backend() => FakeBackend(const {
@@ -239,8 +353,13 @@ Future<ProviderContainer> _container({
   RecordingPushAnalytics? analytics,
   TokenPair? tokens,
   AppLanguage language = AppLanguage.kk,
+  PushPreferences? preferences,
 }) async {
-  SharedPreferences.setMockInitialValues({'settings.language': language.code});
+  SharedPreferences.setMockInitialValues({
+    'settings.language': language.code,
+    if (preferences != null)
+      'settings.push': jsonEncode(preferences.toJson()),
+  });
   FlutterSecureStorage.setMockInitialValues({
     if (tokens != null) 'auth.access': tokens.access,
     if (tokens != null) 'auth.refresh': tokens.refresh,

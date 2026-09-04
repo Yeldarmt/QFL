@@ -3,10 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qfl/api/export.dart';
 import 'package:qfl/core/api/api_exception.dart';
 import 'package:qfl/core/l10n/error_labels.dart';
-import 'package:qfl/core/theme/app_spacing.dart';
-import 'package:qfl/core/widgets/club_logo.dart';
 import 'package:qfl/features/catalog/catalog_providers.dart';
 import 'package:qfl/features/profile/profile_providers.dart';
+import 'package:qfl/features/profile/widgets/club_sheet.dart';
 import 'package:qfl/l10n/app_l10n.dart';
 
 /// Любимый клуб (§4.5) — и единственный способ получить клубную лигу (§4.4).
@@ -18,33 +17,21 @@ import 'package:qfl/l10n/app_l10n.dart';
 /// упиралось в тупик.
 ///
 /// Гостю не показывается: клуб — часть профиля на сервере, а не локальная
-/// настройка, и без аккаунта его хранить негде (в отличие от языка).
+/// настройка, и без аккаунта его хранить негде (в отличие от языка). Гостю
+/// клуб выбирается на экране настроек пушей — там он живёт в самом устройстве
+/// (`Device.favorite_team`) и нужен ровно для голов любимого клуба.
 class FavoriteClubSelector extends ConsumerWidget {
   /// Создаёт строку выбора любимого клуба.
   const FavoriteClubSelector({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = AppL10n.of(context);
     final me = ref.watch(meProvider).value;
     final teams = ref.watch(teamsProvider).value?.value ?? const <Team>[];
     if (me == null) return const SizedBox.shrink();
 
-    final club = teams.where((team) => team.id == me.favoriteTeam).firstOrNull;
-
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: club == null
-          ? const Icon(Icons.shield_outlined)
-          : ClubLogo(
-              name: club.name,
-              logoUrl: club.logoUrl,
-              colorHex: club.primaryColor,
-              size: AppSizes.clubLogoRow,
-            ),
-      title: Text(club?.name ?? l10n.profileFavoriteClubEmpty),
-      subtitle: Text(l10n.profileFavoriteClubTitle),
-      trailing: const Icon(Icons.chevron_right),
+    return ClubRow(
+      club: teams.where((team) => team.id == me.favoriteTeam).firstOrNull,
       // Список клубов может быть ещё не загружен (офлайн, первый запуск):
       // тогда выбирать не из чего, и строка не открывается — вместо пустого
       // листа, в котором человек ждал бы появления клубов.
@@ -59,12 +46,7 @@ class FavoriteClubSelector extends ConsumerWidget {
   ) async {
     final messenger = ScaffoldMessenger.of(context);
     final l10n = AppL10n.of(context);
-    final chosen = await showModalBottomSheet<_Choice>(
-      context: context,
-      useSafeArea: true,
-      isScrollControlled: true,
-      builder: (context) => _ClubSheet(teams: teams),
-    );
+    final chosen = await chooseClub(context, teams);
     if (chosen == null) return;
 
     try {
@@ -84,70 +66,5 @@ class FavoriteClubSelector extends ConsumerWidget {
         ),
       );
     }
-  }
-}
-
-/// Выбранный в листе клуб; `null` в [teamId] — «снять выбор».
-///
-/// Обёртка вокруг идентификатора нужна, чтобы отличить «закрыл лист, ничего не
-/// выбрав» (`null` из `showModalBottomSheet`) от «выбрал „без клуба“».
-class _Choice {
-  const _Choice(this.teamId);
-
-  final int? teamId;
-}
-
-class _ClubSheet extends StatelessWidget {
-  const _ClubSheet({required this.teams});
-
-  final List<Team> teams;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final l10n = AppL10n.of(context);
-
-    return SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            child: Semantics(
-              header: true,
-              child: Text(
-                l10n.profileFavoriteClubTitle,
-                style: theme.textTheme.titleMedium,
-              ),
-            ),
-          ),
-          Flexible(
-            child: ListView(
-              shrinkWrap: true,
-              children: [
-                for (final team in teams)
-                  ListTile(
-                    leading: ClubLogo(
-                      name: team.name,
-                      logoUrl: team.logoUrl,
-                      colorHex: team.primaryColor,
-                      size: AppSizes.clubLogoRow,
-                    ),
-                    title: Text(team.name),
-                    onTap: () => Navigator.of(context).pop(_Choice(team.id)),
-                  ),
-                const Divider(),
-                ListTile(
-                  leading: const Icon(Icons.block_outlined),
-                  title: Text(l10n.profileFavoriteClubClear),
-                  onTap: () => Navigator.of(context).pop(const _Choice(null)),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
   }
 }

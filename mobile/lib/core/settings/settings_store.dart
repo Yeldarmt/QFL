@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:qfl/core/l10n/app_language.dart';
+import 'package:qfl/core/settings/push_preferences.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Настройки, которые переживают перезапуск приложения.
@@ -13,6 +16,7 @@ class SettingsStore {
 
   static const _languageKey = 'settings.language';
   static const _languagePromptSeenKey = 'settings.language_prompt_seen';
+  static const _pushKey = 'settings.push';
 
   /// Язык, выбранный пользователем, или `null`, если выбора ещё не было.
   ///
@@ -38,4 +42,27 @@ class SettingsStore {
   /// Отмечает, что предложение показано, — второй раз оно не появится.
   Future<void> markLanguagePromptSeen() =>
       _prefs.setBool(_languagePromptSeenKey, true);
+
+  /// Последнее известное состояние настроек пушей.
+  ///
+  /// Одной строкой JSON, а не полем на тумблер: набор категорий меняется
+  /// вместе с контрактом, и семь ключей хранилища на шесть тумблеров плюс
+  /// тихие часы разъехались бы при первой же новой категории.
+  PushPreferences get pushPreferences {
+    final raw = _prefs.getString(_pushKey);
+    if (raw == null) return const PushPreferences();
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map<String, Object?>) return const PushPreferences();
+      return PushPreferences.fromJson(decoded);
+    } on FormatException {
+      // Битая строка от прошлой версии — не повод падать на старте: настройки
+      // перечитаются из ответа бэкенда при первой же регистрации.
+      return const PushPreferences();
+    }
+  }
+
+  /// Запоминает настройки пушей.
+  Future<void> setPushPreferences(PushPreferences preferences) =>
+      _prefs.setString(_pushKey, jsonEncode(preferences.toJson()));
 }

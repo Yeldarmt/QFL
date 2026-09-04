@@ -37,7 +37,7 @@ Per-context:
 ## Dev server
 - url: http://localhost:8000          # Django: /api/docs/ (Swagger), /admin/, /api/v1/
 - url_landing: http://localhost:3000  # cd landing && yarn dev — поднимать только на W7
-- url_mobile_web: http://localhost:5000  # cd mobile && flutter run -d chrome --web-port=5000 — порт пиним, иначе devtools-verify не знает адрес
+- url_mobile_web: http://localhost:5001  # cd mobile && flutter run -d web-server --web-port=5001 — порт пиним, иначе devtools-verify не знает адрес. 5000 занят: на macOS его слушает AirPlay Receiver (ControlCenter), и старый процесс продолжает отвечать 200 после «перезапуска» — грабля этапа 6 недели 7
 - Держит dev-сервер оркестратор, субагент devtools-verify только подключается.
 - Flutter: Chrome DevTools MCP видит только web. Для рантайм-проверки экранов приложения — `flutter run -d chrome --web-port=5000` (web-таргет включён, `mobile/web/` на месте) либо ручная проверка на симуляторе/iPhone.
 
