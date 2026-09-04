@@ -57,6 +57,17 @@ environment:
 # Пакета для показа уведомления в открытом приложении сознательно НЕТ: это SnackBar на
 # своей теме (решение 4 kickoff), а flutter_local_notifications дал бы второй путь
 # навигации рядом с существующим разбором диплинка.
+#
+# Неделя 7, этап 8 добавила share_plus (13.3.0, релиз 2026-07-23, издатель
+# fluttercommunity.dev) — системный лист шеринга: §10 требует делиться составом и итогом
+# тура в Telegram и WhatsApp, а лист живёт в платформенном канале (UIActivityViewController
+# на iOS, Intent.ACTION_SEND на Android) — двадцатью строками это не решается, как и
+# url_launcher с flutter_secure_storage. Транзитивно приносит url_launcher_*, который в
+# приложении уже есть.
+# Рендер самой картинки пакета НЕ потребовал: RepaintBoundary.toImage из dart:ui — это
+# core/share/card_renderer.dart, тридцать строк (решение 1 kickoff этапа 8). Временный
+# файл под вложение пишет сам share_plus в Directory.systemTemp, поэтому path_provider
+# тоже не понадобился.
 dependencies:
   dio: ^5.11.0
   drift: ^2.34.3
@@ -75,6 +86,7 @@ dependencies:
   intl: ^0.20.3
   json_annotation: ^4.12.0
   retrofit: ^4.10.0
+  share_plus: ^13.3.0
   shared_preferences: ^2.5.5
   url_launcher: ^6.3.2
 

@@ -15,6 +15,7 @@ import 'package:qfl/features/fantasy/price_list_providers.dart';
 import 'package:qfl/features/fantasy/round_points_providers.dart';
 import 'package:qfl/features/fantasy/widgets/player_points_tile.dart';
 import 'package:qfl/features/fantasy/widgets/round_summary.dart';
+import 'package:qfl/features/share/round_share_button.dart';
 import 'package:qfl/l10n/app_l10n.dart';
 
 /// Экран очков за тур с расшифровкой по каждому игроку (§4.3).
@@ -53,7 +54,19 @@ class _PointsScreenState extends ConsumerState<PointsScreen> {
     final series = ref.watch(fantasySeriesProvider);
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.pointsTitle)),
+      appBar: AppBar(
+        title: Text(l10n.pointsTitle),
+        actions: [
+          // Кнопка живёт в шапке, а не у карточки итога: делятся экраном, а не
+          // одним его блоком, и на «Моей команде» она стоит там же.
+          //
+          // Показывается, только когда делиться есть чем: тур подведён и это
+          // своя команда. Чужой расшифровкой человек не хвастается, а
+          // неподведённый тур отдал бы картинку с нулём вместо итога.
+          if (_shareable(series.value?.value.rounds) case final breakdown?)
+            RoundShareButton(breakdown: breakdown),
+        ],
+      ),
       body: AccountGuard(
         child: switch (series) {
           AsyncData(:final value) => _rounds(value.value.rounds, l10n),
@@ -65,6 +78,28 @@ class _PointsScreenState extends ConsumerState<PointsScreen> {
         },
       ),
     );
+  }
+
+  /// Расшифровка выбранного тура, если ею можно поделиться; иначе `null`.
+  ///
+  /// Читает те же провайдеры, что и тело экрана, и той же парой «тур —
+  /// команда»: это одна подписка, а не второй запрос.
+  RoundBreakdown? _shareable(List<FantasyRoundShort>? rounds) {
+    // Чужой расшифровкой не делятся: экран умеет открывать команду соперника
+    // по лиге, и картинка «мой состав» с его очками была бы неправдой.
+    if (widget.team != null || rounds == null || rounds.isEmpty) return null;
+
+    final selected =
+        _selected ?? roundToShow(rounds, ref.watch(clockProvider)())!.round;
+    final breakdown = ref
+        .watch(roundPointsProvider((round: selected, team: widget.team)))
+        .value;
+    if (breakdown == null) return null;
+
+    // Неподведённый тур: очки не считали ни разу, и картинка показала бы ноль
+    // там, где итога просто нет (§4.3). Пустой состав — тур, в котором команды
+    // ещё не было.
+    return breakdown.isCounted && breakdown.lines.isNotEmpty ? breakdown : null;
   }
 
   Widget _rounds(List<FantasyRoundShort> rounds, AppL10n l10n) {

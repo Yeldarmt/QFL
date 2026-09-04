@@ -4,6 +4,9 @@ import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+// `Override` живёт в `misc.dart`: основная библиотека Riverpod 3 его не
+// экспортирует, хотя `ProviderScope.overrides` требует именно его.
+import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qfl/api/models/token_pair.dart';
@@ -57,6 +60,11 @@ import 'fake_backend.dart';
 /// [environment] подменяет платформенные поля устройства. Без него платформа
 /// теста контракту неизвестна (ни Android, ни iOS), и регистрация не уходит
 /// вовсе — то есть тест про настройки пушей проверял бы молчание.
+///
+/// [overrides] — подмены, которых у харнесса нет своим параметром: их немного,
+/// и каждая нужна одному-двум файлам. Так подменяются рендерер картинки и
+/// канал шеринга (`core/share`): настоящий снимок требует кадров, которых в
+/// виджет-тесте нет, а системного листа нет и подавно.
 Future<SettingsStore> pumpApp(
   WidgetTester tester, {
   String? language,
@@ -68,6 +76,7 @@ Future<SettingsStore> pumpApp(
   PushMessaging? push,
   PushPreferences? pushPreferences,
   DeviceEnvironment? environment,
+  List<Override> overrides = const [],
 }) async {
   final store = await _store(
     language: language,
@@ -83,6 +92,7 @@ Future<SettingsStore> pumpApp(
       now: now,
       push: push,
       environment: environment,
+      overrides: overrides,
     ),
   );
   await tester.pumpAndSettle();
@@ -127,6 +137,7 @@ Widget _app(
   DateTime Function()? now,
   PushMessaging? push,
   DeviceEnvironment? environment,
+  List<Override> overrides = const [],
 }) {
   final api = backend ?? (FakeBackend(const {})..offline = true);
   final cache = database ?? _memoryDatabase();
@@ -150,6 +161,9 @@ Widget _app(
       if (push != null) pushMessagingProvider.overrideWithValue(push),
       if (environment != null)
         deviceEnvironmentProvider.overrideWithValue(environment),
+      // Последними: подмена теста обязана перекрывать общую, а не спорить с
+      // ней порядком объявления.
+      ...overrides,
     ],
     child: const QflApp(),
   );
