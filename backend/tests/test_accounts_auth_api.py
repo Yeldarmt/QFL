@@ -76,9 +76,12 @@ def test_refusals_arrive_in_the_common_envelope(api: Client) -> None:
     """
     bad_phone = post(api, REQUEST_CODE, {"phone": "+79991112233"})
     assert bad_phone.status_code == 400
+    # Сам номер в `detail` не возвращается: текст уезжает в логи и в Sentry, где номер —
+    # персональные данные, а клиент всё равно рисует свою строку по `code`
+    # (`error_labels.dart`). Убрано перед PR недели 7 по находке security-review.
     assert bad_phone.json() == {
         "code": "phone_invalid",
-        "detail": "Не похоже на казахстанский номер: '+79991112233'.",
+        "detail": "Не похоже на казахстанский номер.",
         "fields": None,
     }
 

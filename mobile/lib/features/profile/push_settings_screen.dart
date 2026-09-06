@@ -8,6 +8,7 @@ import 'package:qfl/core/settings/push_preferences.dart';
 import 'package:qfl/core/settings/settings_providers.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
 import 'package:qfl/core/widgets/notice_card.dart';
+import 'package:qfl/core/widgets/section_title.dart';
 import 'package:qfl/features/catalog/catalog_providers.dart';
 import 'package:qfl/features/profile/widgets/club_sheet.dart';
 import 'package:qfl/features/profile/widgets/favorite_club_selector.dart';
@@ -39,7 +40,6 @@ class PushSettingsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
     final l10n = AppL10n.of(context);
     final status = ref.watch(pushControllerProvider);
     final preferences = ref.watch(pushPreferencesProvider);
@@ -47,18 +47,12 @@ class PushSettingsScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(title: Text(l10n.pushSettingsTitle)),
-      // Заголовки секций — своим `Text`, а не `SectionTitle` из ядра: тот
-      // несёт собственные поля по бокам и рассчитан на список без отступов, а
-      // здесь тот же ListView с полями, что и в профиле.
       body: ListView(
         padding: const EdgeInsets.all(AppSpacing.lg),
         children: [
           if (status == PushStatus.denied || status == PushStatus.unavailable)
             const _SystemOffNotice(),
-          Text(
-            l10n.pushSettingsCategoriesTitle,
-            style: theme.textTheme.titleMedium,
-          ),
+          SectionTitle.inList(title: l10n.pushSettingsCategoriesTitle),
           // Дедлайн — один тумблер на два ключа контракта: §2.4 называет его
           // одним пунктом, а два переключателя обещали бы комбинацию «за сутки
           // выключено, за час включено», которую человек не задумывал
@@ -139,7 +133,7 @@ class PushSettingsScreen extends ConsumerWidget {
           ),
           const Divider(),
           const SizedBox(height: AppSpacing.lg),
-          Text(l10n.pushQuietHoursTitle, style: theme.textTheme.titleMedium),
+          SectionTitle.inList(title: l10n.pushQuietHoursTitle),
           const _QuietHours(),
         ],
       ),

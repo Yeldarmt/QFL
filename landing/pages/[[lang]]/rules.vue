@@ -27,6 +27,14 @@ usePageHead({
       </ul>
     </section>
 
+    <section class="section prose">
+      <h2>{{ m.rules.chipsTitle }}</h2>
+      <p>{{ m.rules.chipsLead }}</p>
+      <ul class="rule-list">
+        <li v-for="(item, key) in m.rules.chips" :key="key">{{ item }}</li>
+      </ul>
+    </section>
+
     <section class="section">
       <h2>{{ m.rules.scoringTitle }}</h2>
       <ScoringTable />

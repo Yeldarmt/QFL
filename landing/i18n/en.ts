@@ -135,6 +135,18 @@ export const en: Messages = {
         + 'the order in the app is the order you actually play.',
     },
 
+    chipsTitle: 'Chips',
+    chipsLead:
+      'Each chip is played once per series, and no two chips can be used in the same round. '
+      + 'You pick a chip in the app, before the deadline.',
+    chips: {
+      tripleCaptain: 'Triple captain — the captain scores triple instead of double.',
+      benchBoost: 'Bench boost — all fifteen players score in this round, the bench included.',
+      wildcard:
+        'Wildcard — transfers are free in this round, with no penalty for going over the limit. '
+        + 'This chip exists only in a series of nine rounds or more.',
+    },
+
     scoringTitle: 'Scoring table',
     scoringColumns: {
       event: 'Event',

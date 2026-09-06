@@ -135,16 +135,21 @@ def test_codes() -> dict[str, str]:
         return {}
 
     pairs: dict[str, str] = {}
-    for item in settings.QFL_SMS_TEST_CODES.split(","):
+    # Номер и код из настройки в текст ошибки не подставляются, а называется позиция пары:
+    # ошибка конфигурации уезжает в Sentry, а в этой настройке лежат и телефон, и код входа.
+    # Позиции для правки настройки достаточно.
+    for position, item in enumerate(settings.QFL_SMS_TEST_CODES.split(","), start=1):
         if not item.strip():
             continue
         phone, separator, code = item.partition(":")
         if not separator or not code.strip():
-            raise ImproperlyConfigured(f"QFL_SMS_TEST_CODES: пара {item!r} не вида «номер:код».")
+            raise ImproperlyConfigured(f"QFL_SMS_TEST_CODES: пара №{position} не вида «номер:код».")
         try:
             pairs[normalize_phone(phone)] = code.strip()
         except PhoneInvalidError as error:
-            raise ImproperlyConfigured(f"QFL_SMS_TEST_CODES: {error.messages[0]}") from error
+            raise ImproperlyConfigured(
+                f"QFL_SMS_TEST_CODES: в паре №{position} {error.messages[0].lower()}"
+            ) from None
     return pairs
 
 

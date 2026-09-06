@@ -170,6 +170,17 @@ def test_a_breadcrumb_from_the_sms_logger_is_dropped() -> None:
     assert crumb("apps.accounts.sms.console", "SMS +77012345678: QFL коды: 1234") is None
 
 
+def test_a_breadcrumb_from_the_push_console_is_dropped() -> None:
+    """Токен устройства печатается в текст строки, а не в значение ключа.
+
+    Скраб чистит значения по ИМЕНАМ ключей, и здесь ему не за что зацепиться: канал выводит
+    токен прямо в сообщение (`apps/devices/push/console.py`). Канал существует ради разработки
+    и в бою не выбирается, но крошка уезжает в Sentry и со стенда — найдено security-review
+    перед PR недели 7.
+    """
+    assert crumb("apps.devices.push.console", "PUSH → fcm-token-abcdef\n  Тур 25") is None
+
+
 def test_a_breadcrumb_from_a_new_module_in_sms_is_dropped_too() -> None:
     """Отбор по префиксу, а не по полному имени логгера.
 

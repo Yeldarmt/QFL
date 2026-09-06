@@ -206,14 +206,22 @@ def test_a_guest_cannot_touch_a_device_that_belongs_to_an_account(api: Client) -
 
 
 @pytest.mark.django_db
-def test_another_account_cannot_touch_a_foreign_device(api: Client) -> None:
-    """Чужое устройство не правит и вошедший: проверяется владение, а не наличие входа."""
+def test_signing_in_takes_the_device_over_from_the_previous_owner(api: Client) -> None:
+    """Вошедший забирает устройство: токен — идентичность телефона, а не человека.
+
+    Случай не экзотический: телефон переходит другому, приложение переустанавливают, аккаунт
+    меняют. Прежнее правило («правит только текущий владелец») запирало устройство навсегда,
+    если отвязка при выходе не прошла из-за сети, — и адресные пуши прежнего владельца шли на
+    чужой телефон, а новый не получал своих. Разбор — в докстроке `_is_writable_by`.
+    """
     post(api, DEVICES, body(app_version="1.0.0"), headers=auth("owner"))
 
     response = post(api, DEVICES, body(app_version="9.9.9"), headers=auth("stranger"))
 
-    assert response.status_code == 404, response.content
-    assert Device.objects.get().app_version == "1.0.0"
+    assert response.status_code == 200, response.content
+    device = Device.objects.get()
+    assert device.app_version == "9.9.9"
+    assert device.user is not None and device.user.username != "owner"
 
 
 @pytest.mark.django_db

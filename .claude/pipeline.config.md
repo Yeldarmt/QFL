@@ -29,7 +29,7 @@ Per-context:
 | Контекст | lint | type_check | test | build |
 |---|---|---|---|---|
 | backend | `ruff check . && ruff format --check .` | `mypy .` (strict, baseline 0) | `pytest` | `docker compose build` |
-| landing | — # TODO: подтвердить (нет eslint) | — # TODO: `vue-tsc` не установлен, добавить на W7 | — | `cd landing && yarn build` |
+| landing | — (eslint в проекте нет) | `cd landing && yarn typecheck` (`vue-tsc`, baseline 0; заодно проверяет полноту трёх локалей) | — | `cd landing && yarn generate` |
 | mobile | `flutter analyze` (very_good_analysis, baseline 0 issues) | входит в analyze | `flutter test` (baseline 175 passed, 1 skipped, замерено 2026-09-01) | `flutter build` |
 
 ⚠ Монорепо полиглотное: единого скрипта, покрывающего все контексты, НЕТ — прогоняй команды того контекста, который менял этап. Молчаливый пропуск здесь возможен не через топологический порядок, а через «проверил backend, а менял landing».
