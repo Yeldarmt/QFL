@@ -29,7 +29,7 @@ Per-context:
 | Контекст | lint | type_check | test | build |
 |---|---|---|---|---|
 | backend | `ruff check . && ruff format --check .` | `mypy .` (strict, baseline 0) | `pytest` | `docker compose build` |
-| landing | — # TODO: подтвердить (нет eslint) | — # TODO: `vue-tsc` не установлен, добавить на W7 | — | `cd landing && yarn build` |
+| landing | — (eslint в проекте нет) | `cd landing && yarn typecheck` (`vue-tsc`, baseline 0; заодно проверяет полноту трёх локалей) | — | `cd landing && yarn generate` |
 | mobile | `flutter analyze` (very_good_analysis, baseline 0 issues) | входит в analyze | `flutter test` (baseline 175 passed, 1 skipped, замерено 2026-09-01) | `flutter build` |
 
 ⚠ Монорепо полиглотное: единого скрипта, покрывающего все контексты, НЕТ — прогоняй команды того контекста, который менял этап. Молчаливый пропуск здесь возможен не через топологический порядок, а через «проверил backend, а менял landing».
@@ -37,7 +37,7 @@ Per-context:
 ## Dev server
 - url: http://localhost:8000          # Django: /api/docs/ (Swagger), /admin/, /api/v1/
 - url_landing: http://localhost:3000  # cd landing && yarn dev — поднимать только на W7
-- url_mobile_web: http://localhost:5000  # cd mobile && flutter run -d chrome --web-port=5000 — порт пиним, иначе devtools-verify не знает адрес
+- url_mobile_web: http://localhost:5001  # cd mobile && flutter run -d web-server --web-port=5001 — порт пиним, иначе devtools-verify не знает адрес. 5000 занят: на macOS его слушает AirPlay Receiver (ControlCenter), и старый процесс продолжает отвечать 200 после «перезапуска» — грабля этапа 6 недели 7
 - Держит dev-сервер оркестратор, субагент devtools-verify только подключается.
 - Flutter: Chrome DevTools MCP видит только web. Для рантайм-проверки экранов приложения — `flutter run -d chrome --web-port=5000` (web-таргет включён, `mobile/web/` на месте) либо ручная проверка на симуляторе/iPhone.
 

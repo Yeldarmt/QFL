@@ -1,18 +1,29 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+// `Override` живёт в `misc.dart`: основная библиотека Riverpod 3 его не
+// экспортирует, хотя `ProviderScope.overrides` требует именно его.
+import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qfl/api/models/token_pair.dart';
 import 'package:qfl/api/qfl_api.dart';
 import 'package:qfl/app.dart';
+import 'package:qfl/core/analytics/analytics.dart';
+import 'package:qfl/core/analytics/analytics_providers.dart';
 import 'package:qfl/core/api/api_client.dart';
 import 'package:qfl/core/api/api_providers.dart';
 import 'package:qfl/core/auth/session_providers.dart';
 import 'package:qfl/core/auth/token_store.dart';
 import 'package:qfl/core/cache/cache_database.dart';
 import 'package:qfl/core/cache/cache_providers.dart';
+import 'package:qfl/core/push/device_environment.dart';
+import 'package:qfl/core/push/push_messaging.dart';
+import 'package:qfl/core/push/push_providers.dart';
+import 'package:qfl/core/settings/push_preferences.dart';
 import 'package:qfl/core/settings/settings_providers.dart';
 import 'package:qfl/core/settings/settings_store.dart';
 import 'package:qfl/core/time/time_providers.dart';
@@ -39,6 +50,27 @@ import 'fake_backend.dart';
 /// [now] подменяет часы приложения. Нужен там, где тест проверяет обратный
 /// отсчёт: настенное время `tester.pump` не двигает, и без подмены пауза
 /// повтора кода в тесте не кончалась бы никогда.
+///
+/// [pushPreferences] задают последнее известное состояние настроек пушей —
+/// то, что экран настроек показывает, не дожидаясь ответа бэкенда, и то, что
+/// уезжает в теле каждой регистрации.
+///
+/// [push] подменяет канал пушей. Без него приложение поднимает настоящий
+/// Firebase, которого в тестах нет: канал отвечает «не сконфигурирован», и
+/// пуш-слой молчит — ровно как в сборке без `google-services.json`.
+///
+/// [environment] подменяет платформенные поля устройства. Без него платформа
+/// теста контракту неизвестна (ни Android, ни iOS), и регистрация не уходит
+/// вовсе — то есть тест про настройки пушей проверял бы молчание.
+///
+/// [analytics] подменяет отправитель событий §9. Без него события никуда не
+/// уходят: живого Firebase в тестах нет, а тест, который их проверяет, даёт
+/// сюда двойник и читает его список.
+///
+/// [overrides] — подмены, которых у харнесса нет своим параметром: их немного,
+/// и каждая нужна одному-двум файлам. Так подменяются рендерер картинки и
+/// канал шеринга (`core/share`): настоящий снимок требует кадров, которых в
+/// виджет-тесте нет, а системного листа нет и подавно.
 Future<SettingsStore> pumpApp(
   WidgetTester tester, {
   String? language,
@@ -47,10 +79,16 @@ Future<SettingsStore> pumpApp(
   CacheDatabase? database,
   TokenPair? tokens,
   DateTime Function()? now,
+  PushMessaging? push,
+  PushPreferences? pushPreferences,
+  DeviceEnvironment? environment,
+  Analytics? analytics,
+  List<Override> overrides = const [],
 }) async {
   final store = await _store(
     language: language,
     languagePromptSeen: languagePromptSeen,
+    pushPreferences: pushPreferences,
   );
   await tester.pumpWidget(
     _app(
@@ -59,6 +97,10 @@ Future<SettingsStore> pumpApp(
       backend: backend,
       database: database,
       now: now,
+      push: push,
+      environment: environment,
+      analytics: analytics,
+      overrides: overrides,
     ),
   );
   await tester.pumpAndSettle();
@@ -101,6 +143,10 @@ Widget _app(
   required FakeBackend? backend,
   required CacheDatabase? database,
   DateTime Function()? now,
+  PushMessaging? push,
+  DeviceEnvironment? environment,
+  Analytics? analytics,
+  List<Override> overrides = const [],
 }) {
   final api = backend ?? (FakeBackend(const {})..offline = true);
   final cache = database ?? _memoryDatabase();
@@ -120,7 +166,18 @@ Widget _app(
         ),
       ),
       cacheDatabaseProvider.overrideWithValue(cache),
+      // Аналитика молчит по умолчанию: живого Firebase в тестах нет. Тест,
+      // проверяющий события, передаёт свой двойник параметром, а не через
+      // [overrides]: Riverpod 3 запрещает подменять один провайдер дважды в
+      // одном контейнере, и вторая подмена валила бы тест ассертом.
+      analyticsProvider.overrideWithValue(analytics ?? const SilentAnalytics()),
       if (now != null) clockProvider.overrideWithValue(now),
+      if (push != null) pushMessagingProvider.overrideWithValue(push),
+      if (environment != null)
+        deviceEnvironmentProvider.overrideWithValue(environment),
+      // Последними: подмена теста обязана перекрывать общую, а не спорить с
+      // ней порядком объявления.
+      ...overrides,
     ],
     child: const QflApp(),
   );
@@ -149,10 +206,13 @@ Future<TokenStore> _tokenStore(TokenPair? tokens) async {
 Future<SettingsStore> _store({
   required String? language,
   required bool languagePromptSeen,
+  PushPreferences? pushPreferences,
 }) async {
   SharedPreferences.setMockInitialValues({
     'settings.language': ?language,
     'settings.language_prompt_seen': languagePromptSeen,
+    if (pushPreferences != null)
+      'settings.push': jsonEncode(pushPreferences.toJson()),
   });
   return SettingsStore(await SharedPreferences.getInstance());
 }

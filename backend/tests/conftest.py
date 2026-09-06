@@ -17,6 +17,7 @@ from django.test import Client
 from pytest_django.fixtures import SettingsWrapper
 
 from apps.catalog.models import Player, Team, Tournament
+from apps.devices.push.base import PushMessage, PushSender
 from apps.fantasy.management.commands.setup_scoring_rules import starting_rules
 from apps.fantasy.models import (
     FantasyRound,
@@ -55,6 +56,26 @@ def seeded_api(db: None) -> Client:
     """
     call_command("seed_mock")
     return Client()
+
+
+class RecordingSender(PushSender):
+    """Канал доставки, который ничего не отправляет, но помнит, о чём его просили.
+
+    Живёт здесь, а не в файле тестов рассылки: тот же канал подставляют тесты пушей фэнтези
+    (этап 4 недели 7), а вторая копия означала бы, что «пуш ушёл» проверяется двумя разными
+    способами.
+    """
+
+    code = "recording"
+
+    def __init__(self, error: Exception | None = None) -> None:
+        self.sent: list[PushMessage] = []
+        self._error = error
+
+    def send(self, message: PushMessage) -> None:
+        self.sent.append(message)
+        if self._error is not None:
+            raise self._error
 
 
 @pytest.fixture

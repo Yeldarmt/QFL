@@ -23,6 +23,10 @@ def env_int(name: str, default: int) -> int:
     return int(env(name, str(default)))
 
 
+def env_float(name: str, default: float) -> float:
+    return float(env(name, str(default)))
+
+
 def env_list(name: str, default: str = "") -> list[str]:
     return [item.strip() for item in env(name, default).split(",") if item.strip()]
 
@@ -209,6 +213,17 @@ QFL_DATA_PROVIDER = env("QFL_DATA_PROVIDER", "mock")
 TELEGRAM_ALERT_BOT_TOKEN = env("TELEGRAM_ALERT_BOT_TOKEN", "")
 TELEGRAM_ALERT_CHAT_ID = env("TELEGRAM_ALERT_CHAT_ID", "")
 
+# Мониторинг (§7). Пусто — Sentry не поднимается вовсе, трейсбеки остаются в логах контейнера;
+# `manage.py check` предупреждает об этом вне DEBUG (`apps/devices/checks.py`). Политика
+# персональных данных — в `config/sentry.py`, и она не умолчание SDK, а наш код.
+SENTRY_DSN = env("SENTRY_DSN", "")
+# Имя окружения в интерфейсе Sentry. Отдельной переменной, а не производным от DEBUG: стенд и
+# бой должны различаться в списке событий, а `DEBUG` их не различает — он выключен на обоих.
+SENTRY_ENVIRONMENT = env("SENTRY_ENVIRONMENT", "local")
+# Доля запросов в трассировке. Ноль по умолчанию: трассировка — это деньги и объём, а нужна она
+# не с первого дня. Аварии приходят независимо от неё.
+SENTRY_TRACES_SAMPLE_RATE = env_float("SENTRY_TRACES_SAMPLE_RATE", 0)
+
 # Показ логотипов клубов. Файлы не храним — только ссылку источника; флаг выключается
 # перед публикацией в сторах, потому что именно логотипы требуют договорённости с КФФ (§5.2).
 QFL_CLUB_LOGOS_ENABLED = env_bool("QFL_CLUB_LOGOS_ENABLED", True)
@@ -216,8 +231,16 @@ QFL_CLUB_LOGOS_ENABLED = env_bool("QFL_CLUB_LOGOS_ENABLED", True)
 # Минимальная поддерживаемая версия мобильного клиента — для force-update через /config/ (§7).
 QFL_MIN_APP_VERSION = env("QFL_MIN_APP_VERSION", "1.0.0")
 
+# Адреса приложения в сторах — их показывает экран блокировки устаревшей версии. Пусто по
+# умолчанию, и это не «забыли заполнить»: приложение не опубликовано (§10 — публикация после
+# договорённости с КФФ), а кнопка «Обновить», уводящая на пустую страницу стора, обещала бы
+# человеку выход, которого нет. Пока адреса пусты, клиент показывает экран без кнопки; появятся
+# они настройкой деплоя, без релиза приложения — тем же приёмом, что `QFL_CLUB_LOGOS_ENABLED`.
+QFL_STORE_URL_IOS = env("QFL_STORE_URL_IOS", "")
+QFL_STORE_URL_ANDROID = env("QFL_STORE_URL_ANDROID", "")
+
 # Порог, после которого ответ источника считается медленным (§11: «рост времени ответа»).
-QFL_SLOW_RESPONSE_SEC = float(env("QFL_SLOW_RESPONSE_SEC", "5"))
+QFL_SLOW_RESPONSE_SEC = env_float("QFL_SLOW_RESPONSE_SEC", 5)
 
 # Через сколько дней несыгранный матч перестаёт держать тур фэнтези живым (§4.3).
 # Статуса «перенесён» источник не отдаёт — перенос приезжает обычным `scheduled` с далёкой
@@ -240,6 +263,15 @@ SIMPLE_JWT = {
     # в контракте «выход на всех устройствах» мы поэтому не будем.
     "ROTATE_REFRESH_TOKENS": True,
 }
+
+# Доставка пушей (§6.4): console (пуш в лог) | fcm (боевой канал).
+# Переменной окружения, как и поставщик SMS: Firebase-проект приносит владелец, его секреты в
+# репозиторий не кладутся (§11), а бэкенд обязан быть проверяемым до их появления. Боевые
+# настройки с `console` не поднимаются вовсе (`config/settings/guards.py`).
+QFL_PUSH_PROVIDER = env("QFL_PUSH_PROVIDER", "console")
+# JSON service account того же проекта Firebase, что и `google-services.json`. Путь, а не
+# содержимое: приватный ключ — многострочный PEM, и в `.env` его переводы строк ломаются молча.
+QFL_FCM_CREDENTIALS_FILE = env("QFL_FCM_CREDENTIALS_FILE", "")
 
 # Отправка SMS (§6.3): console | mobizon | smsc — выбор боевого поставщика за заказчиком
 # (§12), поэтому это переменная окружения, как и `QFL_DATA_PROVIDER`.

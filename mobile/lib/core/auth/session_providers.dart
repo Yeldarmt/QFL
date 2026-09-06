@@ -1,6 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qfl/api/models/token_pair.dart';
+import 'package:qfl/core/analytics/analytics_event.dart';
+import 'package:qfl/core/analytics/analytics_providers.dart';
 import 'package:qfl/core/auth/token_store.dart';
+import 'package:qfl/core/push/push_providers.dart';
+import 'package:qfl/core/settings/settings_providers.dart';
 
 /// Хранилище токенов.
 ///
@@ -36,6 +40,27 @@ class SessionController extends Notifier<bool> {
   Future<void> signIn(TokenPair pair) async {
     await ref.read(tokenStoreProvider).save(pair);
     state = true;
+    // Устройство перерегистрируется уже с аккаунтом: до входа оно ничьё, и
+    // адресные пуши (дедлайн тура, очки моих игроков) слать было некому
+    // (`apps/devices/services.py::register_device` забирает устройство тому,
+    // кто пришёл с токеном). Порядок обратный выходу: там отвязка обязана
+    // успеть до стирания пары, здесь привязка — только после сохранения.
+    await ref.read(pushControllerProvider.notifier).attachDevice();
+    await _reportRegistration();
+  }
+
+  /// Отправляет «регистрация завершена» — один раз на установку (§9).
+  ///
+  /// Здесь, а не на экране кода: вход бывает и через Apple, и оба пути сходятся
+  /// ровно в этом методе. Первый успешный вход на устройстве считается
+  /// регистрацией потому, что отличить её от повторного входа контракту нечем —
+  /// разбор в `SettingsStore.registrationReported`.
+  Future<void> _reportRegistration() async {
+    final store = ref.read(settingsStoreProvider);
+    if (store.registrationReported) return;
+
+    ref.read(analyticsProvider).send(AnalyticsEvent.registrationCompleted());
+    await store.markRegistrationReported();
   }
 
   /// Выход: пара стирается, фэнтези и лиги снова просят войти.
@@ -45,6 +70,10 @@ class SessionController extends Notifier<bool> {
   /// (`QFL-W5/checks/stage-3-security-review.md`), и «выйти со всех устройств»
   /// потребовало бы отдельной работы на стороне сервера.
   Future<void> signOut() async {
+    // Отвязка уходит ДО стирания пары: `/devices/detach/` требует
+    // аутентификации, и после стирания запрос ушёл бы без неё. Устройство при
+    // этом остаётся активным — справочные пуши работают без аккаунта (§4.5).
+    await ref.read(pushControllerProvider.notifier).detachDevice();
     await ref.read(tokenStoreProvider).clear();
     state = false;
   }

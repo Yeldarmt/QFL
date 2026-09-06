@@ -40,5 +40,10 @@ def normalize_phone(raw: str) -> str:
         digits = "7" + digits
 
     if len(digits) != 11 or not digits.startswith("77"):
-        raise PhoneInvalidError(f"Не похоже на казахстанский номер: {raw!r}.")
+        # Сам номер в текст не попадает: сообщение уезжает в логи и в Sentry, где номер —
+        # это персональные данные, ради вычистки которых написан `config/sentry.py`. Скраб
+        # там чистит ЗНАЧЕНИЯ по именам ключей и подставленную в текст строку не увидел бы
+        # (найдено security-review перед PR недели 7). Пользователю текст и не показывается:
+        # клиент рисует свой по коду `phone_invalid`.
+        raise PhoneInvalidError("Не похоже на казахстанский номер.")
     return "+" + digits

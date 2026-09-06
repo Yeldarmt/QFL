@@ -7,6 +7,9 @@ GoogleService-Info.plist
 *.keystore
 *.p8
 *.p12
+# Service account FCM: приватный ключ проекта Firebase (§11).
+*service-account*.json
+firebase-adminsdk*.json
 
 # Python
 __pycache__/

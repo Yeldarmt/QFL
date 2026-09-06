@@ -192,6 +192,19 @@ class RoundBreakdown {
   /// таблицы лиг, — а это число держит его проверяемым.
   int get total => playerPoints + captainBonus - transferCost + adjustment;
 
+  /// Капитан по факту — тот, чьи очки удвоились; `null` — повязки в туре нет.
+  ///
+  /// В расшифровке, а не в каждом виджете, который его показывает: экран очков
+  /// берёт отсюда множитель для подписи строки бонуса, карточка шеринга —
+  /// фамилию, и две копии поиска разошлись бы на первом же правиле про
+  /// подменившего капитана вице-капитана.
+  PlayerBreakdown? get captain {
+    for (final line in lines) {
+      if (line.isCaptain) return line;
+    }
+    return null;
+  }
+
   /// Все строки расшифровки в порядке поля: старт, затем скамейка.
   List<PlayerBreakdown> get lines => [
     for (final (_, rows) in starters) ...rows,

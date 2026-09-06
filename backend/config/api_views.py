@@ -3,6 +3,10 @@
 §2.2 требует, чтобы цветовые зоны таблицы настраивались на бэкенде; §7 — force-update
 по минимальной версии клиента; §5.2 — возможность отключить показ логотипов клубов
 перед публикацией в сторах без релиза приложения.
+
+Адреса сторов лежат здесь по той же причине, что и минимальная версия: их показывает экран
+блокировки, а приложение к моменту его написания не опубликовано (§10). Придут они настройкой
+деплоя, а не релизом клиента.
 """
 
 from django.conf import settings
@@ -25,6 +29,8 @@ class ConfigView(views.APIView):
             name="Config",
             fields={
                 "min_app_version": serializers.CharField(),
+                "store_url_ios": serializers.CharField(allow_blank=True),
+                "store_url_android": serializers.CharField(allow_blank=True),
                 "club_logos_enabled": serializers.BooleanField(),
                 "languages": serializers.ListField(child=serializers.CharField()),
                 "default_language": serializers.CharField(),
@@ -43,6 +49,10 @@ class ConfigView(views.APIView):
         return Response(
             {
                 "min_app_version": settings.QFL_MIN_APP_VERSION,
+                # Пустая строка, а не null: адрес есть или его ещё нет, третьего состояния у
+                # ссылки не бывает, и клиенту незачем разбирать null отдельно от пустоты.
+                "store_url_ios": settings.QFL_STORE_URL_IOS,
+                "store_url_android": settings.QFL_STORE_URL_ANDROID,
                 # Логотипы клубов гасятся флагом: файлы мы не храним, но их показ —
                 # предмет договорённости с КФФ (§5.2).
                 "club_logos_enabled": settings.QFL_CLUB_LOGOS_ENABLED,

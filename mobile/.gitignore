@@ -43,6 +43,8 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+# Gradle кладёт сюда отчёты сборки (`android/build/reports`) — выход, не исходник.
+/android/build/
 
 # Widget Preview related
 .widget_preview/
@@ -63,3 +65,6 @@ build/openapi.normalized.yaml
 /lib/l10n/app_l10n.dart
 /lib/l10n/app_l10n_*.dart
 /l10n_untranslated.json
+
+android/app/google-services.json
+ios/Runner/GoogleService-Info.plist

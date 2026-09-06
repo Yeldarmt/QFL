@@ -3,6 +3,7 @@ import 'package:qfl/api/export.dart';
 import 'package:qfl/core/football/points_format.dart';
 import 'package:qfl/core/l10n/enum_labels.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
+import 'package:qfl/core/widgets/points_line.dart';
 import 'package:qfl/features/fantasy/data/round_breakdown.dart';
 import 'package:qfl/l10n/app_l10n.dart';
 
@@ -54,7 +55,7 @@ class RoundSummary extends StatelessWidget {
               ),
             ],
             const SizedBox(height: AppSpacing.lg),
-            _Line(
+            PointsLine(
               title: l10n.pointsPlayerPoints,
               value: signedPoints(breakdown.playerPoints, locale),
             ),
@@ -62,45 +63,39 @@ class RoundSummary extends StatelessWidget {
             // критерий приёмки требует видеть множитель, а не догадываться о
             // нём по подозрительно круглому числу.
             if (breakdown.captainBonus != 0)
-              _Line(
-                title: l10n.pointsCaptainBonus(_multiplierOf(breakdown)),
+              PointsLine(
+                title: l10n.pointsCaptainBonus(
+                  breakdown.captain?.multiplier ?? 1,
+                ),
                 value: signedPoints(breakdown.captainBonus, locale),
               ),
             if (breakdown.transferCost != 0)
-              _Line(
+              PointsLine(
                 title: l10n.pointsTransferCost,
                 value: signedPoints(-breakdown.transferCost, locale),
               ),
             // Ручная корректировка (§4.3) — видимой строкой с кодом, иначе
             // сумма слагаемых спорила бы с итогом молча.
             if (breakdown.adjustment != 0)
-              _Line(
+              PointsLine(
                 title: l10n.ruleManualAdjustment,
                 value: signedPoints(breakdown.adjustment, locale),
               ),
             const Divider(height: AppSpacing.xl),
-            _Line(
+            PointsLine(
               title: l10n.pointsTotal,
               value: plainPoints(round.total ?? 0, locale),
               emphasized: true,
             ),
             if (rank != null)
-              _Line(title: l10n.pointsRank, value: plainPoints(rank, locale)),
+              PointsLine(
+                title: l10n.pointsRank,
+                value: plainPoints(rank, locale),
+              ),
           ],
         ),
       ),
     );
-  }
-
-  /// Множитель повязки для подписи строки.
-  ///
-  /// Берётся у капитана, а не из расклада напрямую: строка бонуса без капитана
-  /// не показывается вовсе, и спрашивать множитель в этом случае не у кого.
-  int _multiplierOf(RoundBreakdown breakdown) {
-    for (final line in breakdown.lines) {
-      if (line.isCaptain) return line.multiplier;
-    }
-    return 1;
   }
 }
 
@@ -135,36 +130,6 @@ class _Status extends StatelessWidget {
             ),
           ),
       ],
-    );
-  }
-}
-
-class _Line extends StatelessWidget {
-  const _Line({
-    required this.title,
-    required this.value,
-    this.emphasized = false,
-  });
-
-  final String title;
-  final String value;
-  final bool emphasized;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final style = emphasized
-        ? theme.textTheme.titleMedium
-        : theme.textTheme.bodyMedium;
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-      child: Row(
-        children: [
-          Expanded(child: Text(title, style: style)),
-          Text(value, style: style),
-        ],
-      ),
     );
   }
 }

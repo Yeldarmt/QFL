@@ -20,4 +20,11 @@ jobs:
           node-version: "22"
       - run: corepack enable
       - run: yarn install --immutable
-      - run: yarn build
+      # Проверка типов заодно проверяет полноту локалей: русский и английский словари
+      # объявлены типом казахского, поэтому пропущенный ключ — ошибка сборки, а не пустое
+      # место на странице (`landing/i18n/index.ts`).
+      - run: yarn typecheck
+      # Не `build`, а `generate`: лендинг раздаётся статикой с Cloudflare Pages (§6.1), и
+      # проверять надо именно предрендер девяти адресов — `failOnError` роняет сборку, если
+      # какой-то из них не отрисовался.
+      - run: yarn generate

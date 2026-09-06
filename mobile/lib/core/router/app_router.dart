@@ -18,6 +18,7 @@ import 'package:qfl/features/matches/match_screen.dart';
 import 'package:qfl/features/matches/matches_screen.dart';
 import 'package:qfl/features/profile/glyph_probe_screen.dart';
 import 'package:qfl/features/profile/profile_screen.dart';
+import 'package:qfl/features/profile/push_settings_screen.dart';
 import 'package:qfl/features/standings/standings_screen.dart';
 
 /// Роутер приложения.
@@ -141,6 +142,12 @@ final routerProvider = Provider<GoRouter>((ref) {
                 path: AppRoutes.profile,
                 builder: (context, state) => const ProfileScreen(),
                 routes: [
+                  GoRoute(
+                    // Вложенный путь пишется относительным: `go_router`
+                    // склеит его с родительским в AppRoutes.pushSettings.
+                    path: 'push',
+                    builder: (context, state) => const PushSettingsScreen(),
+                  ),
                   GoRoute(
                     // Вложенный путь пишется относительным: `go_router`
                     // склеит его с родительским в AppRoutes.glyphProbe.

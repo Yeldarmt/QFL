@@ -15,6 +15,10 @@ abstract class Config with _$Config {
   const factory Config({
     @JsonKey(name: 'min_app_version')
     required String minAppVersion,
+    @JsonKey(name: 'store_url_ios')
+    required String storeUrlIos,
+    @JsonKey(name: 'store_url_android')
+    required String storeUrlAndroid,
     @JsonKey(name: 'club_logos_enabled')
     required bool clubLogosEnabled,
     required List<String> languages,

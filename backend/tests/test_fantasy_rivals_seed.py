@@ -18,6 +18,7 @@ import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.utils import timezone
+from pytest_django.fixtures import SettingsWrapper
 
 from apps.catalog.models import Player, Team, Tournament
 from apps.fantasy.leagues import MINI_LEAGUE_LIMIT
@@ -45,6 +46,17 @@ ROSTER: dict[str, int] = {
     Player.Position.MIDFIELDER: 7,
     Player.Position.FORWARD: 5,
 }
+
+
+@pytest.fixture(autouse=True)
+def debug_mode(settings: SettingsWrapper) -> None:
+    """Команда работает только при `DEBUG` (`_refuse_outside_debug`), а тесты идут без него.
+
+    `DEBUG=False` под тестами ставит не наша настройка, а pytest-django — как это делает и
+    тест-раннер Django, чтобы поведение, зависящее от отладочного режима, не проскочило мимо
+    проверки. Поэтому режим включается здесь явно, а тест самого гарда выключает его обратно.
+    """
+    settings.DEBUG = True
 
 
 @pytest.fixture
@@ -236,3 +248,23 @@ def test_full_league_without_enough_rivals_is_a_loud_refusal(
         call_command(
             "seed_fantasy_rivals", priced_series.pk, rivals=3, scored_rounds=1, full_league=True
         )
+
+
+@pytest.mark.django_db
+def test_command_refuses_to_run_outside_debug(
+    priced_series: FantasySeries, match: Match, settings: SettingsWrapper
+) -> None:
+    """Долг недели 6: без гарда запуск в бою переписал бы очки живым пользователям.
+
+    Проверяется не только отказ, но и то, что до записи дело не дошло: гард стоит раньше
+    разбора аргументов, поэтому ни соперника, ни сдвинутого дедлайна не появляется.
+    """
+    played_round(priced_series, match, number=23, days=2)
+    deadline_before = FantasyRound.objects.get(series=priced_series, round=23).deadline_at
+    settings.DEBUG = False
+
+    with pytest.raises(CommandError, match="DEBUG"):
+        call_command("seed_fantasy_rivals", priced_series.pk, rivals=3, scored_rounds=1)
+
+    assert not FantasyTeam.objects.filter(user__phone__startswith=RIVAL_PHONE_PREFIX).exists()
+    assert FantasyRound.objects.get(series=priced_series, round=23).deadline_at == deadline_before

@@ -116,6 +116,28 @@ abstract final class AppTheme {
           ),
         ),
       ),
+      // Контурная кнопка живёт в приложении с недели 3 (билеты и протокол
+      // матча), но темы у неё не было: Material 3 подставлял `StadiumBorder` и
+      // свою высоту — то есть единственная кнопка приложения со скруглением
+      // мимо шкалы `AppRadius`. Найдено `ds-parity` этапа 9, когда та же
+      // кнопка встала на экран блокировки устаревшей версии и оказалась там
+      // заметно слабее любой другой кнопки-действия. Третий случай той же
+      // болезни после `dialogTheme` и `inputDecorationTheme` ниже.
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: AppColors.accent,
+          textStyle: AppTypography.textTheme.labelLarge,
+          // Высота из шкалы, ширина — по содержимому: в списке фактов матча
+          // ссылка стоит по ширине текста, а на весь экран её растягивает то
+          // место, которому это нужно. У залитой кнопки ниже наоборот
+          // (`Size.fromHeight` = бесконечная ширина): она всегда главное
+          // действие экрана и всегда во всю ширину.
+          minimumSize: const Size(0, AppSizes.buttonHeight),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+          ),
+        ),
+      ),
       // Первый диалог в приложении появился на неделе 6 (подтверждение ухода с
       // несохранёнными правками). Без темы он берёт радиус 28 и `headlineSmall`
       // из умолчаний Material — то есть скругление мимо шкалы `AppRadius` и
@@ -127,6 +149,45 @@ abstract final class AppTheme {
         contentTextStyle: AppTypography.textTheme.bodyMedium,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.lg),
+        ),
+      ),
+      // Пять полей ввода недель 3–6 (вход по телефону — два, вступление в
+      // лигу, создание лиги, название команды) до недели 7 рендерились
+      // умолчаниями Material: подчёркивание вместо рамки, фон в цвет
+      // родителя, метка и подсказка стоковых оттенков — то есть мимо палитры
+      // §8. Долг недели 6, снятый на этапе 1 недели 7.
+      //
+      // Фон — `surfaceRaised`, а не `surface`: поле стоит и на фоне экрана
+      // (вход, вступление по коду), и внутри модального листа, у которого
+      // поверхность как раз `surface`, — на равном тоне поле там исчезло бы.
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: AppColors.surfaceRaised,
+        // Рамка одна на все состояния, кроме фокуса и ошибки: скачок толщины
+        // на касании дёргает разметку строки, а её высота у поля с меткой и
+        // подсказкой и без того меняется.
+        border: _inputBorder(AppColors.outline),
+        enabledBorder: _inputBorder(AppColors.outline),
+        focusedBorder: _inputBorder(AppColors.accent),
+        errorBorder: _inputBorder(AppColors.error),
+        focusedErrorBorder: _inputBorder(AppColors.error),
+        disabledBorder: _inputBorder(AppColors.outline),
+        labelStyle: AppTypography.textTheme.bodyMedium
+            ?.copyWith(color: AppColors.textSecondary),
+        // Метка в фокусе — акцентом, как и рамка: иначе подпись «Телефон»
+        // остаётся серой над золотой рамкой, и активное поле выглядит
+        // наполовину активным.
+        floatingLabelStyle: AppTypography.textTheme.bodyMedium
+            ?.copyWith(color: AppColors.accent),
+        hintStyle: AppTypography.textTheme.bodyMedium
+            ?.copyWith(color: AppColors.textSecondary),
+        helperStyle: AppTypography.textTheme.bodySmall
+            ?.copyWith(color: AppColors.textSecondary),
+        errorStyle: AppTypography.textTheme.bodySmall
+            ?.copyWith(color: AppColors.error),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.lg,
+          vertical: AppSpacing.lg,
         ),
       ),
       textButtonTheme: TextButtonThemeData(
@@ -186,4 +247,15 @@ abstract final class AppTheme {
       ),
     );
   }
+
+  /// Рамка поля ввода цвета [color].
+  ///
+  /// Функцией, а не шестью литералами: у `InputDecorationTheme` шесть слотов
+  /// рамки (обычная, включённая, в фокусе, ошибка, ошибка в фокусе,
+  /// отключённая), и копия конструктора в каждом означала бы, что радиус поля
+  /// однажды разъедется сам с собой.
+  static OutlineInputBorder _inputBorder(Color color) => OutlineInputBorder(
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        borderSide: BorderSide(color: color),
+      );
 }

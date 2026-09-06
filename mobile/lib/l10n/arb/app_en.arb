@@ -174,6 +174,8 @@
   "errorCodeInvalid": "The code didn’t match",
   "errorAppleTokenInvalid": "Apple sign-in failed",
   "errorThrottled": "Too many requests. Try again later",
+  "errorRetryAfterSeconds": "Wait {seconds}s.",
+  "errorRetryAfterMinutes": "Wait {minutes}m.",
   "errorInvalidParameter": "The request is malformed",
   "errorGeneric": "Something went wrong. Try again",
   "fantasyCreateTeamTitle": "Create your team",
@@ -583,9 +585,9 @@
   "@leagueCodeCopied": {
     "description": "Подтверждение копирования. Обязательно: буфер обмена — единственное действие без видимого следствия, и без подтверждения человек копирует второй раз."
   },
-  "leagueCopyInvite": "Copy invitation",
-  "@leagueCopyInvite": {
-    "description": "Подсказка кнопки копирования приглашения в строке мини-лиги. Именно копирует, а не открывает системный лист: листа без зависимости не сделать, а ссылка своей схемы в мессенджере всё равно не кликается — полноценный шеринг на неделе 7 вместе с доменом."
+  "leagueShareInvite": "Share invitation",
+  "@leagueShareInvite": {
+    "description": "Подсказка кнопки приглашения в строке мини-лиги: открывает системный лист. Копированием она была до недели 7 — пока не было пакета шеринга; ссылка в тексте приглашения при этом по-прежнему не кликается, и код рядом с ней остаётся единственным работающим путём."
   },
   "leagueInviteMessage": "Play with me in QFL! League code: {code}\n{link}",
   "@leagueInviteMessage": {
@@ -599,9 +601,35 @@
       }
     }
   },
-  "leagueInviteCopied": "Invitation copied",
-  "@leagueInviteCopied": {
-    "description": "Подтверждение копирования приглашения. Отличается от подтверждения копирования кода, чтобы человек знал, что именно легло в буфер."
+  "shareAction": "Share",
+  "@shareAction": {
+    "description": "Подсказка кнопки «поделиться» в шапке «Моей команды» и экрана очков. Одна на оба: действие одно и то же, а разные подписи заставляли бы человека гадать, чем они отличаются. У приглашения в мини-лигу подпись своя (`leagueShareInvite`) — там делятся не картинкой, а текстом с кодом."
+  },
+  "shareSquadCaption": "QFL, round {round}: my squad",
+  "@shareSquadCaption": {
+    "description": "Подпись к картинке состава в мессенджере. Без ссылки намеренно (решение 5 kickoff этапа 8 недели 7): домена нет, а `qfl://` в мессенджере не кликается — ссылка обещала бы переход, которого не будет.",
+    "placeholders": {
+      "round": {
+        "type": "int"
+      }
+    }
+  },
+  "shareRoundCaption": "QFL, round {round}, total: {points}",
+  "@shareRoundCaption": {
+    "description": "Подпись к картинке итога тура. Число без слова «очки» — как и на всех экранах приложения: слово потребовало бы согласования с числом в русском, а очки везде показываются подписью слева и числом справа.",
+    "placeholders": {
+      "round": {
+        "type": "int"
+      },
+      "points": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "shareFailed": "Couldn't share",
+  "@shareFailed": {
+    "description": "Системный лист не открылся или картинку не удалось нарисовать. Одно сообщение на оба случая: отличить их человеку нечем, а сделать он может одно — повторить."
   },
   "routeNotFoundTitle": "Page not found",
   "@routeNotFoundTitle": {
@@ -780,5 +808,85 @@
   "profileFavoriteClubFailed": "Not saved. Try again",
   "@profileFavoriteClubFailed": {
     "description": "Отказ сохранения любимого клуба без доменного кода."
+  },
+  "pushOpenAction": "Open",
+  "@pushOpenAction": {
+    "description": "Кнопка в уведомлении, показанном поверх экрана, когда пуш пришёл в открытое приложение: открыть экран, на который ведёт пуш. Сам текст пуша собирает бэкенд и в ARB его нет (решение 3 kickoff этапа 3 недели 7)."
+  },
+  "pushSettingsTitle": "Push notifications",
+  "@pushSettingsTitle": {
+    "description": "Заголовок экрана настроек пушей и строка, открывающая его из профиля (§2.4)."
+  },
+  "pushSettingsCategoriesTitle": "What to notify about",
+  "@pushSettingsCategoriesTitle": {
+    "description": "Заголовок секции с шестью категориями §2.4."
+  },
+  "pushSettingsSystemOffTitle": "Notifications are off",
+  "@pushSettingsSystemOffTitle": {
+    "description": "Строка состояния наверху экрана: разрешение на пуши не выдано либо пушей на этой сборке нет вовсе — устройство тогда не зарегистрировано (решение 7 kickoff этапа 6 недели 7)."
+  },
+  "pushSettingsSystemOffBody": "Permission is not granted in the phone settings. Settings on this screen are saved and take effect once permission is granted.",
+  "@pushSettingsSystemOffBody": {
+    "description": "Пояснение к выключенным пушам: правки не пропадут, а уедут при первой удачной регистрации."
+  },
+  "pushCategoryDeadline": "Round deadline",
+  "@pushCategoryDeadline": {
+    "description": "Один тумблер на два ключа контракта (deadline_24h и deadline_1h): §2.4 называет дедлайн одним пунктом, а разделять их в интерфейсе значило бы обещать комбинацию, которой человек не задумывал (решение 1 kickoff этапа 7)."
+  },
+  "pushCategoryDeadlineNote": "A day before and an hour before",
+  "@pushCategoryDeadlineNote": {
+    "description": "Подпись тумблера дедлайна: какие два напоминания он включает."
+  },
+  "pushCategoryPoints": "My players' points",
+  "@pushCategoryPoints": {
+    "description": "Категория §2.4: очки за тур, включая корректирующий пуш после пересчёта (§4.3)."
+  },
+  "pushCategoryGoals": "Favourite club's goal",
+  "@pushCategoryGoals": {
+    "description": "Категория §2.4: гол в матче любимого клуба. Работает и без аккаунта (§4.5)."
+  },
+  "pushCategoryMatchStartEnd": "Match start and end",
+  "@pushCategoryMatchStartEnd": {
+    "description": "Категория §2.4 по матчам моих клубов."
+  },
+  "pushCategoryLineups": "Announced line-ups",
+  "@pushCategoryLineups": {
+    "description": "Категория §2.4: составы объявлены перед матчем."
+  },
+  "pushQuietHoursTitle": "Quiet hours",
+  "@pushQuietHoursTitle": {
+    "description": "Интервал, в который пуши не приходят. Считается на бэкенде по таймзоне устройства (§6.4)."
+  },
+  "pushQuietHoursNote": "The one-hour deadline reminder still arrives during quiet hours: there is nowhere to postpone it.",
+  "@pushQuietHoursNote": {
+    "description": "Исключение из тишины (URGENT_CATEGORIES, apps/devices/push_categories.py). Без этой строки пуш за час читался бы как отказ тихих часов работать."
+  },
+  "pushQuietHoursFrom": "From",
+  "@pushQuietHoursFrom": {
+    "description": "Начало интервала тишины."
+  },
+  "pushQuietHoursTo": "To",
+  "@pushQuietHoursTo": {
+    "description": "Конец интервала тишины. Переход через полночь законен: 22:00–08:00 — это ночь, а не ошибка."
+  },
+  "pushSettingsSaveFailed": "Not saved. Try again",
+  "@pushSettingsSaveFailed": {
+    "description": "Отказ сохранения настроек пушей: значение не уехало на бэкенд. Локально оно сохранено и уедет при следующей регистрации."
+  },
+  "pushQuietHoursSwitch": "Do not disturb at night",
+  "@pushQuietHoursSwitch": {
+    "description": "Имя самого переключателя тихих часов. Отличается от заголовка секции намеренно: заголовок стоит прямо над ним, и повтор читался бы как сбой вёрстки."
+  },
+  "updateRequiredTitle": "Update required",
+  "@updateRequiredTitle": {
+    "description": "Заголовок экрана блокировки устаревшей версии (§7). Экран, а не диалог: закрыть его нельзя."
+  },
+  "updateRequiredBody": "This version is no longer supported. Update the app to keep playing.",
+  "@updateRequiredBody": {
+    "description": "Пояснение на экране блокировки. Про магазин приложений не говорит ни слова: кнопки может не быть вовсе, пока приложение не опубликовано (§10), и обещать переход, которого нет, текст не должен."
+  },
+  "updateRequiredAction": "Update",
+  "@updateRequiredAction": {
+    "description": "Кнопка перехода в магазин приложений. Показывается, только когда бэкенд отдал адрес."
   }
 }

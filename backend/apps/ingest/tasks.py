@@ -28,13 +28,14 @@ from apps.ingest import aggregation
 from apps.ingest.alerts import AlertKind, send_alert
 from apps.ingest.mappers import (
     IngestError,
+    MatchChanges,
     apply_match_details,
-    upsert_match,
+    upsert_match_with_changes,
     upsert_player,
     upsert_standings,
     upsert_team,
 )
-from apps.matches import services
+from apps.matches import notifications, services
 from apps.matches.models import Match
 from apps.providers.base import (
     PREMIER_LEAGUE_SLUG,
@@ -170,21 +171,32 @@ def sync_matches() -> dict[str, int]:
     provider = get_provider()
     source = provider.source_key
     window = updated = 0
+    changes: list[MatchChanges] = []
 
     try:
         for match_dto in provider.get_matches(TOURNAMENT_SLUG, SEASON):
-            upsert_match(match_dto, source)
+            changes.append(upsert_match_with_changes(match_dto, source))
             window += 1
         for match in _matches_near_kickoff():
             external_id = match.external_id(source)
             if external_id:
-                _ingest_match_details(provider, external_id, source)
+                changes.append(_ingest_match_details(provider, external_id, source))
                 updated += 1
     except (ProviderError, IngestError, DatabaseError) as exc:
         _alert_for(exc, {"task": "sync_matches"})
         raise
+    finally:
+        # В `finally`, а не после `raise`: один грязный матч в окне календаря иначе унёс бы
+        # пуши за все матчи, которые проход уже успел обработать. Голы такую потерю переживают
+        # (`sync_live_matches` выводит их из событий на каждом проходе, а журнал отправок не
+        # даёт дубля), а переход «матч начался» и появление составов — нет: они видны ТОЛЬКО
+        # на том проходе, где случились, потому что после записи статус и заявки в базе уже
+        # новые, и `status_before` следующего прохода их не покажет.
+        _notify_matches(changes)
 
     if not window:
+        # Пуши на этом пути намеренно не уходят: пустое окно календаря — это сломанный парсер
+        # (§11), и рассылать по такому проходу значило бы разослать поломку.
         send_alert(AlertKind.EMPTY_DATA, "окно календаря пришло пустым")
         raise IngestError("sync_matches: пустое окно календаря")
 
@@ -210,6 +222,7 @@ def sync_live_matches() -> dict[str, int]:
     provider = get_provider()
     source = provider.source_key
     synced = 0
+    changes: list[MatchChanges] = []
 
     for match in live:
         external_id = match.external_id(source)
@@ -217,7 +230,7 @@ def sync_live_matches() -> dict[str, int]:
             continue
         try:
             details = provider.get_live_match_details(external_id)
-            apply_match_details(details, source)
+            changes.append(apply_match_details(details, source))
             synced += 1
         except (ProviderError, IngestError, DatabaseError) as exc:
             # Один матч не должен уносить весь проход: остальные ещё идут.
@@ -225,6 +238,11 @@ def sync_live_matches() -> dict[str, int]:
             logger.exception("sync_live_matches: матч %s не обновлён", external_id)
 
     _watch_response_times(provider, {"task": "sync_live_matches", "live": len(live)})
+
+    # Голы, старт и конец матча — здесь: проход идёт раз в 30 секунд, и это единственное место,
+    # которое видит матч в движении. После цикла, а не внутри: рассылка ходит в сеть. Своего
+    # `finally` тут не нужно — цикл ловит ошибку каждого матча сам и идёт дальше.
+    _notify_matches(changes)
     return {"live": len(live), "synced": synced}
 
 
@@ -257,10 +275,28 @@ def rebuild_player_stats() -> dict[str, int]:
     return {"players": players}
 
 
-def _ingest_match_details(provider: DataProvider, external_id: str, source: str) -> None:
+def _notify_matches(changes: list[MatchChanges]) -> None:
+    """Разослать пуши за обработанные матчи, не позволяя рассылке уронить синхронизацию.
+
+    Ошибка глушится здесь, а не в `deliver`: сама доставка исключений не выпускает (мёртвый
+    токен и отказ FCM — её штатные исходы), поэтому досюда доезжает только сломанный канал или
+    отказ базы. Авария синхронизации важнее провала рассылки, и подменять её исключением
+    канала значило бы потерять в логе настоящую причину — тем более что вызов стоит в
+    `finally`, где новое исключение вытеснило бы прежнее. Причина не теряется: `logger.exception`
+    уезжает в Sentry (`config/sentry.py`, этап 2).
+    """
+    if not changes:
+        return
+    try:
+        notifications.notify_match_changes_many(changes)
+    except Exception:
+        logger.exception("рассылка пушей матчей не удалась — синхронизация не прерывается")
+
+
+def _ingest_match_details(provider: DataProvider, external_id: str, source: str) -> MatchChanges:
     """Матч целиком: состав, потом события — порядок обязателен."""
     details = provider.get_match_details(external_id)
-    apply_match_details(details, source)
+    return apply_match_details(details, source)
 
 
 def _matches_near_kickoff() -> list[Match]:

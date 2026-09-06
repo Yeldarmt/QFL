@@ -62,20 +62,47 @@ class MatchFacts extends StatelessWidget {
             ),
           ),
         if (!isOffline) ...[
+          // Отступы и выравнивание — здесь, а не внутри кнопки: в списке фактов
+          // ссылка стоит слева по ширине текста, на экране блокировки — во всю
+          // ширину, и раскладка принадлежит месту, а не кнопке.
           if (ticketUrl != null && ticketUrl.isNotEmpty)
-            ExternalLinkButton(
-              label: l10n.matchTickets,
-              url: ticketUrl,
-              icon: Icons.confirmation_number_outlined,
+            _LinkRow(
+              child: ExternalLinkButton(
+                label: l10n.matchTickets,
+                url: ticketUrl,
+                icon: Icons.confirmation_number_outlined,
+              ),
             ),
           if (protocolUrl != null && protocolUrl.isNotEmpty)
-            ExternalLinkButton(
-              label: l10n.matchProtocol,
-              url: protocolUrl,
-              icon: Icons.description_outlined,
+            _LinkRow(
+              child: ExternalLinkButton(
+                label: l10n.matchProtocol,
+                url: protocolUrl,
+                icon: Icons.description_outlined,
+              ),
             ),
         ],
       ],
     );
   }
+}
+
+/// Ссылка наружу в списке фактов: по ширине текста и слева, как было до того,
+/// как раскладка переехала из самой кнопки сюда.
+class _LinkRow extends StatelessWidget {
+  const _LinkRow({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.lg,
+          vertical: AppSpacing.xs,
+        ),
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: child,
+        ),
+      );
 }

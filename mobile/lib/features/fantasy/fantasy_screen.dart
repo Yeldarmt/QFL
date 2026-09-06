@@ -30,6 +30,7 @@ import 'package:qfl/features/fantasy/widgets/squad_field.dart';
 import 'package:qfl/features/fantasy/widgets/squad_selection_bar.dart';
 import 'package:qfl/features/fantasy/widgets/team_creation_form.dart';
 import 'package:qfl/features/fantasy/widgets/team_header.dart';
+import 'package:qfl/features/share/squad_share_button.dart';
 import 'package:qfl/l10n/app_l10n.dart';
 
 /// «Моя команда» — ключевой экран продукта (§8).
@@ -47,6 +48,12 @@ class FantasyScreen extends ConsumerWidget {
     appBar: AppBar(
       title: Text(AppL10n.of(context).navFantasy),
       actions: [
+        // Поделиться можно только собранным составом открытого тура: у пустого
+        // поля картинка показала бы одиннадцать пустых мест, а без открытого
+        // тура ей нечего поставить в шапку.
+        if (ref.watch(myTeamProvider).value case final team?
+            when team.round != null && (team.squad?.rows.isNotEmpty ?? false))
+          SquadShareButton(team: team),
         // Вход в расшифровку очков — из шапки, а не строкой в поле состава:
         // поле занято открытым туром, а очки смотрят за сыгранный, и путать
         // эти два тура на одном экране нельзя.

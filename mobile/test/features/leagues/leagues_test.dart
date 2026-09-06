@@ -1,11 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+// `Override` живёт в `misc.dart`: основная библиотека Riverpod 3 его не
+// экспортирует, хотя `ProviderScope.overrides` требует именно его.
+import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:qfl/api/models/token_pair.dart';
+import 'package:qfl/core/share/share_providers.dart';
 
 import '../../support/app_harness.dart';
+import '../../support/fake_analytics.dart';
 import '../../support/fake_backend.dart';
+import '../../support/fake_share.dart';
 
 const _leaguesPath = '/api/v1/fantasy/leagues/';
 const _joinPath = '/api/v1/fantasy/leagues/join/';
@@ -113,14 +119,25 @@ Map<String, Object?> _me({int? favoriteTeam}) => {
 };
 
 /// Открывает таб лиг тем же путём, что и пользователь.
-Future<void> _openLeagues(WidgetTester tester, FakeBackend backend) async {
+Future<void> _openLeagues(
+  WidgetTester tester,
+  FakeBackend backend, {
+  FakeAnalytics? analytics,
+  List<Override> overrides = const [],
+}) async {
   // Высокий экран: список лиг и таблица не должны обрезаться, иначе `find`
   // не видит строку, которая в приложении есть.
   tester.view.physicalSize = const Size(900, 3600);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
 
-  await pumpApp(tester, backend: backend, tokens: _tokens);
+  await pumpApp(
+    tester,
+    backend: backend,
+    tokens: _tokens,
+    analytics: analytics,
+    overrides: overrides,
+  );
   await tester.tap(find.text('Лигалар').last);
   await tester.pumpAndSettle();
 }
@@ -229,7 +246,14 @@ void main() {
         ),
       );
 
-      await _openLeagues(tester, backend);
+      final share = FakeShareChannel();
+      final analytics = FakeAnalytics();
+      await _openLeagues(
+        tester,
+        backend,
+        analytics: analytics,
+        overrides: [shareChannelProvider.overrideWithValue(share)],
+      );
       await tester.tap(find.byTooltip('Мини-лига құру'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'Достар');
@@ -251,18 +275,57 @@ void main() {
       await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
 
-      // Вторая кнопка отдаёт приглашение целиком: подпись, код и ссылку.
-      // Код в тексте продублирован намеренно — пока ссылка идёт своей схемой
-      // и в мессенджере не кликается, ввод кода руками остаётся единственным
-      // работающим путём для приглашённого.
-      await tester.tap(find.byTooltip('Шақыруды көшіру'));
+      // Вторая кнопка отдаёт приглашение целиком системным листом: подпись,
+      // код и ссылку. Код в тексте продублирован намеренно — пока ссылка идёт
+      // своей схемой и в мессенджере не кликается, ввод кода руками остаётся
+      // единственным работающим путём для приглашённого.
+      await tester.tap(find.byTooltip('Шақыруды бөлісу'));
       await tester.pumpAndSettle();
 
-      expect(copied.last, contains('ABCD2345'));
-      expect(copied.last, contains('qfl://leagues/join/ABCD2345'));
-      expect(find.text('Шақыру көшірілді'), findsOneWidget);
+      expect(share.texts.last, contains('ABCD2345'));
+      expect(share.texts.last, contains('qfl://leagues/join/ABCD2345'));
+      // В буфер приглашение больше не кладётся: лист человек видит сам, и
+      // копия в буфере была бы вторым, невидимым следствием одного нажатия.
+      expect(copied, ['ABCD2345']);
+      // §9: лига создана и приглашение отправлено — по одному разу. Копирование
+      // кода событием не считается: поделились не им, а приглашением, и
+      // `invite_shared` от нажатия на соседнюю кнопку не удваивается.
+      expect(analytics.countOf('league_created'), 1);
+      expect(analytics.parametersOf('invite_shared'), {'surface': 'league'});
     },
   );
+
+  testWidgets('вступление по ссылке отличается в отчёте от ввода кода', (
+    tester,
+  ) async {
+    // §3.2 объявляет мессенджеры каналом роста, и «приглашение отправили → по
+    // нему вступили» — единственная пара событий, которой это проверяется.
+    final backend = FakeBackend({
+      _leaguesPath: [_league(id: 1, kind: 'global')],
+      _joinPath: _league(
+        id: 5,
+        kind: 'mini',
+        name: 'Достар',
+        inviteCode: 'ABCD2345',
+        members: 2,
+        place: 2,
+      ),
+    });
+    final analytics = FakeAnalytics();
+    await _openLeagues(
+      tester,
+      backend,
+      analytics: analytics,
+    );
+
+    final context = tester.element(find.byType(NavigationBar));
+    GoRouter.of(context).go('qfl://leagues/join/ABCD2345');
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Лигаға кіру'));
+    await tester.pumpAndSettle();
+
+    expect(analytics.parametersOf('league_joined'), {'via': 'link'});
+  });
 
   testWidgets('ссылка-приглашение подставляет код в форму вступления', (
     tester,

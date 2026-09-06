@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Qfl</string>
+	<string>QFL</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -15,23 +15,32 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>qfl</string>
+	<string>QFL</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
-	<!-- Схема ссылки-приглашения в мини-лигу (§4.4): qfl://leagues/join/<код>.
+	<key>CFBundleShortVersionString</key>
+	<string>$(FLUTTER_BUILD_NAME)</string>
+	<key>CFBundleSignature</key>
+	<string>????</string>
+	<!-- Схема ссылки-приглашения в мини-лигу (§4.4): qfl://leagues/join/<код>
+	     и диплинки из пушей недели 7: qfl://fantasy, qfl://matches/<id>.
 	     Своя схема, а не Universal Links, потому что associated domains
 	     сегодня объявить нечем: у проекта нет ни домена, ни Apple Team ID
 	     (QFL_APPLE_CLIENT_IDS на бэкенде пуст), а файл
 	     apple-app-site-association надо разместить на домене, которого нет.
-	     Когда домен появится (лендинг недели 7), рядом заводится
-	     Runner.entitlements с com.apple.developer.associated-domains, а разбор
-	     ссылки в приложении не меняется — он читает путь, а не схему.
+	     Когда домен появится (лендинг недели 7), в Runner.entitlements
+	     добавляется com.apple.developer.associated-domains, а разбор ссылки в
+	     приложении не меняется — он читает путь, а не схему.
 
 	     Ключа FlutterDeepLinkingEnabled здесь нет намеренно: при отсутствии
 	     ключа FlutterSharedApplication.isFlutterDeepLinkingEnabled возвращает
 	     YES, то есть доставка ссылок и так включена, а URL доводит до роутера
 	     FlutterSceneDelegate (scene:openURLContexts:), от которого наследует
-	     SceneDelegate.swift. -->
+	     SceneDelegate.swift.
+
+	     Комментарий пришлось восстанавливать: Xcode, добавляя capability
+	     Push Notifications, переписал файл и вычистил из него все комментарии
+	     (этап 6 недели 7). -->
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -45,10 +54,6 @@
 			</array>
 		</dict>
 	</array>
-	<key>CFBundleShortVersionString</key>
-	<string>$(FLUTTER_BUILD_NAME)</string>
-	<key>CFBundleSignature</key>
-	<string>????</string>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
@@ -76,6 +81,10 @@
 	</dict>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIMainStoryboardFile</key>

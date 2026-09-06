@@ -16,6 +16,9 @@ from django.core.exceptions import ImproperlyConfigured
 # Поставщики SMS «для разработки»: код подтверждения они не отправляют, а пишут в лог.
 DEV_ONLY_SMS_PROVIDERS = ("console",)
 
+# Каналы пушей «для разработки»: сообщение они печатают в лог и никуда не отправляют.
+DEV_ONLY_PUSH_PROVIDERS = ("console",)
+
 
 def refuse_dev_only_sms_provider(code: str) -> None:
     """Не дать боевому процессу подняться с поставщиком, который печатает коды в лог.
@@ -29,4 +32,21 @@ def refuse_dev_only_sms_provider(code: str) -> None:
         raise ImproperlyConfigured(
             f"QFL_SMS_PROVIDER={code!r} в боевых настройках: одноразовые коды входа уходят в "
             f"лог вместо абонента. Нужен настоящий поставщик SMS (§12)."
+        )
+
+
+def refuse_dev_only_push_provider(code: str) -> None:
+    """Не дать боевому процессу подняться с каналом, который печатает пуши в лог.
+
+    Отказ, а не предупреждение, — по той же причине, что у SMS, но с другим следствием.
+    Забытая переменная здесь означает не дыру, а тишину: пуши «уходят» без единой ошибки в
+    логах, дедлайн тура проходит молча, и узнают об этом от пользователей через неделю. Пустой
+    `SENTRY_DSN` рядом бой не гейтит осознанно (`apps/devices/checks.py`) — разница в том, что
+    слепоту мониторинга видно по пустому проекту Sentry, а не отправленный пуш не видно никак.
+    """
+    if code in DEV_ONLY_PUSH_PROVIDERS:
+        raise ImproperlyConfigured(
+            f"QFL_PUSH_PROVIDER={code!r} в боевых настройках: пуши печатаются в лог вместо "
+            f"отправки на телефоны. Нужен боевой канал (fcm) и service account проекта "
+            f"Firebase."
         )

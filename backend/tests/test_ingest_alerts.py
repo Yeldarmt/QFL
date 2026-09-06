@@ -8,7 +8,8 @@ import respx
 from django.conf import settings
 from pytest_django.fixtures import SettingsWrapper
 
-from apps.ingest.alerts import TELEGRAM_API, AlertKind, send_alert
+from apps.ingest.alerts import AlertKind, send_alert
+from config.alerts import TELEGRAM_API
 
 
 def test_without_token_alert_goes_to_log_only(settings: SettingsWrapper) -> None:

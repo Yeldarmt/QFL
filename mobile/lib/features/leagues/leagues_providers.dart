@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qfl/api/export.dart';
+import 'package:qfl/core/analytics/analytics_event.dart';
+import 'package:qfl/core/analytics/analytics_providers.dart';
 import 'package:qfl/core/api/api_exception.dart';
 import 'package:qfl/core/api/api_providers.dart';
 import 'package:qfl/core/api/retry_policy.dart';
@@ -59,6 +61,7 @@ class MyLeaguesController extends AsyncNotifier<List<League>?> {
   /// сообщением об ошибке — вместе с уже набранным именем.
   Future<League> createLeague(String name) async {
     final league = await ref.read(leaguesRepositoryProvider).createLeague(name);
+    ref.read(analyticsProvider).send(AnalyticsEvent.leagueCreated());
     _add(league);
     return league;
   }
@@ -68,8 +71,17 @@ class MyLeaguesController extends AsyncNotifier<List<League>?> {
   /// Повторное вступление сервер считает безразличным и отвечает той же лигой
   /// (`views.py:409-413`), поэтому дважды нажатая ссылка приглашения не даёт ни
   /// отказа, ни второй строки в списке — за это отвечает [_add].
-  Future<League> joinLeague(String code) async {
+  ///
+  /// [via] говорит, ссылкой человек пришёл или набрал код руками. Знает это
+  /// только экран (ссылка подставляет код параметром), а спрашивается оно
+  /// ради §3.2: мессенджеры объявлены каналом роста, и «приглашение отправили
+  /// → по нему вступили» — единственная пара событий, которой это проверяется.
+  Future<League> joinLeague(
+    String code, {
+    required LeagueJoinSource via,
+  }) async {
     final league = await ref.read(leaguesRepositoryProvider).joinLeague(code);
+    ref.read(analyticsProvider).send(AnalyticsEvent.leagueJoined(via: via));
     _add(league);
     return league;
   }

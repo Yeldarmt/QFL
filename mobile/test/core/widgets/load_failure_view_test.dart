@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qfl/core/api/api_exception.dart';
 import 'package:qfl/core/theme/app_theme.dart';
 import 'package:qfl/core/widgets/load_failure_view.dart';
+import 'package:qfl/core/widgets/status_view.dart';
 import 'package:qfl/l10n/app_l10n.dart';
 
 /// Показывает состояние неудачной загрузки на языке [locale].
@@ -148,5 +149,69 @@ void main() {
 
     await tester.tap(find.text(l10n.retry));
     expect(retried, 1);
+  });
+
+  testWidgets('ограничение частоты оставляет причину и кнопку повтора',
+      (tester) async {
+    // Долг недели 6: 429 показывался как понятый отказ, то есть БЕЗ кнопки, —
+    // а снимается он ровно ожиданием. Ставки `anon`/`user` стоят на всём API,
+    // поэтому за NAT оператора в день тура экран оставался без выхода.
+    final l10n = await pumpFailure(
+      tester,
+      const ApiDomainError(
+        code: 'throttled',
+        statusCode: 429,
+        retryAfter: Duration(seconds: 30),
+      ),
+    );
+
+    expect(find.text(l10n.errorThrottled), findsOneWidget);
+    expect(find.text(l10n.retry), findsOneWidget);
+    expect(find.text(l10n.errorRetryAfterSeconds(30)), findsOneWidget);
+  });
+
+  testWidgets('пауза длиннее минуты названа минутами и округлена вверх',
+      (tester) async {
+    // 90 секунд — это «две минуты», а не «одна»: заниженная пауза приведёт
+    // человека к повтору раньше срока, то есть ко второму такому же отказу.
+    final l10n = await pumpFailure(
+      tester,
+      const ApiDomainError(
+        code: 'throttled',
+        statusCode: 429,
+        retryAfter: Duration(seconds: 90),
+      ),
+    );
+
+    expect(find.text(l10n.errorRetryAfterMinutes(2)), findsOneWidget);
+    expect(find.text(l10n.retry), findsOneWidget);
+  });
+
+  testWidgets('без Retry-After пауза не называется, а кнопка остаётся',
+      (tester) async {
+    // Назвать паузу, которую сервер не назвал, значит обещать за него.
+    final l10n = await pumpFailure(
+      tester,
+      const ApiDomainError(code: 'throttled', statusCode: 429),
+    );
+
+    expect(find.text(l10n.errorThrottled), findsOneWidget);
+    expect(find.text(l10n.retry), findsOneWidget);
+    // Проверяется отсутствие самого пояснения, а не отсутствие какого-то
+    // текста: сверка по подстроке локализованной фразы прошла бы и случайно.
+    expect(tester.widget<StatusView>(find.byType(StatusView)).body, isNull);
+  });
+
+  testWidgets('квота номера кнопку повтора не получает', (tester) async {
+    // Она тоже снимается временем, но `Retry-After` не несёт (доменный отказ,
+    // а не `Throttled` DRF), а окно — до суток. Активная кнопка без указания
+    // паузы была бы хуже, чем её отсутствие. Решение fix-loop этапа 1.
+    final l10n = await pumpFailure(
+      tester,
+      const ApiDomainError(code: 'sms_quota_exceeded', statusCode: 429),
+    );
+
+    expect(find.text(l10n.errorSmsQuotaExceeded), findsOneWidget);
+    expect(find.text(l10n.retry), findsNothing);
   });
 }

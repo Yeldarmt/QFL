@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qfl/api/models/token_pair.dart';
 
 import '../../support/app_harness.dart';
+import '../../support/fake_analytics.dart';
 import '../../support/fake_backend.dart';
 
 /// Экран очков с расшифровкой по игроку (§4.3, DoD недели 6).
@@ -162,12 +163,22 @@ FakeBackend _backend({
   _pointsPath: _points(status: status, chip: chip, reckoning: reckoning),
 });
 
-Future<void> _open(WidgetTester tester, FakeBackend backend) async {
+Future<void> _open(
+  WidgetTester tester,
+  FakeBackend backend, {
+  FakeAnalytics? analytics,
+}) async {
   tester.view.physicalSize = const Size(900, 3600);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
 
-  await pumpApp(tester, backend: backend, tokens: _tokens, now: () => _now);
+  await pumpApp(
+    tester,
+    backend: backend,
+    tokens: _tokens,
+    now: () => _now,
+    analytics: analytics,
+  );
   await tester.tap(find.text('Фэнтези').last);
   await tester.pumpAndSettle();
   await tester.tap(find.byTooltip('Ұпайлар'));
@@ -203,6 +214,19 @@ void main() {
     // Обратная половина: гейт скрывает иконку по отсутствию сессии, а не
     // вообще. Без этой проверки скрытие могло бы задеть и вошедшего.
     expect(find.byTooltip('Ұпайлар'), findsOneWidget);
+  });
+
+  testWidgets('открытие расшифровки отмечается своей, а не чужой', (
+    tester,
+  ) async {
+    // §4.3 называет расшифровку самой важной технической частью продукта, и
+    // §9 просит знать, доходят ли до неё вообще. Тура в параметрах нет
+    // намеренно: в момент открытия он ещё не известен — ждать его значило бы
+    // считать открытым не экран, а удавшуюся загрузку.
+    final analytics = FakeAnalytics();
+    await _open(tester, _backend(), analytics: analytics);
+
+    expect(analytics.parametersOf('points_screen_opened'), {'is_own': 'true'});
   });
 
   testWidgets('у каждого игрока видно, за что именно ему начислено', (

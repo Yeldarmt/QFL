@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:qfl/core/analytics/analytics_event.dart';
 import 'package:qfl/core/api/api_exception.dart';
 import 'package:qfl/core/auth/account_guard.dart';
 import 'package:qfl/core/l10n/error_labels.dart';
@@ -149,7 +150,15 @@ class _JoinFormState extends ConsumerState<_JoinForm> {
     });
 
     try {
-      await ref.read(myLeaguesProvider.notifier).joinLeague(code);
+      await ref.read(myLeaguesProvider.notifier).joinLeague(
+            code,
+            // Код, подставленный ссылкой, отличает переход по приглашению от
+            // набранного руками: экран — единственное место, где это ещё
+            // известно.
+            via: widget.code == null
+                ? LeagueJoinSource.code
+                : LeagueJoinSource.link,
+          );
     } on ApiException catch (error) {
       if (mounted) {
         setState(() {

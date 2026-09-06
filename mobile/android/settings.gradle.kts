@@ -21,6 +21,11 @@ plugins {
     id("dev.flutter.flutter-plugin-loader") version "1.0.0"
     id("com.android.application") version "9.1.0" apply false
     id("org.jetbrains.kotlin.android") version "2.4.0" apply false
+    // Плагин Firebase объявлен здесь, но НЕ применяется: применяет его
+    // `app/build.gradle.kts` и только если рядом лежит `google-services.json`.
+    // Секретов проекта в репозитории нет (§11, R8), а безусловное применение
+    // роняло бы сборку у всех, кто их не получил.
+    id("com.google.gms.google-services") version "4.4.4" apply false
 }
 
 include(":app")

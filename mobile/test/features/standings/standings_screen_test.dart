@@ -2,6 +2,8 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qfl/core/cache/cache_database.dart';
+import 'package:qfl/core/widgets/club_logo.dart';
+import 'package:qfl/core/widgets/club_monogram.dart';
 import 'package:qfl/core/widgets/data_age_banner.dart';
 import 'package:qfl/features/standings/widgets/form_badges.dart';
 import 'package:qfl/features/standings/widgets/standings_table.dart';
@@ -156,6 +158,19 @@ void main() {
 
       expect(find.text('Лига чемпионов'), findsOneWidget);
       expect(find.text('Чемпион'), findsOneWidget);
+    });
+
+    testWidgets('клуб в строке идёт через рубильник логотипов',
+        (tester) async {
+      // Структурная проверка, а не косметика: до недели 7 таблица рисовала
+      // голую `ClubMonogram`, и рубильник `club_logos_enabled` (§5.2) на неё
+      // не действовал вовсе — выключить логотипы перед публикацией в сторах
+      // означало бы выключить их всюду, кроме этого экрана. Что сам `ClubLogo`
+      // рубильник соблюдает, держит `test/core/widgets/club_logo_test.dart`.
+      await pumpStandings(tester);
+
+      expect(find.byType(ClubLogo), findsWidgets);
+      expect(find.byType(ClubMonogram), findsWidgets);
     });
 
     testWidgets('форма последних матчей показана бейджами', (tester) async {

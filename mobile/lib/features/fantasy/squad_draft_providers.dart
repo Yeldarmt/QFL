@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qfl/api/export.dart';
+import 'package:qfl/core/analytics/analytics_event.dart';
+import 'package:qfl/core/analytics/analytics_providers.dart';
 import 'package:qfl/core/navigation/unsaved_changes.dart';
 import 'package:qfl/features/fantasy/data/price_catalog.dart';
 import 'package:qfl/features/fantasy/data/squad_draft.dart';
@@ -121,7 +123,19 @@ class SquadDraftController extends Notifier<SquadDraft?> {
   /// Назначает игрока [playerId] капитаном.
   void setCaptain(int playerId) {
     final draft = state;
-    if (draft != null) _apply(draft.withCaptain(playerId));
+    if (draft == null) return;
+
+    // Событие уходит по жесту человека, а не при сохранении, и только когда
+    // капитан действительно сменился: повторный выбор того же игрока — это
+    // закрытое меню, а не смена капитана, и в отчёте он был бы шумом.
+    if (draft.captainId != playerId) {
+      ref.read(analyticsProvider).send(
+            AnalyticsEvent.captainChanged(
+              round: ref.read(myTeamProvider).value?.round?.round,
+            ),
+          );
+    }
+    _apply(draft.withCaptain(playerId));
   }
 
   /// Назначает игрока [playerId] вице-капитаном.
@@ -150,7 +164,12 @@ class SquadDraftController extends Notifier<SquadDraft?> {
     final draft = state;
     if (draft == null || !draft.isDirty || draft.problem != null) return;
 
-    await ref.read(myTeamRepositoryProvider).setSquad(draft.toWrite());
+    // Команда читается ДО отправки: после неё состав у команды уже есть, и
+    // «первое ли это сохранение» отличить будет нечем.
+    final team = ref.read(myTeamProvider).value;
+    final updated =
+        await ref.read(myTeamRepositoryProvider).setSquad(draft.toWrite());
+    _report(team: team, outcome: updated.transfers);
     _draft = null;
     ref.read(unsavedChangesProvider.notifier).set(unsaved: false);
     await ref.read(myTeamProvider.notifier).refresh();
@@ -158,6 +177,29 @@ class SquadDraftController extends Notifier<SquadDraft?> {
     // команда, вернувшаяся с сервера ТОЙ ЖЕ, слушателей не будит — черновик
     // остался бы на экране вместе с кнопкой сохранения уже сохранённого.
     ref.invalidateSelf();
+  }
+
+  /// Отправляет события §9 о сохранённом составе.
+  ///
+  /// Число трансферов берётся из ответа сервера, а не из предпросмотра на
+  /// экране: считает их всё равно движок (`transfers.record_transfers`), и
+  /// расхождение клиентской оценки с начисленным штрафом в отчёте выглядело
+  /// бы правкой правил начисления, которой не было.
+  void _report({required MyTeam? team, required TransferOutcome outcome}) {
+    final round = team?.round?.round;
+    final analytics = ref.read(analyticsProvider);
+
+    [
+      AnalyticsEvent.squadSaved(round: round, isFirst: team?.squad == null),
+      // Сбор команды с нуля трансферами не считается — ни здесь, ни в движке:
+      // сравнивать было не с чем, и штрафа за него нет.
+      if (outcome.transfers > 0)
+        AnalyticsEvent.transferMade(
+          round: round,
+          transfers: outcome.transfers,
+          cost: outcome.cost,
+        ),
+    ].forEach(analytics.send);
   }
 
   void _apply(SquadDraft draft) {

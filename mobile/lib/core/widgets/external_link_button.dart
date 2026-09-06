@@ -29,20 +29,18 @@ class ExternalLinkButton extends StatelessWidget {
   /// Значок рядом с подписью.
   final IconData icon;
 
+  /// Отступы и выравнивание — забота места, где кнопка стоит.
+  ///
+  /// Раньше они жили здесь и были раскладкой первого экрана, куда кнопку
+  /// поставили (факты матча). На экране блокировки устаревшей версии это
+  /// вылезло: единственное действие экрана, который нельзя закрыть, оказалось
+  /// прижато к левому краю, тогда как все прочие действия `StatusView` идут во
+  /// всю ширину (найдено `ds-parity` этапа 9).
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.lg,
-          vertical: AppSpacing.xs,
-        ),
-        child: Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: OutlinedButton.icon(
-            onPressed: () => _open(context),
-            icon: Icon(icon, size: AppSpacing.lg),
-            label: Text(label),
-          ),
-        ),
+  Widget build(BuildContext context) => OutlinedButton.icon(
+        onPressed: () => _open(context),
+        icon: Icon(icon, size: AppSpacing.lg),
+        label: Text(label),
       );
 
   Future<void> _open(BuildContext context) async {

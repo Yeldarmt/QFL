@@ -7,7 +7,7 @@
     <uses-permission android:name="android.permission.INTERNET"/>
 
     <application
-        android:label="qfl"
+        android:label="QFL"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
@@ -67,6 +67,17 @@
                 <data android:scheme="qfl"/>
             </intent-filter>
         </activity>
+        <!-- Firebase Analytics по умолчанию собирает рекламный идентификатор Android (AAID).
+             Продукту он не нужен: воронка §9 строится на анонимном instance id самого
+             Firebase, а `setUserId` не вызывается сознательно (решение 3 kickoff этапа 9
+             недели 7) — связка «событие ↔ человек» уехала бы за пределы РК, ровно против
+             того, ради чего §7 держит базу в Казахстане. Плюс политика конфиденциальности
+             на лендинге прямым текстом обещает отсутствие рекламных трекеров, и без этой
+             строки обещание было бы неверным (найдено security-review перед PR). -->
+        <meta-data
+            android:name="google_analytics_adid_collection_enabled"
+            android:value="false" />
+
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

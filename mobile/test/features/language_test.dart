@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qfl/core/l10n/app_language.dart';
 
 import '../support/app_harness.dart';
+import '../support/fake_analytics.dart';
 
 void main() {
   group('язык интерфейса', () {
@@ -78,6 +79,36 @@ void main() {
           'Қолданба қазақ тілінде ашылады. Қаласаңыз, басқа тілге ауысыңыз.',
         ),
         findsOneWidget,
+      );
+    });
+
+    testWidgets('первый запуск собирает начало воронки §9', (tester) async {
+      // Первые три ступени воронки §9 живут здесь: приложение открыли, язык
+      // выбрали, онбординг прошли. Онбординг у приложения ровно один шаг —
+      // это предложение языка (§3.1), — и закрытие листа считается его
+      // прохождением независимо от того, сменили язык или оставили казахский.
+      final analytics = FakeAnalytics();
+      await pumpApp(tester, languagePromptSeen: false, analytics: analytics);
+
+      await tester.tap(find.text('Русский'));
+      await tester.pumpAndSettle();
+      // Кнопка листа уже по-русски: язык переключился, не закрывая его.
+      await tester.tap(find.widgetWithText(FilledButton, 'Продолжить'));
+      await tester.pumpAndSettle();
+
+      expect(analytics.names, [
+        'app_open',
+        'language_selected',
+        'onboarding_completed',
+      ]);
+      // Гость: аккаунта при первом запуске нет и быть не может.
+      expect(analytics.parametersOf('app_open'), {'is_authenticated': 'false'});
+      expect(analytics.parametersOf('language_selected'), {'language': 'ru'});
+      // Онбординг отмечается ВЫБРАННЫМ языком, а не тем, с которого начали:
+      // именно на нём человек и останется.
+      expect(
+        analytics.parametersOf('onboarding_completed'),
+        {'language': 'ru'},
       );
     });
 

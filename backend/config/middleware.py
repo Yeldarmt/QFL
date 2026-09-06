@@ -13,6 +13,19 @@ from django.utils.cache import patch_vary_headers
 _ALLOWED_HEADERS = "accept, accept-language, authorization, content-type, x-requested-with"
 _ALLOWED_METHODS = "GET, POST, PUT, PATCH, DELETE, OPTIONS"
 
+# Заголовки ОТВЕТА, которые браузер разрешает прочитать клиентскому коду. Без этого списка
+# доступны только шесть заголовков из безопасного перечня CORS, а всё остальное сервер
+# присылает, но JS не видит — молча, без ошибки в консоли.
+#
+# `Retry-After` нужен клиенту на 429: из него собирается строка «сколько ждать до повтора»
+# (`core/l10n/error_labels.dart`). На iOS и Android заголовок читается и без этого — CORS
+# там нет вовсе, — то есть в самом продукте пропуск не проявлялся. Но Flutter web остаётся
+# единственным каналом рантайм-проверки приложения (Chrome DevTools MCP видит только его),
+# и без объявления заголовка проверить пуш-паузу и вообще любое поведение по `Retry-After`
+# было нечем: чекер видел пустое место и не мог отличить его от дефекта клиента.
+# Найдено devtools-verify этапа 1 недели 7.
+_EXPOSED_HEADERS = "Retry-After"
+
 
 class DevCorsMiddleware:
     """CORS для локальной разработки Flutter web.
@@ -44,6 +57,7 @@ class DevCorsMiddleware:
             response["Access-Control-Allow-Origin"] = origin
             response["Access-Control-Allow-Methods"] = _ALLOWED_METHODS
             response["Access-Control-Allow-Headers"] = _ALLOWED_HEADERS
+            response["Access-Control-Expose-Headers"] = _EXPOSED_HEADERS
             response["Access-Control-Max-Age"] = "3600"
             # Ответ зависит от источника запроса — без этого прокси отдаст одному
             # источнику заголовки, выписанные другому. Заголовок именно дополняется:

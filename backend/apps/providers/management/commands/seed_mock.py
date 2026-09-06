@@ -52,6 +52,9 @@ class Command(BaseCommand):
             raise CommandError(f"Фикстуры не загрузились: {exc}") from exc
 
         call_command("setup_standing_zones", season=fixtures.season)
+        # Родительный падеж названий — не данные источника, а наши (§3.1): без них пуш о
+        # голе обходится формулировкой без склонения, и локальная проверка этого не показала бы.
+        call_command("setup_team_genitives")
 
         self.stdout.write(
             self.style.SUCCESS(

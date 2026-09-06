@@ -1,3 +1,4 @@
+from config.sentry import init_sentry
 from config.settings.base import *
 from config.settings.base import env_list
 
@@ -27,3 +28,8 @@ DEV_CORS_ORIGINS = env_list(
     "http://localhost:5000,http://127.0.0.1:5000,http://localhost:8080,http://127.0.0.1:8080",
 )
 MIDDLEWARE = ["config.middleware.DevCorsMiddleware", *MIDDLEWARE]
+
+# Sentry на стенде поднимается тем же кодом, что и в бою, — иначе политика PII проверялась бы
+# только там, где ошибиться уже нельзя. При пустом DSN (обычный случай для разработки и тестов)
+# `init_sentry` тихо ничего не делает.
+init_sentry(SENTRY_DSN, SENTRY_ENVIRONMENT, SENTRY_TRACES_SAMPLE_RATE)

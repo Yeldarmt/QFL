@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qfl/api/export.dart';
+import 'package:qfl/core/analytics/analytics_event.dart';
+import 'package:qfl/core/analytics/analytics_providers.dart';
 import 'package:qfl/core/api/api_providers.dart';
 import 'package:qfl/core/api/retry_policy.dart';
 import 'package:qfl/core/auth/session_providers.dart';
@@ -47,6 +49,12 @@ class MyTeamController extends AsyncNotifier<MyTeam?> {
   /// экран сообщением об ошибке — вместе с уже набранным именем.
   Future<void> createTeam(String name) async {
     final team = await ref.read(myTeamRepositoryProvider).createTeam(name);
+    // Команда заведена — сборка состава началась. Именно эта ступень воронки
+    // §9 («собран состав») и проваливается чаще прочих, а разница между этим
+    // событием и `squad_saved` — ровно те, кто не довёл пятнадцать игроков до
+    // конца. Событие уходит после ответа сервера, а не по нажатию кнопки:
+    // имя команды он может и отклонить.
+    ref.read(analyticsProvider).send(AnalyticsEvent.squadCreated());
     if (ref.mounted) state = AsyncData(team);
   }
 
@@ -61,6 +69,14 @@ class MyTeamController extends AsyncNotifier<MyTeam?> {
   /// потерей состава ради сообщения о фишке.
   Future<void> playChip(ChipEnum chip) async {
     final team = await ref.read(myTeamRepositoryProvider).playChip(chip);
+    ref.read(analyticsProvider).send(
+          AnalyticsEvent.chipUsed(
+            // `json` фишки, а не её имя в Dart: в отчёте оно должно совпадать
+            // с кодом контракта, по которому фишку узнают на бэкенде.
+            chip: chip.json ?? chip.name,
+            round: team.round?.round,
+          ),
+        );
     if (ref.mounted) state = AsyncData(team);
   }
 

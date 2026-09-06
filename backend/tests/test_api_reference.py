@@ -283,6 +283,35 @@ def test_config_exposes_zones_and_current_round(seeded_api: Client) -> None:
 
 
 @pytest.mark.django_db
+def test_config_exposes_store_urls_empty_until_the_app_is_published(seeded_api: Client) -> None:
+    """Ключи есть всегда, значение пустое: клиент по пустоте прячет кнопку «Обновить».
+
+    Проверяется именно НАЛИЧИЕ ключей при пустом значении, а не их содержимое: клиент читает
+    поля безусловно, и пропажа ключа сломала бы разбор ответа, тогда как пустая строка — штатное
+    состояние до публикации (§10).
+    """
+    payload = seeded_api.get("/api/v1/config/").json()
+
+    assert payload["store_url_ios"] == ""
+    assert payload["store_url_android"] == ""
+
+
+@pytest.mark.django_db
+def test_store_urls_change_without_a_client_release(
+    settings: SettingsWrapper,
+    seeded_api: Client,
+) -> None:
+    """Адреса приезжают настройкой деплоя — приложение ради них не пересобирается."""
+    settings.QFL_STORE_URL_IOS = "https://apps.apple.com/app/id0000000000"
+    settings.QFL_STORE_URL_ANDROID = "https://play.google.com/store/apps/details?id=kz.qfl.app"
+
+    payload = seeded_api.get("/api/v1/config/").json()
+
+    assert payload["store_url_ios"].startswith("https://apps.apple.com/")
+    assert payload["store_url_android"].startswith("https://play.google.com/")
+
+
+@pytest.mark.django_db
 def test_zone_label_follows_language(seeded_api: Client) -> None:
     """Подпись зоны — не жёсткий русский: иначе она поедет в казахский интерфейс."""
     kk = seeded_api.get("/api/v1/config/", headers={"accept-language": "kk"}).json()

@@ -5,6 +5,7 @@
 «только при наличии live-матча».
 """
 
+import dataclasses
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -14,8 +15,10 @@ from django.core.management import call_command
 from django.utils import timezone
 
 from apps.catalog.models import Player, Team, Tournament
+from apps.devices.models import Device
 from apps.ingest import tasks
 from apps.ingest.alerts import AlertKind
+from apps.matches import notifications
 from apps.matches.models import Lineup, Match, MatchEvent
 from apps.providers.base import DataProvider, ProviderFormatError, ProviderUnavailableError
 from apps.providers.capabilities import MOCK_CAPABILITIES
@@ -30,6 +33,7 @@ from apps.providers.dto import (
     TeamDTO,
 )
 from apps.standings.models import Standing
+from tests.conftest import RecordingSender
 
 
 class CountingProvider(DataProvider):
@@ -416,3 +420,153 @@ def test_slow_source_alert_has_cooldown(
 
     slow_alerts = [kind for kind, _ in alerts if kind == AlertKind.SLOW_RESPONSE]
     assert len(slow_alerts) == 1, "второй алерт должен быть погашен кулдауном"
+
+
+@pytest.mark.django_db
+def test_live_sync_hands_the_goal_to_the_push_sender(
+    monkeypatch: pytest.MonkeyPatch,
+    tournament: Tournament,
+    home_team: Team,
+    away_team: Team,
+) -> None:
+    """Проводка этапа 5: шов маппера → задача → рассылка, целиком и на живом проходе.
+
+    Тесты `test_matches_notifications.py` зовут рассылку напрямую, поэтому именно здесь
+    проверяется то, что они проверить не могут: задача действительно отдаёт ей отчёт прохода.
+    Без этой связи все три категории §2.4 молчали бы при зелёных тестах рассылки.
+    """
+    recording = RecordingSender()
+    monkeypatch.setattr(notifications, "get_push_sender", lambda: recording)
+    home_team.external_ids = {"kff": "92"}
+    home_team.save(update_fields=["external_ids"])
+    away_team.external_ids = {"kff": "51"}
+    away_team.save(update_fields=["external_ids"])
+    Player.objects.create(
+        first_name="Сагадат",
+        last_name="Турсынбай",
+        position="DEF",
+        jersey_number=13,
+        team=home_team,
+        external_ids={"kff": "886"},
+    )
+    Match.objects.create(
+        tournament=tournament,
+        season=2026,
+        round=23,
+        home_team=home_team,
+        away_team=away_team,
+        status=Match.Status.LIVE,
+        kickoff_at=timezone.now(),
+        external_ids={"kff": "932"},
+    )
+    Device.objects.create(
+        push_token="fan-phone",
+        platform=Device.Platform.ANDROID,
+        language="kk",
+        favorite_team=home_team,
+    )
+    details = MatchDetailsDTO(
+        # Статус в DTO именно `live`: живой проход отдаёт идущий матч, а по доигранному или
+        # ещё не начавшемуся голы не объявляются вовсе — гол новость, пока идёт игра.
+        match=dataclasses.replace(match_dto("932", 23, timezone.now()), status="live"),
+        lineups=(
+            LineupSlotDTO(
+                team_external_id="92",
+                player_external_id="886",
+                jersey_number=13,
+                position="DEF",
+                is_starter=True,
+            ),
+        ),
+        events=(
+            MatchEventDTO(
+                team_external_id="92",
+                event_type="goal",
+                minute=10,
+                player_number=13,
+                player_external_id=None,
+            ),
+        ),
+    )
+    use_provider(monkeypatch, CountingProvider(details={"932": details}))
+
+    tasks.sync_live_matches()
+
+    assert [message.token for message in recording.sent] == ["fan-phone"]
+    assert recording.sent[0].title == "Гол: Жеңіс"
+
+
+@pytest.mark.django_db
+def test_a_dirty_match_does_not_swallow_the_pushes_of_the_clean_ones(
+    monkeypatch: pytest.MonkeyPatch,
+    tournament: Tournament,
+    home_team: Team,
+    away_team: Team,
+) -> None:
+    """Находка `pro-review` этапа 5: авария прохода не должна уносить уже собранные пуши.
+
+    Переход «матч начался» виден ТОЛЬКО на том проходе, где случился: после записи статус в
+    базе уже `live`, и `status_before` следующего прохода покажет `live` → `live`. Значит
+    потерянный из-за чужой ошибки пуш теряется навсегда и без следа — в отличие от голов,
+    которые `sync_live_matches` выводит из событий на каждом проходе заново.
+    """
+    recording = RecordingSender()
+    monkeypatch.setattr(notifications, "get_push_sender", lambda: recording)
+    home_team.external_ids = {"kff": "92"}
+    home_team.save(update_fields=["external_ids"])
+    away_team.external_ids = {"kff": "51"}
+    away_team.save(update_fields=["external_ids"])
+    Match.objects.create(
+        tournament=tournament,
+        season=2026,
+        round=23,
+        home_team=home_team,
+        away_team=away_team,
+        status=Match.Status.SCHEDULED,
+        kickoff_at=timezone.now(),
+        external_ids={"kff": "932"},
+    )
+    Device.objects.create(
+        push_token="fan-phone",
+        platform=Device.Platform.ANDROID,
+        language="kk",
+        favorite_team=home_team,
+    )
+    # Календарь отдаёт матч начавшимся, а деталями того же матча источник давится: ровно тот
+    # порядок, в котором `sync_matches` успевает собрать повод и упасть после него.
+    provider = CountingProvider(
+        matches=[dataclasses.replace(match_dto("932", 23, timezone.now()), status="live")],
+        get_match_details_error=ProviderUnavailableError("источник недоступен"),
+    )
+    use_provider(monkeypatch, provider)
+
+    with pytest.raises(ProviderUnavailableError):
+        tasks.sync_matches()
+
+    assert [message.title for message in recording.sent] == ["Матч басталды"]
+
+
+@pytest.mark.django_db
+def test_a_broken_push_channel_does_not_break_the_sync(
+    monkeypatch: pytest.MonkeyPatch, seeded: None
+) -> None:
+    """Обратная сторона той же починки: рассылка стоит в `finally` и не вытесняет причину.
+
+    Сломанный канал (ненастроенный FCM в бою) обязан остаться проблемой пушей, а не
+    остановить синхронизацию с источником. Причина не теряется — уезжает в Sentry логом.
+    """
+
+    def refuse() -> None:
+        raise RuntimeError("service account не настроен")
+
+    monkeypatch.setattr(notifications, "get_push_sender", refuse)
+    # Матч из окна календаря попадает и в выборку «скоро начнётся», поэтому деталями его
+    # обеспечиваем: иначе тест упал бы на отсутствии фикстуры, а не на канале.
+    kickoff = timezone.now()
+    provider = CountingProvider(
+        matches=[match_dto("932", 23, kickoff)],
+        details={"932": MatchDetailsDTO(match=match_dto("932", 23, kickoff))},
+    )
+    use_provider(monkeypatch, provider)
+
+    assert tasks.sync_matches() == {"window": 1, "updated": 1}
