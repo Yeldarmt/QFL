@@ -1,75 +1,49 @@
-# Nuxt Minimal Starter
+# Лендинг QFL Fantasy
 
-Look at the [Nuxt documentation](https://nuxt.com/docs/getting-started/introduction) to learn more.
+Статический сайт на Nuxt 3: описание продукта, правила фэнтези и политика конфиденциальности
+на трёх языках (казахский по умолчанию, §3.1). **К API не обращается** (§6.1) — это набор
+предрендеренных страниц под Cloudflare Pages.
 
-## Setup
-
-Make sure to install dependencies:
+## Команды
 
 ```bash
-# npm
-npm install
-
-# pnpm
-pnpm install
-
-# yarn
 yarn install
-
-# bun
-bun install
+yarn dev         # http://localhost:3000
+yarn typecheck   # vue-tsc; заодно проверяет полноту локалей
+yarn generate    # статика в .output/public (девять адресов)
+yarn preview     # раздать собранное
 ```
 
-## Development Server
+## Как устроена локализация
 
-Start the development server on `http://localhost:3000`:
+Модуля `@nuxtjs/i18n` нет намеренно (решение 6 kickoff этапа 10 недели 7): страниц три, к API
+обращений нет, а вес `vue-i18n` в рантайме бьёт по Lighthouse — метрике, которой закрывается
+неделя. Вместо него:
+
+- `i18n/kk.ts` — казахский словарь; он же **задаёт тип** `Messages`;
+- `i18n/ru.ts`, `i18n/en.ts` — объявлены этим типом, поэтому пропущенный ключ роняет `yarn
+  typecheck`, а не оставляет пустое место на странице;
+- `i18n/scoring.ts` — числа таблицы начисления; в словари они не попадают, перевод меняет
+  подписи, а не коэффициенты;
+- `composables/useLocale.ts` — язык, словарь и построитель ссылок;
+- `pages/[[lang]]/` — казахский в корне (`/`), остальные с префиксом (`/ru`, `/en`).
+
+Неизвестный префикс (`/de/rules`) — 404 через `middleware/locale.global.ts`, а не молчаливая
+казахская страница.
+
+## Домен
+
+Домена у проекта пока нет. Абсолютный адрес приходит переменной `NUXT_PUBLIC_SITE_URL`: когда
+она задана, в `<head>` появляются `canonical`, `og:url` и `hreflang`; когда пуста — их нет
+вовсе, потому что относительный `canonical` невалиден и стоит двух пунктов SEO в Lighthouse.
 
 ```bash
-# npm
-npm run dev
-
-# pnpm
-pnpm dev
-
-# yarn
-yarn dev
-
-# bun
-bun run dev
+NUXT_PUBLIC_SITE_URL=https://<домен> yarn generate
 ```
 
-## Production
+## Скриншоты приложения
 
-Build the application for production:
-
-```bash
-# npm
-npm run build
-
-# pnpm
-pnpm build
-
-# yarn
-yarn build
-
-# bun
-bun run build
-```
-
-Locally preview production build:
-
-```bash
-# npm
-npm run preview
-
-# pnpm
-pnpm preview
-
-# yarn
-yarn preview
-
-# bun
-bun run preview
-```
-
-Check out the [deployment documentation](https://nuxt.com/docs/getting-started/deployment) for more information.
+`public/screens/*.webp` сняты с релизной web-сборки приложения на казахской локали при
+**выключенном** `QFL_CLUB_LOGOS_ENABLED`: §11 запрещает класть логотипы клубов в репозиторий,
+поэтому на снимках монограммы. Размер файлов — 520×1125, примерно вдвое больше того, на
+котором они показываются.
