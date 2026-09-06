@@ -1,4 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:qfl/core/analytics/analytics_event.dart';
+import 'package:qfl/core/analytics/analytics_providers.dart';
 import 'package:qfl/core/l10n/app_language.dart';
 import 'package:qfl/core/settings/push_preferences.dart';
 import 'package:qfl/core/settings/settings_store.dart';
@@ -32,6 +34,9 @@ class LanguageController extends Notifier<AppLanguage> {
   Future<void> change(AppLanguage language) async {
     final store = ref.read(settingsStoreProvider);
     state = language;
+    ref
+        .read(analyticsProvider)
+        .send(AnalyticsEvent.languageSelected(language: language.code));
     await store.setLanguage(language);
   }
 }
@@ -51,6 +56,15 @@ class LanguagePromptController extends Notifier<bool> {
   Future<void> markSeen() async {
     final store = ref.read(settingsStoreProvider);
     state = false;
+    // Первый запуск пройден ровно здесь: предложение языка — единственный шаг
+    // онбординга, который у приложения есть (§3.1). Событие уходит и когда
+    // язык сменили, и когда предложение просто закрыли: воронка §9 считает
+    // дошедших до приложения, а не выбравших другой язык.
+    ref.read(analyticsProvider).send(
+          AnalyticsEvent.onboardingCompleted(
+            language: ref.read(languageProvider).code,
+          ),
+        );
     await store.markLanguagePromptSeen();
   }
 }

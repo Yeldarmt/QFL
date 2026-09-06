@@ -3,7 +3,6 @@ import 'package:qfl/core/api/api_providers.dart';
 import 'package:qfl/core/push/device_environment.dart';
 import 'package:qfl/core/push/device_registry.dart';
 import 'package:qfl/core/push/firebase_push_messaging.dart';
-import 'package:qfl/core/push/push_analytics.dart';
 import 'package:qfl/core/push/push_controller.dart';
 import 'package:qfl/core/push/push_messaging.dart';
 
@@ -20,11 +19,6 @@ final deviceEnvironmentProvider = Provider<DeviceEnvironment>(
 /// Устройство на бэкенде.
 final deviceRegistryProvider = Provider<DeviceRegistry>(
   (ref) => DeviceRegistry(api: ref.watch(apiProvider)),
-);
-
-/// Аналитика пушей (§9). Наполняется на этапе 9 (R11).
-final pushAnalyticsProvider = Provider<PushAnalytics>(
-  (ref) => const SilentPushAnalytics(),
 );
 
 /// Жизненный цикл пушей.

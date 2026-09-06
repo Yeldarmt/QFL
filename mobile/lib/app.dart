@@ -1,18 +1,39 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:qfl/core/analytics/analytics_event.dart';
+import 'package:qfl/core/analytics/analytics_providers.dart';
+import 'package:qfl/core/auth/session_providers.dart';
 import 'package:qfl/core/push/push_host.dart';
 import 'package:qfl/core/router/app_router.dart';
 import 'package:qfl/core/settings/settings_providers.dart';
 import 'package:qfl/core/theme/app_theme.dart';
+import 'package:qfl/core/update/update_gate.dart';
 import 'package:qfl/l10n/app_l10n.dart';
 
 /// Корень приложения.
-class QflApp extends ConsumerWidget {
+class QflApp extends ConsumerStatefulWidget {
   /// Создаёт корневой виджет.
   const QflApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<QflApp> createState() => _QflAppState();
+}
+
+class _QflAppState extends ConsumerState<QflApp> {
+  @override
+  void initState() {
+    super.initState();
+    // `app_open` — первая ступень воронки §9, и отсчитывается она от запуска
+    // приложения, а не от возвращения из фона: возвращения Firebase считает
+    // сам (`session_start`), а вот «сколько установок вообще открылось» —
+    // именно то, с чем сравнивается число регистраций.
+    ref.read(analyticsProvider).send(
+          AnalyticsEvent.appOpen(isAuthenticated: ref.read(sessionProvider)),
+        );
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final language = ref.watch(languageProvider);
 
     return MaterialApp.router(
@@ -20,9 +41,11 @@ class QflApp extends ConsumerWidget {
       routerConfig: ref.watch(routerProvider),
       // Пуш-слой оборачивает всё дерево: разрешение спрашивается после первого
       // кадра, а уведомление в открытом приложении показывается поверх любого
-      // экрана и потому требует `ScaffoldMessenger` из `MaterialApp`.
-      builder: (context, child) =>
-          PushHost(child: child ?? const SizedBox.shrink()),
+      // экрана и потому требует `ScaffoldMessenger` из `MaterialApp`. Гейт
+      // обновления стоит снаружи него — почему именно так, в `UpdateGate`.
+      builder: (context, child) => UpdateGate(
+        child: PushHost(child: child ?? const SizedBox.shrink()),
+      ),
       theme: AppTheme.dark,
       // Тёмная тема — не «как в системе», а единственная (§8). Светлая
       // появится вместе с макетами, и `themeMode` тогда станет настройкой.

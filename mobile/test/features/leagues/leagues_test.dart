@@ -9,6 +9,7 @@ import 'package:qfl/api/models/token_pair.dart';
 import 'package:qfl/core/share/share_providers.dart';
 
 import '../../support/app_harness.dart';
+import '../../support/fake_analytics.dart';
 import '../../support/fake_backend.dart';
 import '../../support/fake_share.dart';
 
@@ -121,6 +122,7 @@ Map<String, Object?> _me({int? favoriteTeam}) => {
 Future<void> _openLeagues(
   WidgetTester tester,
   FakeBackend backend, {
+  FakeAnalytics? analytics,
   List<Override> overrides = const [],
 }) async {
   // Высокий экран: список лиг и таблица не должны обрезаться, иначе `find`
@@ -133,6 +135,7 @@ Future<void> _openLeagues(
     tester,
     backend: backend,
     tokens: _tokens,
+    analytics: analytics,
     overrides: overrides,
   );
   await tester.tap(find.text('Лигалар').last);
@@ -244,9 +247,11 @@ void main() {
       );
 
       final share = FakeShareChannel();
+      final analytics = FakeAnalytics();
       await _openLeagues(
         tester,
         backend,
+        analytics: analytics,
         overrides: [shareChannelProvider.overrideWithValue(share)],
       );
       await tester.tap(find.byTooltip('Мини-лига құру'));
@@ -282,8 +287,45 @@ void main() {
       // В буфер приглашение больше не кладётся: лист человек видит сам, и
       // копия в буфере была бы вторым, невидимым следствием одного нажатия.
       expect(copied, ['ABCD2345']);
+      // §9: лига создана и приглашение отправлено — по одному разу. Копирование
+      // кода событием не считается: поделились не им, а приглашением, и
+      // `invite_shared` от нажатия на соседнюю кнопку не удваивается.
+      expect(analytics.countOf('league_created'), 1);
+      expect(analytics.parametersOf('invite_shared'), {'surface': 'league'});
     },
   );
+
+  testWidgets('вступление по ссылке отличается в отчёте от ввода кода', (
+    tester,
+  ) async {
+    // §3.2 объявляет мессенджеры каналом роста, и «приглашение отправили → по
+    // нему вступили» — единственная пара событий, которой это проверяется.
+    final backend = FakeBackend({
+      _leaguesPath: [_league(id: 1, kind: 'global')],
+      _joinPath: _league(
+        id: 5,
+        kind: 'mini',
+        name: 'Достар',
+        inviteCode: 'ABCD2345',
+        members: 2,
+        place: 2,
+      ),
+    });
+    final analytics = FakeAnalytics();
+    await _openLeagues(
+      tester,
+      backend,
+      analytics: analytics,
+    );
+
+    final context = tester.element(find.byType(NavigationBar));
+    GoRouter.of(context).go('qfl://leagues/join/ABCD2345');
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Лигаға кіру'));
+    await tester.pumpAndSettle();
+
+    expect(analytics.parametersOf('league_joined'), {'via': 'link'});
+  });
 
   testWidgets('ссылка-приглашение подставляет код в форму вступления', (
     tester,

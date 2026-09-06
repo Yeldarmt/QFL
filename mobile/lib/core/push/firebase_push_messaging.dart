@@ -1,6 +1,6 @@
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
-import 'package:flutter/foundation.dart';
+import 'package:qfl/core/firebase/firebase_app.dart';
 import 'package:qfl/core/push/push_messaging.dart';
 import 'package:qfl/core/push/push_notification.dart';
 
@@ -14,29 +14,14 @@ class FirebasePushMessaging implements PushMessaging {
 
   @override
   Future<bool> configure() async {
-    // В браузере Firebase не поднимаем вовсе, и это не осторожность, а
-    // единственный корректный путь. Пушей в web у приложения нет: FCM там
-    // требует VAPID-ключа и своего service worker'а, которых проект не
-    // заводил, а `DeviceEnvironment.platform` на web отдаёт `null` — то есть
-    // устройство и зарегистрировать нечем (контракт знает ios и android).
-    // При этом `Firebase.initializeApp()` без опций на web не «отвечает
-    // отказом»: он падает на `assert(options != null)`
-    // (`firebase_core_web/src/firebase_core_web.dart:357`), а `AssertionError`
-    // — это `Error`, а не `Exception`, и мимо `catch` ниже он уходит наружу
-    // необработанным. Найдено devtools-verify этапа 6: красная ошибка в
-    // консоли на каждом старте web-сборки. Плюс отказ здесь экономит
-    // инъекцию JS SDK Firebase в `head` страницы (`_initializeCore`).
-    if (kIsWeb) return false;
-
-    try {
-      await Firebase.initializeApp();
-    } on Exception {
-      // Конфигурации проекта в сборке нет: `google-services.json` и
-      // `GoogleService-Info.plist` держит владелец проекта, а не репозиторий
-      // (§11, R8). Приложение продолжает работать без пушей — падение здесь
-      // означало бы, что CI и любая сборка со стороны не запускаются вовсе.
-      return false;
-    }
+    // Firebase поднимается общим `ensureFirebaseApp` — тем же, которым
+    // пользуется аналитика §9: там разобрано, почему web отказывает до
+    // попытки, а не в `catch`, и почему отсутствие `google-services.json` не
+    // авария. У пушей web отпадает и отдельно от этого: FCM там требует
+    // VAPID-ключа и своего service worker'а, которых проект не заводил, а
+    // `DeviceEnvironment.platform` на web отдаёт `null` — то есть устройство
+    // и зарегистрировать нечем (контракт знает ios и android).
+    if (!await ensureFirebaseApp()) return false;
 
     final messaging = FirebaseMessaging.instance;
     // iOS по умолчанию прячет нотификацию, пока приложение открыто. Баннер

@@ -7,6 +7,7 @@ import 'package:qfl/api/models/token_pair.dart';
 import 'package:qfl/features/fantasy/widgets/squad_selection_bar.dart';
 
 import '../../support/app_harness.dart';
+import '../../support/fake_analytics.dart';
 import '../../support/fake_backend.dart';
 
 const _myTeamPath = '/api/v1/fantasy/my-team/';
@@ -72,8 +73,12 @@ Map<String, Object?> _myTeam({DateTime? deadline}) => {
 };
 
 /// Ответ `PUT /my-team/squad/`.
-Map<String, Object?> _squadUpdated() => {
-  'transfers': {'transfers': 0, 'cost': 0, 'free_left': 1},
+Map<String, Object?> _squadUpdated({int transfers = 0, int cost = 0}) => {
+  'transfers': {
+    'transfers': transfers,
+    'cost': cost,
+    'free_left': transfers > 0 ? 0 : 1,
+  },
   'budget_left': '12.5',
 };
 
@@ -83,12 +88,16 @@ Map<String, Object?> _refusal(String code) => {
   'fields': null,
 };
 
-FakeBackend _backend() => FakeBackend({
+FakeBackend _backend({int transfers = 0, int cost = 0}) => FakeBackend({
   _myTeamPath: _myTeam(),
-  _squadPath: _squadUpdated(),
+  _squadPath: _squadUpdated(transfers: transfers, cost: cost),
 });
 
-Future<void> _open(WidgetTester tester, FakeBackend backend) async {
+Future<void> _open(
+  WidgetTester tester,
+  FakeBackend backend, {
+  FakeAnalytics? analytics,
+}) async {
   // Холст выше телефонного: поле — `ListView`, а он монтирует только видимые
   // карточки, и на 800×600 запасные не попали бы в дерево вовсе. Проверяется
   // здесь правка состава, а не вёрстка на узком экране, — её смотрит
@@ -97,7 +106,13 @@ Future<void> _open(WidgetTester tester, FakeBackend backend) async {
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
 
-  await pumpApp(tester, backend: backend, tokens: _tokens, now: () => _now);
+  await pumpApp(
+    tester,
+    backend: backend,
+    tokens: _tokens,
+    now: () => _now,
+    analytics: analytics,
+  );
   await tester.tap(find.text('Фэнтези').last);
   await tester.pumpAndSettle();
 }
@@ -258,6 +273,44 @@ void main() {
     // Состав перечитан с сервера: `SquadUpdated` его не содержит, и склейка
     // локальных правок с двумя полями ответа была бы вторым источником правды.
     expect(backend.requestsTo(_myTeamPath), reads + 1);
+  });
+
+  testWidgets('трансферы в отчёт попадают ответом сервера, а не оценкой', (
+    tester,
+  ) async {
+    // Число замен и их цену считает движок (`transfers.record_transfers`), и
+    // отчёт обязан повторять именно его: клиентская оценка, разошедшаяся с
+    // начисленным штрафом, выглядела бы правкой правил, которой не было.
+    final analytics = FakeAnalytics();
+    await _open(tester, _backend(transfers: 2, cost: 4), analytics: analytics);
+
+    await _tapCard(tester, 12);
+    await _tapCard(tester, 9);
+    await _save(tester);
+
+    expect(
+      analytics.parametersOf('squad_saved'),
+      // Состав у команды уже есть — это правка, а не первая сборка.
+      {'round': 25, 'is_first': 'false'},
+    );
+    expect(
+      analytics.parametersOf('transfer_made'),
+      {'round': 25, 'transfers': 2, 'cost': 4},
+    );
+  });
+
+  testWidgets('перестановка без замен события о трансферах не даёт', (
+    tester,
+  ) async {
+    final analytics = FakeAnalytics();
+    await _open(tester, _backend(), analytics: analytics);
+
+    await _tapCard(tester, 12);
+    await _tapCard(tester, 9);
+    await _save(tester);
+
+    expect(analytics.countOf('squad_saved'), 1);
+    expect(analytics.countOf('transfer_made'), 0);
   });
 
   testWidgets('закрытый тур: подпись, режим чтения и правки на виду', (

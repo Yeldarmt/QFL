@@ -6,6 +6,7 @@ import 'package:qfl/core/router/route_not_found_screen.dart';
 import 'package:qfl/features/matches/match_screen.dart';
 
 import '../../support/app_harness.dart';
+import '../../support/fake_analytics.dart';
 import '../../support/fake_push.dart';
 
 const _deadline = PushNotification(
@@ -43,12 +44,24 @@ void main() {
 
   testWidgets('тап по пушу в фоне открывает экран из payload', (tester) async {
     final messaging = FakePushMessaging();
-    await pumpApp(tester, tokens: _tokens, push: messaging);
+    final analytics = FakeAnalytics();
+    await pumpApp(
+      tester,
+      tokens: _tokens,
+      push: messaging,
+      analytics: analytics,
+    );
 
     messaging.tap(_goal);
     await tester.pumpAndSettle();
 
     expect(find.byType(MatchScreen), findsOneWidget);
+    // §9 (R11): событие видно только из пуш-слоя, и категория в нём — та
+    // самая, по которой человек управляет тумблерами (§2.4).
+    expect(
+      analytics.parametersOf('push_opened'),
+      {'category': 'favorite_team_goal'},
+    );
   });
 
   testWidgets('адрес, которого нет, приложение не роняет', (tester) async {

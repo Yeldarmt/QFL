@@ -72,6 +72,10 @@ dependencies:
   dio: ^5.11.0
   drift: ^2.34.3
   drift_flutter: ^0.3.1
+  # Аналитика §9: пятнадцать событий воронки. Названа в §10 поимённо, и своей
+  # реализации не подлежит — события уходят в консоль Firebase, которую смотрит
+  # заказчик, а не в наше хранилище.
+  firebase_analytics: ^12.5.0
   firebase_core: ^4.14.0
   firebase_messaging: ^16.6.0
   flutter:
@@ -86,6 +90,11 @@ dependencies:
   intl: ^0.20.3
   json_annotation: ^4.12.0
   retrofit: ^4.10.0
+  # Мониторинг аварий §7 в приложении — пара к Sentry на бэкенде (этап 2).
+  # Нативная часть ловит падения самого рантайма, которых Dart не видит; чем
+  # это оплачено по весу — `checks/stage-9-metrics.md`. Политика персональных
+  # данных своя, не умолчание SDK: `lib/core/monitoring/sentry_scrub.dart`.
+  sentry_flutter: ^9.29.0
   share_plus: ^13.3.0
   shared_preferences: ^2.5.5
   url_launcher: ^6.3.2

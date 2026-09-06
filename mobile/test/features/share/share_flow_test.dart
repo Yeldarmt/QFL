@@ -7,6 +7,7 @@ import 'package:qfl/features/share/widgets/share_card.dart';
 import 'package:qfl/features/share/widgets/squad_share_card.dart';
 
 import '../../support/app_harness.dart';
+import '../../support/fake_analytics.dart';
 import '../../support/fake_backend.dart';
 import '../../support/fake_share.dart';
 
@@ -162,6 +163,7 @@ Future<void> _openFantasy(
   WidgetTester tester, {
   required FakeCardRenderer renderer,
   required FakeShareChannel share,
+  FakeAnalytics? analytics,
   FakeBackend? backend,
 }) async {
   tester.view.physicalSize = const Size(900, 3600);
@@ -173,6 +175,7 @@ Future<void> _openFantasy(
     backend: backend ?? _backend(),
     tokens: _tokens,
     now: () => _now,
+    analytics: analytics,
     overrides: [
       cardRendererProvider.overrideWithValue(renderer),
       shareChannelProvider.overrideWithValue(share),
@@ -188,7 +191,13 @@ void main() {
   ) async {
     final renderer = FakeCardRenderer();
     final share = FakeShareChannel();
-    await _openFantasy(tester, renderer: renderer, share: share);
+    final analytics = FakeAnalytics();
+    await _openFantasy(
+      tester,
+      renderer: renderer,
+      share: share,
+      analytics: analytics,
+    );
 
     await tester.tap(find.byTooltip('Бөлісу'));
     await tester.pumpAndSettle();
@@ -197,6 +206,10 @@ void main() {
     expect(renderer.size, shareCardSize);
     expect(share.captions, ['QFL, 25-тур: менің құрамым']);
     expect(share.fileNames, ['qfl-squad-25.png']);
+    // §9: поверхность, с которой поделились, — состав, а не лига. Событие
+    // уходит из сервиса, а не от кнопки, и только когда лист ДЕЙСТВИТЕЛЬНО
+    // открылся: три поверхности иначе разъехались бы тремя копиями вызова.
+    expect(analytics.parametersOf('invite_shared'), {'surface': 'squad'});
   });
 
   testWidgets('логотипы состава ждут загрузки до снимка', (tester) async {
@@ -240,7 +253,13 @@ void main() {
   testWidgets('итог тура уходит в лист с числом в подписи', (tester) async {
     final renderer = FakeCardRenderer();
     final share = FakeShareChannel();
-    await _openFantasy(tester, renderer: renderer, share: share);
+    final analytics = FakeAnalytics();
+    await _openFantasy(
+      tester,
+      renderer: renderer,
+      share: share,
+      analytics: analytics,
+    );
 
     await tester.tap(find.byTooltip('Ұпайлар'));
     await tester.pumpAndSettle();
@@ -250,6 +269,7 @@ void main() {
     expect(renderer.card, isA<RoundShareCard>());
     expect(share.captions, ['QFL, 25-тур қорытындысы: 8']);
     expect(share.fileNames, ['qfl-round-25.png']);
+    expect(analytics.parametersOf('invite_shared'), {'surface': 'round'});
   });
 
   testWidgets('неподведённым туром поделиться нельзя', (tester) async {
@@ -272,16 +292,21 @@ void main() {
     tester,
   ) async {
     final share = FakeShareChannel()..fails = true;
+    final analytics = FakeAnalytics();
     await _openFantasy(
       tester,
       renderer: FakeCardRenderer(),
       share: share,
+      analytics: analytics,
     );
 
     await tester.tap(find.byTooltip('Бөлісу'));
     await tester.pumpAndSettle();
 
     expect(find.text('Бөлісу мүмкін болмады'), findsOneWidget);
+    // Не открывшийся лист — это не «поделились»: событие §9 считает
+    // отправленные приглашения, а не нажатия на кнопку.
+    expect(analytics.countOf('invite_shared'), 0);
   });
 
   testWidgets('ненарисованная картинка листа не открывает', (tester) async {

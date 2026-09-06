@@ -1165,6 +1165,10 @@ components:
       properties:
         min_app_version:
           type: string
+        store_url_ios:
+          type: string
+        store_url_android:
+          type: string
         club_logos_enabled:
           type: boolean
         languages:
@@ -1204,6 +1208,8 @@ components:
       - min_app_version
       - rounds_total
       - standing_zones
+      - store_url_android
+      - store_url_ios
       - timezone
       - tournament
     Device:

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qfl/api/export.dart';
+import 'package:qfl/core/analytics/analytics_event.dart';
 import 'package:qfl/core/share/share_providers.dart';
 import 'package:qfl/features/fantasy/data/squad_layout.dart';
 import 'package:qfl/features/fantasy/price_list_providers.dart';
@@ -44,6 +45,7 @@ class SquadShareButton extends ConsumerWidget {
           context: context,
           card: card,
           size: shareCardSize,
+          surface: ShareSurface.squad,
           fileName: 'qfl-squad-${round.round}.png',
           text: AppL10n.of(context).shareSquadCaption(round.round),
           images: card.logoUrls,

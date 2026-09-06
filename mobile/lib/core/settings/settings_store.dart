@@ -17,6 +17,7 @@ class SettingsStore {
   static const _languageKey = 'settings.language';
   static const _languagePromptSeenKey = 'settings.language_prompt_seen';
   static const _pushKey = 'settings.push';
+  static const _registrationReportedKey = 'settings.registration_reported';
 
   /// Язык, выбранный пользователем, или `null`, если выбора ещё не было.
   ///
@@ -42,6 +43,22 @@ class SettingsStore {
   /// Отмечает, что предложение показано, — второй раз оно не появится.
   Future<void> markLanguagePromptSeen() =>
       _prefs.setBool(_languagePromptSeenKey, true);
+
+  /// Уходило ли уже событие «регистрация завершена» (§9).
+  ///
+  /// Флаг нужен потому, что контракт входа регистрацию от повторного входа не
+  /// отличает: `POST /auth/phone/verify/` отвечает парой токенов и молчит о
+  /// том, завёл ли он аккаунт (`apps/accounts/services.sign_in_by_phone`
+  /// отбрасывает признак `created`). Считать регистрацией первый успешный вход
+  /// на этом устройстве — не обходной путь, а ровно та мерка, которой считает
+  /// воронку §9: она строится по установкам, и переустановка для Firebase тоже
+  /// новая установка.
+  bool get registrationReported =>
+      _prefs.getBool(_registrationReportedKey) ?? false;
+
+  /// Отмечает, что событие регистрации отправлено.
+  Future<void> markRegistrationReported() =>
+      _prefs.setBool(_registrationReportedKey, true);
 
   /// Последнее известное состояние настроек пушей.
   ///

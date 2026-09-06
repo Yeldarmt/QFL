@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qfl/api/export.dart';
+import 'package:qfl/core/analytics/analytics_event.dart';
+import 'package:qfl/core/analytics/analytics_providers.dart';
 import 'package:qfl/core/auth/account_guard.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
 import 'package:qfl/core/time/time_providers.dart';
@@ -47,6 +49,17 @@ class _PointsScreenState extends ConsumerState<PointsScreen> {
   /// переписывать при каждой загрузке серии значило бы отменять выбор человека
   /// на первом же обновлении.
   int? _selected;
+
+  @override
+  void initState() {
+    super.initState();
+    // §9 просит знать, доходят ли до расшифровки вообще: §4.3 называет её
+    // самой важной технической частью продукта, и экран, который не открывают,
+    // означал бы, что доверие строить нечем.
+    ref.read(analyticsProvider).send(
+          AnalyticsEvent.pointsScreenOpened(isOwn: widget.team == null),
+        );
+  }
 
   @override
   Widget build(BuildContext context) {

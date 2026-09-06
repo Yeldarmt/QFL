@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qfl/api/export.dart';
 import 'package:qfl/core/push/device_environment.dart';
-import 'package:qfl/core/push/push_analytics.dart';
 import 'package:qfl/core/push/push_messaging.dart';
 import 'package:qfl/core/push/push_notification.dart';
 
@@ -92,22 +91,4 @@ class FakeDeviceEnvironment implements DeviceEnvironment {
 
   @override
   Future<String?> timezone() async => zone;
-}
-
-/// Аналитика, которая только запоминает события (§9, R11).
-class RecordingPushAnalytics implements PushAnalytics {
-  /// Создаёт аналитику-запись.
-  RecordingPushAnalytics();
-
-  /// Пуши, о доставке которых сообщили.
-  final List<PushNotification> receivedPushes = [];
-
-  /// Пуши, по которым нажали.
-  final List<PushNotification> openedPushes = [];
-
-  @override
-  void received(PushNotification push) => receivedPushes.add(push);
-
-  @override
-  void opened(PushNotification push) => openedPushes.add(push);
 }

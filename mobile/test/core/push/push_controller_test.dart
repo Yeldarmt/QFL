@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qfl/api/export.dart';
+import 'package:qfl/core/analytics/analytics.dart';
+import 'package:qfl/core/analytics/analytics_providers.dart';
 import 'package:qfl/core/api/api_client.dart';
 import 'package:qfl/core/api/api_providers.dart';
 import 'package:qfl/core/auth/session_providers.dart';
@@ -22,6 +24,7 @@ import 'package:qfl/core/settings/settings_providers.dart';
 import 'package:qfl/core/settings/settings_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../support/fake_analytics.dart';
 import '../../support/fake_backend.dart';
 import '../../support/fake_push.dart';
 
@@ -136,7 +139,7 @@ void main() {
   test('пуш в открытом приложении доходит до экрана и до аналитики', () async {
     final backend = _backend();
     final messaging = FakePushMessaging();
-    final analytics = RecordingPushAnalytics();
+    final analytics = FakeAnalytics();
     final container = await _container(
       backend: backend,
       messaging: messaging,
@@ -156,7 +159,11 @@ void main() {
     messaging.arrive(push);
 
     expect(await shown, push);
-    expect(analytics.receivedPushes, [push]);
+    expect(analytics.names, ['push_received']);
+    expect(
+      analytics.parametersOf('push_received'),
+      {'category': 'favorite_team_goal'},
+    );
   });
 
   test('выход из аккаунта отвязывает устройство ДО стирания пары', () async {
@@ -350,7 +357,7 @@ Future<ProviderContainer> _container({
   required FakeBackend backend,
   required FakePushMessaging messaging,
   FakeDeviceEnvironment? environment,
-  RecordingPushAnalytics? analytics,
+  FakeAnalytics? analytics,
   TokenPair? tokens,
   AppLanguage language = AppLanguage.kk,
   PushPreferences? preferences,
@@ -388,7 +395,9 @@ Future<ProviderContainer> _container({
       deviceEnvironmentProvider.overrideWithValue(
         environment ?? FakeDeviceEnvironment(),
       ),
-      if (analytics != null) pushAnalyticsProvider.overrideWithValue(analytics),
+      analyticsProvider.overrideWithValue(
+        analytics ?? const SilentAnalytics(),
+      ),
     ],
   );
   addTearDown(container.dispose);

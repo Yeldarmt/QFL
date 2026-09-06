@@ -8,6 +8,7 @@ import 'package:qfl/features/fantasy/widgets/assembly_field.dart';
 import 'package:qfl/features/fantasy/widgets/squad_field.dart';
 
 import '../../support/app_harness.dart';
+import '../../support/fake_analytics.dart';
 import '../../support/fake_backend.dart';
 
 const _myTeamPath = '/api/v1/fantasy/my-team/';
@@ -90,6 +91,7 @@ Future<void> _open(
   FakeBackend backend, {
   DateTime Function()? now,
   CacheDatabase? database,
+  FakeAnalytics? analytics,
 }) async {
   await pumpApp(
     tester,
@@ -97,6 +99,7 @@ Future<void> _open(
     tokens: _tokens,
     now: now ?? () => _now,
     database: database,
+    analytics: analytics,
   );
   await _openFantasy(tester);
 }
@@ -140,12 +143,17 @@ void main() {
       ..statuses[_myTeamPath] = [404, 201]
       ..sequences[_myTeamPath] = [_refusal('team_not_found'), _myTeam()];
 
-    await _open(tester, backend);
+    final analytics = FakeAnalytics();
+    await _open(tester, backend, analytics: analytics);
     await tester.enterText(find.byType(TextField), 'Менің командам');
     await tester.tap(find.widgetWithText(FilledButton, 'Команда құру'));
     await tester.pumpAndSettle();
 
     expect(find.text('Менің командам'), findsOneWidget);
+    // §9: с этого события начинается ступень воронки «собран состав» — та
+    // самая, на которой она чаще всего и проваливается. Разница между ним и
+    // `squad_saved` — ровно те, кто не довёл сборку пятнадцати до конца.
+    expect(analytics.countOf('squad_created'), 1);
     // Заведённая команда сразу зовёт собирать состав: пустое поле — это не
     // пустое состояние, а первый шаг (§10 DoD «до собранного состава»).
     expect(find.text('Құрам жинау'), findsOneWidget);

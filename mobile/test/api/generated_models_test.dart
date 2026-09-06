@@ -30,6 +30,8 @@ void main() {
       // Схема объявляет поля nullable — клиент обязан пережить их отсутствие.
       final config = Config.fromJson({
         'min_app_version': '1.0.0',
+        'store_url_ios': '',
+        'store_url_android': '',
         'club_logos_enabled': false,
         'languages': ['kk'],
         'default_language': 'kk',

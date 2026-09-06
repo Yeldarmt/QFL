@@ -12,6 +12,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qfl/api/models/token_pair.dart';
 import 'package:qfl/api/qfl_api.dart';
 import 'package:qfl/app.dart';
+import 'package:qfl/core/analytics/analytics.dart';
+import 'package:qfl/core/analytics/analytics_providers.dart';
 import 'package:qfl/core/api/api_client.dart';
 import 'package:qfl/core/api/api_providers.dart';
 import 'package:qfl/core/auth/session_providers.dart';
@@ -61,6 +63,10 @@ import 'fake_backend.dart';
 /// теста контракту неизвестна (ни Android, ни iOS), и регистрация не уходит
 /// вовсе — то есть тест про настройки пушей проверял бы молчание.
 ///
+/// [analytics] подменяет отправитель событий §9. Без него события никуда не
+/// уходят: живого Firebase в тестах нет, а тест, который их проверяет, даёт
+/// сюда двойник и читает его список.
+///
 /// [overrides] — подмены, которых у харнесса нет своим параметром: их немного,
 /// и каждая нужна одному-двум файлам. Так подменяются рендерер картинки и
 /// канал шеринга (`core/share`): настоящий снимок требует кадров, которых в
@@ -76,6 +82,7 @@ Future<SettingsStore> pumpApp(
   PushMessaging? push,
   PushPreferences? pushPreferences,
   DeviceEnvironment? environment,
+  Analytics? analytics,
   List<Override> overrides = const [],
 }) async {
   final store = await _store(
@@ -92,6 +99,7 @@ Future<SettingsStore> pumpApp(
       now: now,
       push: push,
       environment: environment,
+      analytics: analytics,
       overrides: overrides,
     ),
   );
@@ -137,6 +145,7 @@ Widget _app(
   DateTime Function()? now,
   PushMessaging? push,
   DeviceEnvironment? environment,
+  Analytics? analytics,
   List<Override> overrides = const [],
 }) {
   final api = backend ?? (FakeBackend(const {})..offline = true);
@@ -157,6 +166,11 @@ Widget _app(
         ),
       ),
       cacheDatabaseProvider.overrideWithValue(cache),
+      // Аналитика молчит по умолчанию: живого Firebase в тестах нет. Тест,
+      // проверяющий события, передаёт свой двойник параметром, а не через
+      // [overrides]: Riverpod 3 запрещает подменять один провайдер дважды в
+      // одном контейнере, и вторая подмена валила бы тест ассертом.
+      analyticsProvider.overrideWithValue(analytics ?? const SilentAnalytics()),
       if (now != null) clockProvider.overrideWithValue(now),
       if (push != null) pushMessagingProvider.overrideWithValue(push),
       if (environment != null)

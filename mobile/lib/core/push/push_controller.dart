@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:qfl/core/analytics/analytics_event.dart';
+import 'package:qfl/core/analytics/analytics_providers.dart';
 import 'package:qfl/core/api/api_exception.dart';
 import 'package:qfl/core/config/app_config.dart';
 import 'package:qfl/core/deeplinks/deep_link.dart';
@@ -162,7 +164,9 @@ class PushController extends Notifier<PushStatus> {
   /// (`deepLinkLocation`). Своей таблицы «событие → экран» у пушей нет: она
   /// разъехалась бы с адресами, которые собирает бэкенд.
   void open(PushNotification push) {
-    ref.read(pushAnalyticsProvider).opened(push);
+    ref
+        .read(analyticsProvider)
+        .send(AnalyticsEvent.pushOpened(category: push.category));
 
     final link = push.link;
     if (link == null) return;
@@ -178,7 +182,9 @@ class PushController extends Notifier<PushStatus> {
   }
 
   void _receive(PushNotification push) {
-    ref.read(pushAnalyticsProvider).received(push);
+    ref
+        .read(analyticsProvider)
+        .send(AnalyticsEvent.pushReceived(category: push.category));
     _inApp.add(push);
   }
 

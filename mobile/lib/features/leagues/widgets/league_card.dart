@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qfl/api/export.dart';
+import 'package:qfl/core/analytics/analytics_event.dart';
 import 'package:qfl/core/config/app_config.dart';
 import 'package:qfl/core/share/share_providers.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
@@ -170,7 +171,10 @@ class _ShareInviteButton extends ConsumerWidget {
     final link = '${AppConfig.inviteLinkBase}$code';
     final isShared = await ref
         .read(shareServiceProvider)
-        .shareText(l10n.leagueInviteMessage(code, link));
+        .shareText(
+          l10n.leagueInviteMessage(code, link),
+          surface: ShareSurface.league,
+        );
     if (!isShared) {
       messenger.showSnackBar(SnackBar(content: Text(l10n.shareFailed)));
     }

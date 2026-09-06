@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:qfl/core/analytics/analytics_event.dart';
 import 'package:qfl/core/share/share_providers.dart';
 import 'package:qfl/features/fantasy/data/round_breakdown.dart';
 import 'package:qfl/features/share/share_icon_button.dart';
@@ -31,6 +32,7 @@ class RoundShareButton extends ConsumerWidget {
             teamName: round.team.name,
           ),
           size: shareCardSize,
+          surface: ShareSurface.round,
           fileName: 'qfl-round-${round.round.round}.png',
           text: AppL10n.of(
             context,

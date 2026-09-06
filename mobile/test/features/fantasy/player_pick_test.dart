@@ -5,6 +5,7 @@ import 'package:qfl/features/fantasy/widgets/assembly_field.dart';
 import 'package:qfl/features/fantasy/widgets/squad_field.dart';
 
 import '../../support/app_harness.dart';
+import '../../support/fake_analytics.dart';
 import '../../support/fake_backend.dart';
 
 const _myTeamPath = '/api/v1/fantasy/my-team/';
@@ -109,7 +110,11 @@ FakeBackend _backend() => FakeBackend({
   },
 });
 
-Future<void> _open(WidgetTester tester, FakeBackend backend) async {
+Future<void> _open(
+  WidgetTester tester,
+  FakeBackend backend, {
+  FakeAnalytics? analytics,
+}) async {
   // Холст выше телефонного: и поле, и лист выбора — списки, а они монтируют
   // только видимое. Проверяется здесь сбор состава, а не вёрстка на узком
   // экране, — её смотрит рантайм-прогон.
@@ -117,7 +122,13 @@ Future<void> _open(WidgetTester tester, FakeBackend backend) async {
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
 
-  await pumpApp(tester, backend: backend, tokens: _tokens, now: () => _now);
+  await pumpApp(
+    tester,
+    backend: backend,
+    tokens: _tokens,
+    now: () => _now,
+    analytics: analytics,
+  );
   await tester.tap(find.text('Фэнтези').last);
   await tester.pumpAndSettle();
 }
@@ -262,7 +273,8 @@ void main() {
     tester,
   ) async {
     final backend = _backend();
-    await _open(tester, backend);
+    final analytics = FakeAnalytics();
+    await _open(tester, backend, analytics: analytics);
     await _assembleFifteen(tester);
 
     for (final (id, action) in [
@@ -279,5 +291,17 @@ void main() {
 
     expect(backend.requestsTo(_squadPath), 1);
     expect(find.text('Құрам сақталды'), findsOneWidget);
+    // §9: сохранение состава — вторая половина ступени «собран состав».
+    // `is_first` отличает первую сборку от последующих правок: провал воронки
+    // §9 живёт именно между заведением команды и этим событием.
+    expect(
+      analytics.parametersOf('squad_saved'),
+      {'round': 25, 'is_first': 'true'},
+    );
+    // Назначение капитана — отдельное событие и уходит по жесту, а не при
+    // сохранении: вице-капитан событием не считается, §9 его не называет.
+    expect(analytics.countOf('captain_changed'), 1);
+    // Трансферов при первой сборке нет — сравнивать было не с чем.
+    expect(analytics.countOf('transfer_made'), 0);
   });
 }

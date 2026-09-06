@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qfl/api/models/token_pair.dart';
 
 import '../../support/app_harness.dart';
+import '../../support/fake_analytics.dart';
 import '../../support/fake_backend.dart';
 
 const _myTeamPath = '/api/v1/fantasy/my-team/';
@@ -130,12 +131,22 @@ FakeBackend _backend({
   _chipPath: _myTeam(chip: 'triple_captain'),
 });
 
-Future<void> _open(WidgetTester tester, FakeBackend backend) async {
+Future<void> _open(
+  WidgetTester tester,
+  FakeBackend backend, {
+  FakeAnalytics? analytics,
+}) async {
   tester.view.physicalSize = const Size(900, 2200);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
 
-  await pumpApp(tester, backend: backend, tokens: _tokens, now: () => _now);
+  await pumpApp(
+    tester,
+    backend: backend,
+    tokens: _tokens,
+    now: () => _now,
+    analytics: analytics,
+  );
   await tester.tap(find.text('Фэнтези').last);
   await tester.pumpAndSettle();
 }
@@ -212,7 +223,8 @@ void main() {
 
   testWidgets('фишка включается и показывается включённой', (tester) async {
     final backend = _backend();
-    await _open(tester, backend);
+    final analytics = FakeAnalytics();
+    await _open(tester, backend, analytics: analytics);
 
     await _openChips(tester);
     expect(find.text('Үштік капитан'), findsOneWidget);
@@ -232,6 +244,12 @@ void main() {
     expect(find.text('Фишка қосылды'), findsOneWidget);
     expect(find.text('Осы турда қосулы'), findsOneWidget);
     expect(find.text('Алып тастау'), findsOneWidget);
+    // §9: фишка названа кодом контракта, а не именем в Dart, — в отчёте она
+    // должна совпадать с тем, чем её знает бэкенд.
+    expect(
+      analytics.parametersOf('chip_used'),
+      {'chip': 'triple_captain', 'round': 25},
+    );
   });
 
   testWidgets('снятая до дедлайна фишка возвращает тур себе', (tester) async {

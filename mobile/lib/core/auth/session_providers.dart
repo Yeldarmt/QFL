@@ -1,7 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qfl/api/models/token_pair.dart';
+import 'package:qfl/core/analytics/analytics_event.dart';
+import 'package:qfl/core/analytics/analytics_providers.dart';
 import 'package:qfl/core/auth/token_store.dart';
 import 'package:qfl/core/push/push_providers.dart';
+import 'package:qfl/core/settings/settings_providers.dart';
 
 /// Хранилище токенов.
 ///
@@ -43,6 +46,21 @@ class SessionController extends Notifier<bool> {
     // кто пришёл с токеном). Порядок обратный выходу: там отвязка обязана
     // успеть до стирания пары, здесь привязка — только после сохранения.
     await ref.read(pushControllerProvider.notifier).attachDevice();
+    await _reportRegistration();
+  }
+
+  /// Отправляет «регистрация завершена» — один раз на установку (§9).
+  ///
+  /// Здесь, а не на экране кода: вход бывает и через Apple, и оба пути сходятся
+  /// ровно в этом методе. Первый успешный вход на устройстве считается
+  /// регистрацией потому, что отличить её от повторного входа контракту нечем —
+  /// разбор в `SettingsStore.registrationReported`.
+  Future<void> _reportRegistration() async {
+    final store = ref.read(settingsStoreProvider);
+    if (store.registrationReported) return;
+
+    ref.read(analyticsProvider).send(AnalyticsEvent.registrationCompleted());
+    await store.markRegistrationReported();
   }
 
   /// Выход: пара стирается, фэнтези и лиги снова просят войти.

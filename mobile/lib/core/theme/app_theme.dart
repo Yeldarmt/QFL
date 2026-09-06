@@ -116,6 +116,28 @@ abstract final class AppTheme {
           ),
         ),
       ),
+      // Контурная кнопка живёт в приложении с недели 3 (билеты и протокол
+      // матча), но темы у неё не было: Material 3 подставлял `StadiumBorder` и
+      // свою высоту — то есть единственная кнопка приложения со скруглением
+      // мимо шкалы `AppRadius`. Найдено `ds-parity` этапа 9, когда та же
+      // кнопка встала на экран блокировки устаревшей версии и оказалась там
+      // заметно слабее любой другой кнопки-действия. Третий случай той же
+      // болезни после `dialogTheme` и `inputDecorationTheme` ниже.
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: AppColors.accent,
+          textStyle: AppTypography.textTheme.labelLarge,
+          // Высота из шкалы, ширина — по содержимому: в списке фактов матча
+          // ссылка стоит по ширине текста, а на весь экран её растягивает то
+          // место, которому это нужно. У залитой кнопки ниже наоборот
+          // (`Size.fromHeight` = бесконечная ширина): она всегда главное
+          // действие экрана и всегда во всю ширину.
+          minimumSize: const Size(0, AppSizes.buttonHeight),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+          ),
+        ),
+      ),
       // Первый диалог в приложении появился на неделе 6 (подтверждение ухода с
       // несохранёнными правками). Без темы он берёт радиус 28 и `headlineSmall`
       // из умолчаний Material — то есть скругление мимо шкалы `AppRadius` и

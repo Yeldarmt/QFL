@@ -73,9 +73,16 @@ Map<String, Object?> config({
   int? currentRound = 2,
   List<Map<String, Object?>> zones = const [],
   bool clubLogosEnabled = false,
+  String minAppVersion = '1.0.0',
+  String storeUrlIos = '',
+  String storeUrlAndroid = '',
 }) =>
     {
-      'min_app_version': '1.0.0',
+      'min_app_version': minAppVersion,
+      // Пусто по умолчанию — так отвечает и бэкенд, пока приложение не
+      // опубликовано (§10).
+      'store_url_ios': storeUrlIos,
+      'store_url_android': storeUrlAndroid,
       'club_logos_enabled': clubLogosEnabled,
       'languages': ['kk', 'ru', 'en'],
       'default_language': 'kk',
