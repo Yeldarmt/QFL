@@ -80,6 +80,40 @@ def test_category_of_every_event_is_a_known_toggle() -> None:
     assert {event.category for event in EVENTS.values()} <= set(PushCategory.values)
 
 
+# Единицы времени на трёх языках. Список — и есть содержание проверки ниже: заголовок дедлайна
+# не должен называть время НИКАК, ни цифрой, ни словом. Первая редакция теста искала только
+# цифры и молча пропускала русское «остались сутки» — ровно ту строку, из-за которой правку и
+# делали.
+TIME_WORDS = ("сағат", "тәулік", "күн", "минут", "сутк", "час", "день", "дня", "hour", "day")
+
+
+def test_deadline_titles_do_not_name_how_much_time_is_left() -> None:
+    """Заголовок дедлайна не называет времени, потому что назвать его точно нечем.
+
+    Часовой горизонт: окно расширено до 90 минут, иначе при дедлайне 18:05 пуш пришёл бы за
+    пять минут до закрытия составов (решение kickoff 5 этапа 4). Суточный: отброшенный тихими
+    часами пуш уходит первым проходом после них (решение 2 этапа 3), и «сутки» превращаются
+    самое большее в 14–15 часов — заказчик снял число 2026-09-06.
+
+    Проверка нужна ровно потому, что такая правка не роняет ни один другой тест: девять
+    заголовков сменились молча, и следующий, кто решит «вернуть конкретику», узнает о правиле
+    отсюда, а не из журнала.
+    """
+    deadline_categories = {PushCategory.DEADLINE_24H, PushCategory.DEADLINE_1H}
+
+    for code, event in EVENTS.items():
+        if event.category not in deadline_categories:
+            continue
+        for language, text in event.texts.items():
+            # Подстановки выкидываем: номер тура — это номер, а не длительность.
+            literals = "".join(
+                literal for literal, _, _, _ in string.Formatter().parse(text.title)
+            ).lower()
+
+            assert not any(char.isdigit() for char in literals), (code, language)
+            assert not any(word in literals for word in TIME_WORDS), (code, language)
+
+
 def test_only_the_three_topics_named_in_the_spec_exist() -> None:
     """§6.4 называет три топика. Четвёртый был бы строкой, которую никто не слушает."""
     topics = {event.topic for event in EVENTS.values() if event.topic}
