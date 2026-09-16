@@ -97,6 +97,51 @@ def _match_dto() -> MatchDTO:
     )
 
 
+@pytest.fixture
+def alerts(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str]]:
+    """Перехваченные алерты ingest: из тестов в Telegram ничего не уходит."""
+    recorded: list[tuple[str, str]] = []
+
+    def record(kind: str, message: str, *, context: dict[str, object] | None = None) -> bool:
+        recorded.append((kind, message))
+        return True
+
+    monkeypatch.setattr(mappers, "send_alert", record)
+    return recorded
+
+
+def _slot(team: str, player: str, number: int) -> LineupSlotDTO:
+    """Место в заявке с именем игрока: справочник его может ещё не знать."""
+    return LineupSlotDTO(
+        team_external_id=team,
+        player_external_id=player,
+        jersey_number=number,
+        position="DEF",
+        is_starter=True,
+        first_name="Игрок",
+        last_name=f"Номер{number}",
+    )
+
+
+def _goal_with_assist(
+    *,
+    assist_player_external_id: str | None = None,
+    assist_player_number: int | None = None,
+    assist_player_name: str = "",
+) -> MatchEventDTO:
+    """Гол №13, ассистент которого описан так, как его отдал источник."""
+    return MatchEventDTO(
+        team_external_id="92",
+        event_type="goal",
+        minute=10,
+        player_number=13,
+        player_external_id="886",
+        assist_player_external_id=assist_player_external_id,
+        assist_player_number=assist_player_number,
+        assist_player_name=assist_player_name,
+    )
+
+
 @pytest.mark.django_db
 def test_upsert_team_is_idempotent(home_dto: TeamDTO) -> None:
     first = upsert_team(home_dto, SOURCE)
@@ -151,7 +196,7 @@ def test_event_resolves_by_number_when_source_omits_player_id(
 
 @pytest.mark.django_db
 def test_two_indistinguishable_events_raise_an_alert(
-    tournament: Tournament, teams: tuple[Team, Team], monkeypatch: pytest.MonkeyPatch
+    tournament: Tournament, teams: tuple[Team, Team], alerts: list[tuple[str, str]]
 ) -> None:
     """Две жёлтые одного игрока в одну минуту неразличимы — молчать об этом нельзя.
 
@@ -161,13 +206,6 @@ def test_two_indistinguishable_events_raise_an_alert(
     случаев ноль), но случиться он обязан громко — §11.
     """
     upsert_player(_player_dto("886", 13, "92"), SOURCE)
-    alerts: list[tuple[str, str]] = []
-
-    def record(kind: str, message: str, *, context: dict[str, object] | None = None) -> bool:
-        alerts.append((kind, message))
-        return True
-
-    monkeypatch.setattr(mappers, "send_alert", record)
     same_minute = MatchEventDTO(
         team_external_id="92",
         event_type="yellow_card",
@@ -194,6 +232,236 @@ def test_two_indistinguishable_events_raise_an_alert(
     assert MatchEvent.objects.filter(match=match).count() == 1
     assert [kind for kind, _ in alerts] == [AlertKind.DUPLICATE_EVENT]
     assert "45-й минуте" in alerts[0][1]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "given_name",
+    [
+        "Асхат Тағыберген",
+        "Тағыберген Асхат",  # источник пишет то прямым порядком, то фамилией вперёд
+        "  асхат   тағыберген  ",  # регистр и лишние пробелы не должны решать судьбу паса
+    ],
+)
+def test_assist_resolves_by_name_when_source_gives_neither_id_nor_number(
+    tournament: Tournament, teams: tuple[Team, Team], given_name: str
+) -> None:
+    """Четверть голов приходит с именем ассистента и без идентификатора (замер этапа 1).
+
+    До этапа 2 имя терялось на границе `ingest/`, и такой пас не начислялся вовсе.
+    """
+    upsert_player(_player_dto("886", 13, "92"), SOURCE)
+    upsert_player(
+        dataclasses.replace(
+            _player_dto("887", 7, "92"), first_name="Асхат", last_name="Тағыберген"
+        ),
+        SOURCE,
+    )
+    details = MatchDetailsDTO(
+        match=_match_dto(),
+        lineups=(_slot("92", "886", 13), _slot("92", "887", 7)),
+        events=(_goal_with_assist(assist_player_name=given_name),),
+    )
+
+    match = apply_match_details(details, SOURCE).match
+
+    event = MatchEvent.objects.get(match=match)
+    assert event.assist_player is not None
+    assert event.assist_player.external_ids == {SOURCE: "887"}
+    assert event.source_assist_name == given_name
+
+
+@pytest.mark.django_db
+def test_assist_resolves_across_kazakh_and_russian_spelling(
+    tournament: Tournament, teams: tuple[Team, Team]
+) -> None:
+    """Источник пишет одного человека двумя графиками: в заявке «Тагыберген», в голе «Тағыберген».
+
+    Без складывания казахских букв к русским точное сравнение не возвращает ни одного из 54
+    потерянных пасов сезона-2026 — замерено на кеше страниц источника, а не на локальной базе.
+    """
+    upsert_player(_player_dto("886", 13, "92"), SOURCE)
+    upsert_player(
+        dataclasses.replace(
+            _player_dto("887", 7, "92"), first_name="Асхат", last_name="Тагыберген"
+        ),
+        SOURCE,
+    )
+    details = MatchDetailsDTO(
+        match=_match_dto(),
+        lineups=(_slot("92", "886", 13), _slot("92", "887", 7)),
+        events=(_goal_with_assist(assist_player_name="Асхат Тағыберген"),),
+    )
+
+    match = apply_match_details(details, SOURCE).match
+
+    event = MatchEvent.objects.get(match=match)
+    assert event.assist_player is not None
+    assert event.assist_player.external_ids == {SOURCE: "887"}
+
+
+@pytest.mark.django_db
+def test_assist_resolves_when_source_omits_middle_names(
+    tournament: Tournament, teams: tuple[Team, Team]
+) -> None:
+    """«Ойва Юккола» в строке гола против «Ойва Альфонс Армандо Юккола» в заявке.
+
+    Второй проход требует, чтобы все части имени из источника нашлись у игрока, и чтобы
+    такой игрок был один: это разбор сокращения, а не подгонка похожего.
+    """
+    upsert_player(_player_dto("886", 13, "92"), SOURCE)
+    upsert_player(
+        dataclasses.replace(
+            _player_dto("887", 7, "92"), first_name="Ойва", last_name="Альфонс Армандо Юккола"
+        ),
+        SOURCE,
+    )
+    details = MatchDetailsDTO(
+        match=_match_dto(),
+        lineups=(_slot("92", "886", 13), _slot("92", "887", 7)),
+        events=(_goal_with_assist(assist_player_name="Ойва Юккола"),),
+    )
+
+    match = apply_match_details(details, SOURCE).match
+
+    event = MatchEvent.objects.get(match=match)
+    assert event.assist_player is not None
+    assert event.assist_player.external_ids == {SOURCE: "887"}
+
+
+@pytest.mark.django_db
+def test_shortened_assist_name_fitting_two_players_is_not_guessed(
+    tournament: Tournament, teams: tuple[Team, Team], alerts: list[tuple[str, str]]
+) -> None:
+    """Сокращённое имя подошло двоим — пас не начисляется никому.
+
+    Второй проход мягче первого, поэтому и цена ошибки в нём выше: требование
+    единственности здесь не формальность, а единственное, что отделяет разбор от угадывания.
+    """
+    upsert_player(_player_dto("886", 13, "92"), SOURCE)
+    for external_id, number, middle in (("887", 7, "Альфонс"), ("888", 21, "Мартин")):
+        upsert_player(
+            dataclasses.replace(
+                _player_dto(external_id, number, "92"),
+                first_name="Ойва",
+                last_name=f"{middle} Юккола",
+            ),
+            SOURCE,
+        )
+    details = MatchDetailsDTO(
+        match=_match_dto(),
+        lineups=(_slot("92", "886", 13), _slot("92", "887", 7), _slot("92", "888", 21)),
+        events=(_goal_with_assist(assist_player_name="Ойва Юккола"),),
+    )
+
+    match = apply_match_details(details, SOURCE).match
+
+    assert MatchEvent.objects.get(match=match).assist_player is None
+    assert [kind for kind, _ in alerts] == [AlertKind.UNRESOLVED_ASSIST]
+
+
+@pytest.mark.django_db
+def test_assist_name_shared_by_two_players_is_not_guessed(
+    tournament: Tournament, teams: tuple[Team, Team], alerts: list[tuple[str, str]]
+) -> None:
+    """Два однофамильца в составе — пас не достаётся «первому попавшемуся».
+
+    Ошибочная привязка тише пропуска и потому опаснее: очки уедут не тому человеку, а §4.3
+    ставит метрикой доверия ноль расхождений с протоколом.
+    """
+    upsert_player(_player_dto("886", 13, "92"), SOURCE)
+    for external_id, number in (("887", 7), ("888", 21)):
+        upsert_player(
+            dataclasses.replace(
+                _player_dto(external_id, number, "92"), first_name="Асхат", last_name="Тағыберген"
+            ),
+            SOURCE,
+        )
+    details = MatchDetailsDTO(
+        match=_match_dto(),
+        lineups=(_slot("92", "886", 13), _slot("92", "887", 7), _slot("92", "888", 21)),
+        events=(_goal_with_assist(assist_player_name="Асхат Тағыберген"),),
+    )
+
+    match = apply_match_details(details, SOURCE).match
+
+    event = MatchEvent.objects.get(match=match)
+    assert event.assist_player is None
+    assert [kind for kind, _ in alerts] == [AlertKind.UNRESOLVED_ASSIST]
+
+
+@pytest.mark.django_db
+def test_unresolved_assist_keeps_raw_values_and_alerts(
+    tournament: Tournament, teams: tuple[Team, Team], alerts: list[tuple[str, str]]
+) -> None:
+    """Ассистента не нашли — сырьё сохранено, алерт ушёл, ingest не упал.
+
+    Не ошибка, в отличие от главного игрока события: гол начисляется верно, и ронять из-за
+    паса весь тур значило бы обменять одну потерю на большую (§11 — но громко).
+    """
+    upsert_player(_player_dto("886", 13, "92"), SOURCE)
+    details = MatchDetailsDTO(
+        match=_match_dto(),
+        lineups=(_slot("92", "886", 13),),
+        events=(_goal_with_assist(assist_player_number=99, assist_player_name="Ерлан Кенжебек"),),
+    )
+
+    match = apply_match_details(details, SOURCE).match
+
+    event = MatchEvent.objects.get(match=match)
+    assert event.assist_player is None
+    assert event.source_assist_number == 99
+    assert event.source_assist_name == "Ерлан Кенжебек"
+    assert [kind for kind, _ in alerts] == [AlertKind.UNRESOLVED_ASSIST]
+    assert "Ерлан Кенжебек" in alerts[0][1]
+
+
+@pytest.mark.django_db
+def test_goal_without_assist_in_source_stays_silent(
+    tournament: Tournament, teams: tuple[Team, Team], alerts: list[tuple[str, str]]
+) -> None:
+    """У пенальти и сольного прохода ассистента не бывает — это не повод для алерта.
+
+    Замер этапа 1: 93 гола пришли без ассистента вовсе. Алерт на каждый такой гол сделал бы
+    канал нечитаемым, и настоящая потеря утонула бы среди шума.
+    """
+    upsert_player(_player_dto("886", 13, "92"), SOURCE)
+    details = MatchDetailsDTO(
+        match=_match_dto(),
+        lineups=(_slot("92", "886", 13),),
+        events=(_goal_with_assist(),),
+    )
+
+    match = apply_match_details(details, SOURCE).match
+
+    event = MatchEvent.objects.get(match=match)
+    assert event.assist_player is None
+    assert event.source_assist_name == ""
+    assert alerts == []
+
+
+@pytest.mark.django_db
+def test_repeat_ingest_does_not_duplicate_event_resolved_by_assist_name(
+    tournament: Tournament, teams: tuple[Team, Team]
+) -> None:
+    """Повторный прогон того же тура не плодит событий — резолв по имени это не меняет."""
+    upsert_player(_player_dto("886", 13, "92"), SOURCE)
+    upsert_player(
+        dataclasses.replace(
+            _player_dto("887", 7, "92"), first_name="Асхат", last_name="Тағыберген"
+        ),
+        SOURCE,
+    )
+    details = MatchDetailsDTO(
+        match=_match_dto(),
+        lineups=(_slot("92", "886", 13), _slot("92", "887", 7)),
+        events=(_goal_with_assist(assist_player_name="Асхат Тағыберген"),),
+    )
+
+    apply_match_details(details, SOURCE)
+    match = apply_match_details(details, SOURCE).match
+
+    assert MatchEvent.objects.filter(match=match).count() == 1
 
 
 @pytest.mark.django_db
@@ -598,19 +866,6 @@ def test_normal_url_from_source_is_kept() -> None:
 
     assert team.website == "https://fckairat.com"
     assert team.logo_url == "https://kffleague.kz/storage/logo.png"
-
-
-def _slot(team: str, player: str, number: int) -> LineupSlotDTO:
-    """Место в заявке с именем игрока: справочник его может ещё не знать."""
-    return LineupSlotDTO(
-        team_external_id=team,
-        player_external_id=player,
-        jersey_number=number,
-        position="DEF",
-        is_starter=True,
-        first_name="Игрок",
-        last_name=f"Номер{number}",
-    )
 
 
 @pytest.mark.django_db

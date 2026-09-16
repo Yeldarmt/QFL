@@ -33,8 +33,7 @@ import sys
 from typing import Any
 
 from apps.providers.kff.client import PageNotFoundError
-from apps.providers.kff.rsc import flight, json_after
-from scripts.probe_source import BASE_URL, CACHE_DIR, fetch
+from scripts.probe_source import CACHE_DIR, match_payloads
 
 SEASON_ID = 200
 
@@ -72,20 +71,6 @@ def assist_category(event: dict[str, Any]) -> str:
     return "none"
 
 
-def match_payloads(
-    match_id: int, *, force: bool = False
-) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
-    """Detail и events одного матча из RSC-payload его страницы."""
-    html = fetch(f"{BASE_URL}/ru/matches/{match_id}", force=force)
-    payload = flight(html)
-    detail = json_after(payload, f'"matches:{match_id}:ru:detail":')
-    events = json_after(payload, f'"matches:{match_id}:ru:events":')
-    return (
-        detail if isinstance(detail, dict) else None,
-        events if isinstance(events, dict) else None,
-    )
-
-
 def main(argv: list[str]) -> int:
     force = "--force" in argv
     positional = [arg for arg in argv if not arg.startswith("--")]
@@ -105,7 +90,7 @@ def main(argv: list[str]) -> int:
 
     for match_id in range(first, last + 1):
         try:
-            detail, events = match_payloads(match_id, force=force)
+            detail, _lineup, events = match_payloads(match_id, force=force)
         except PageNotFoundError:
             # «Дыра» в нумерации идентификаторов — штатная ситуация при обходе диапазона.
             print(f"[skip] {match_id}: страницы нет")

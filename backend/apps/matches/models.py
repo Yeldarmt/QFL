@@ -135,8 +135,9 @@ class MatchEvent(TimestampedModel):
     и идемпотентность пересчёта сломалась бы молча. Резолв по (клуб, номер) выполняется
     в `ingest/mappers.py` до сохранения; неразрешённое событие не сохраняется.
 
-    Сырые `source_player_number` и `source_player_name` хранятся для разбора спорных
-    начислений: пользователь должен видеть, за что именно начислено (§4.3).
+    Сырые `source_player_number` / `source_player_name` и та же пара для ассистента
+    хранятся для разбора спорных начислений: пользователь должен видеть, за что именно
+    начислено (§4.3).
     """
 
     class EventType(models.TextChoices):
@@ -171,6 +172,12 @@ class MatchEvent(TimestampedModel):
 
     source_player_number = models.PositiveSmallIntegerField(null=True, blank=True)
     source_player_name = models.CharField(max_length=240, blank=True)
+
+    # Те же сырые значения для ассистента. Ассист у четверти голов не привязывается ни по
+    # идентификатору, ни по номеру (замер этапа 1), и без сохранённого сырья разбор
+    # «почему за этот пас не начислено» упирается в перепарс матча.
+    source_assist_number = models.PositiveSmallIntegerField(null=True, blank=True)
+    source_assist_name = models.CharField(max_length=240, blank=True)
 
     # Отменённое после VAR событие не удаляется, а помечается (§4.3): пересчёт должен
     # уметь вернуть очки назад и объяснить пользователю, почему они изменились.

@@ -8,6 +8,7 @@
 по паре (клуб, номер) — обратный порядок теряет почти половину начислений (аудит §5).
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from urllib.parse import urlparse
 
@@ -369,33 +370,131 @@ def _upsert_lineup_slot(match: Match, dto: LineupSlotDTO, source: str) -> Lineup
     return lineup
 
 
+# Казахские буквы — к русским аналогам. Источник пишет одного и того же человека двумя
+# графиками: в заявке «Асхат Тагыберген», в строке гола «Асхат Тағыберген». Без складывания
+# точное сравнение не возвращает ни одного из 54 потерянных ассистов (замер этапа 2).
+# Складывание живёт только в сравнении: в базе имя остаётся ровно таким, как пришло, —
+# угадывать казахское написание имени человека нельзя (§ комментарий к `Player`).
+_NAME_FOLD = str.maketrans(
+    {
+        "ә": "а",
+        "ғ": "г",
+        "қ": "к",
+        "ң": "н",
+        "ө": "о",
+        "ұ": "у",
+        "ү": "у",
+        "һ": "х",
+        "і": "и",
+        "ё": "е",
+    }
+)
+
+
+def _normalized_name(value: str) -> str:
+    """Имя источника и имя в базе — к одному виду для сравнения.
+
+    Регистр, повторные пробелы и графика расходятся между заявкой и строкой события у
+    одного и того же человека; на сравнение по этим различиям опираться нельзя.
+    """
+    return " ".join(value.casefold().translate(_NAME_FOLD).split())
+
+
+def pick_by_name(name: str, candidates: Sequence[tuple[str, str]]) -> int | None:
+    """Кому из состава принадлежит имя, которым источник подписал событие.
+
+    Возвращает индекс единственного подошедшего кандидата — или `None`, если не подошёл
+    никто либо подошли несколько. Два прохода, от строгого к мягкому:
+
+    1. точное совпадение в любом порядке — источник пишет то «Асхат Тагыберген», то
+       «Тагыберген Асхат»;
+    2. все части имени из источника есть у игрока — источник опускает вторые имена
+       («Ойва Юккола» против «Ойва Альфонс Армандо Юккола» в заявке).
+
+    Подошло больше одного — `None`: выбор «первого попавшегося» начислил бы пас не тому
+    человеку, а ошибочная привязка тише пропуска и потому опаснее (§4.3 — ноль расхождений
+    с ручным расчётом). Вызывающая сторона сохраняет сырое имя и шлёт алерт.
+
+    Функция чистая и без Django сознательно: на ней стоит и рантайм-резолв, и замер полноты
+    (`scripts/audit_assist_names.py`). Считай скрипт свою копию правила — он мерил бы не то,
+    что делает код, и цифра в отчёте разошлась бы с поведением на бою.
+    """
+    normalized = _normalized_name(name)
+    if not normalized:
+        return None
+
+    exact = [
+        index
+        for index, (first, last) in enumerate(candidates)
+        if normalized in {_normalized_name(f"{first} {last}"), _normalized_name(f"{last} {first}")}
+    ]
+    if exact:
+        return exact[0] if len(exact) == 1 else None
+
+    wanted = set(normalized.split())
+    partial = [
+        index
+        for index, (first, last) in enumerate(candidates)
+        if wanted <= set(_normalized_name(f"{first} {last}").split())
+    ]
+    return partial[0] if len(partial) == 1 else None
+
+
+def _find_by_name(match: Match, team: Team, name: str) -> Player | None:
+    """Игрок состава по имени — последняя зацепка, когда нет ни идентификатора, ни номера.
+
+    Замер на сезоне-2026 (172 матча, 54 паса, подписанных одним именем): точное совпадение
+    возвращает 32, проход по частям — ещё 3, неоднозначных случаев ноль. Оставшиеся 19 —
+    разнобой транслитерации («Жақыпбаев» против «Жакипбаев») и игроки, которых нет в заявке;
+    подгонять под них сравнение значит начать угадывать.
+    """
+    players = [
+        slot.player
+        for slot in Lineup.objects.filter(match=match, team=team).select_related("player")
+    ]
+    index = pick_by_name(name, [(player.first_name, player.last_name) for player in players])
+    return None if index is None else players[index]
+
+
 def _find_player(
-    match: Match, team: Team, external_id: str | None, number: int | None, source: str
+    match: Match,
+    team: Team,
+    external_id: str | None,
+    number: int | None,
+    source: str,
+    name: str = "",
 ) -> Player | None:
-    """Игрок по идентификатору источника, иначе по номеру через состав матча.
+    """Игрок по идентификатору источника, иначе по номеру, иначе по имени через состав.
 
     Единственная реализация на весь резолв: этот алгоритм закрывает 22 % событий без
     `player_id` (docs/data-audit.md §5), и раньше он существовал в двух копиях —
-    для главного игрока события и для ассистента. Разойдись копии (аудит предполагает
-    добавить фолбэк по имени), главный игрок и ассистент получили бы разные очки.
+    для главного игрока события и для ассистента. Разойдись копии, главный игрок и
+    ассистент получили бы разные очки.
+
+    Фолбэк по имени предполагался аудитом и добавлен этапом 2 недели 8: у ассистента
+    источник не даёт ни идентификатора, ни номера чаще, чем у главного игрока события, и
+    без имени такой пас не привязывается вовсе.
     """
     if external_id:
         player = _lookup(Player, source, external_id)
         if player is not None:
             return player
-    if number is None:
-        return None
-    lineup = (
-        Lineup.objects.filter(match=match, team=team, jersey_number=number)
-        .select_related("player")
-        .first()
-    )
-    return lineup.player if lineup is not None else None
+    if number is not None:
+        lineup = (
+            Lineup.objects.filter(match=match, team=team, jersey_number=number)
+            .select_related("player")
+            .first()
+        )
+        if lineup is not None:
+            return lineup.player
+    return _find_by_name(match, team, name)
 
 
 def resolve_event_player(match: Match, team: Team, dto: MatchEventDTO, source: str) -> Player:
     """Игрок события. Не найден — громкая ошибка: событие без игрока роняет начисление."""
-    player = _find_player(match, team, dto.player_external_id, dto.player_number, source)
+    player = _find_player(
+        match, team, dto.player_external_id, dto.player_number, source, dto.player_name
+    )
     if player is not None:
         return player
     raise UnresolvedEventPlayerError(
@@ -406,10 +505,15 @@ def resolve_event_player(match: Match, team: Team, dto: MatchEventDTO, source: s
 
 
 def _resolve_optional_player(
-    match: Match, team: Team, external_id: str | None, number: int | None, source: str
+    match: Match,
+    team: Team,
+    external_id: str | None,
+    number: int | None,
+    source: str,
+    name: str = "",
 ) -> Player | None:
     """Ассистент или вратарь: тот же резолв, но отсутствие игрока — не ошибка."""
-    return _find_player(match, team, external_id, number, source)
+    return _find_player(match, team, external_id, number, source, name)
 
 
 def apply_match_details(dto: MatchDetailsDTO, source: str) -> MatchChanges:
@@ -468,6 +572,17 @@ def apply_match_details(dto: MatchDetailsDTO, source: str) -> MatchChanges:
             _alert_indistinguishable_event(match, event, player)
         seen.add(key)
 
+        assist_player = _resolve_optional_player(
+            match,
+            team,
+            event.assist_player_external_id,
+            event.assist_player_number,
+            source,
+            event.assist_player_name,
+        )
+        if assist_player is None and _assist_claimed(event):
+            _alert_unresolved_assist(match, event)
+
         MatchEvent.objects.update_or_create(
             match=match,
             event_type=event.event_type,
@@ -476,9 +591,7 @@ def apply_match_details(dto: MatchDetailsDTO, source: str) -> MatchChanges:
             defaults={
                 "team": team,
                 "half": event.half,
-                "assist_player": _resolve_optional_player(
-                    match, team, event.assist_player_external_id, event.assist_player_number, source
-                ),
+                "assist_player": assist_player,
                 "related_player": _resolve_optional_player(
                     match,
                     team,
@@ -488,9 +601,42 @@ def apply_match_details(dto: MatchDetailsDTO, source: str) -> MatchChanges:
                 ),
                 "source_player_number": event.player_number,
                 "source_player_name": event.player_name,
+                "source_assist_number": event.assist_player_number,
+                "source_assist_name": event.assist_player_name,
             },
         )
     return changes
+
+
+def _assist_claimed(dto: MatchEventDTO) -> bool:
+    """Источник утверждает, что ассистент был.
+
+    Отличает «паса не было» от «пас был, а мы его не привязали»: молча пропустить второе
+    значит недоплатить игроку и не узнать об этом.
+    """
+    return bool(dto.assist_player_external_id or dto.assist_player_number or dto.assist_player_name)
+
+
+def _alert_unresolved_assist(match: Match, dto: MatchEventDTO) -> None:
+    """Ассистент назван источником, но в базе не найден — это недоплаченные очки.
+
+    Ошибкой не роняем, в отличие от главного игрока события: гол сам по себе начисляется
+    верно, и ронять из-за паса весь ingest тура значило бы обменять одну потерю на большую.
+    Но §11 требует громкости, а сырые имя и номер остаются в событии — по ним разбирают,
+    кого источник имел в виду.
+    """
+    send_alert(
+        AlertKind.UNRESOLVED_ASSIST,
+        f"Матч {match.pk}: ассистент события {dto.event_type!r} на {dto.minute}-й минуте — "
+        f"№{dto.assist_player_number or '?'} ({dto.assist_player_name or 'без имени'}) — "
+        "не найден ни по идентификатору, ни в составе, ни по имени; ассист не начислен",
+        context={
+            "match": match.pk,
+            "minute": dto.minute,
+            "assist_number": dto.assist_player_number,
+            "assist_name": dto.assist_player_name,
+        },
+    )
 
 
 def _alert_indistinguishable_event(match: Match, dto: MatchEventDTO, player: Player) -> None:

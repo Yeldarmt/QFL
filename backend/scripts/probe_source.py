@@ -21,7 +21,7 @@ import json
 import os
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
 from apps.providers.kff.rsc import cache_keys, flight, json_after
@@ -63,6 +63,24 @@ def fetch(url: str, *, force: bool = False) -> str:
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     cached.write_text(html, encoding="utf-8")
     return html
+
+
+def match_payloads(
+    match_id: int, *, force: bool = False
+) -> tuple[dict[str, Any] | None, dict[str, Any] | None, dict[str, Any] | None]:
+    """Detail, состав и события одного матча из RSC-payload его страницы.
+
+    Три ключа лежат на одной странице, поэтому берутся одним обращением к кешу. Состав
+    живёт в `:lineup:`, а не в `:detail:` — тот несёт только сводку матча, и попытка
+    вычитать заявку оттуда молча возвращает пустой список (грабля замера этапа 2 недели 8).
+    """
+    payload = flight(fetch(f"{BASE_URL}/ru/matches/{match_id}", force=force))
+    found = [
+        json_after(payload, f'"matches:{match_id}:ru:{key}":')
+        for key in ("detail", "lineup", "events")
+    ]
+    detail, lineup, events = (part if isinstance(part, dict) else None for part in found)
+    return detail, lineup, events
 
 
 def extract_next_data(html: str) -> dict[str, object] | None:
