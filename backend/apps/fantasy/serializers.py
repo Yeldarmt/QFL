@@ -10,11 +10,11 @@ from typing import Any
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
-from apps.catalog.models import Player
+from apps.catalog.models import Player, PlayerAvailability
 from apps.catalog.serializers import PlayerShortSerializer, TeamShortSerializer
 from apps.fantasy import series as series_selectors
 from apps.fantasy.adjustments import ADJUSTMENT_CODE
-from apps.fantasy.availability import Availability, injuries_supported
+from apps.fantasy.availability import Availability, Origin, injuries_supported
 from apps.fantasy.leagues import LeagueCard
 from apps.fantasy.models import (
     FantasyLeague,
@@ -125,10 +125,17 @@ class AvailabilitySerializer(serializers.Serializer[Availability]):
     `source_status` — значение источника, перекрытое ручной отметкой: оно хранится рядом с
     ручным, а не вместо него (решение kickoff этапа 4 недели 8), иначе разбор не мог бы
     показать, что именно администратор перекрыл.
+
+    `status` и `origin` — перечисления контракта, а не строки: подпись каждому коду клиент
+    берёт из ARB исчерпывающим `switch` по сгенерированному типу, и незнакомое значение
+    обязано ломать сборку приложения, а не показываться пользователю прочерком. `source_status`
+    остаётся строкой намеренно: он едет для разбора, витрина по нему не ветвится, а пустое
+    значение («источник молчал») в набор не входит и завело бы в схеме третий набор из тех же
+    статусов плюс пустая строка.
     """
 
-    status = serializers.CharField(read_only=True)
-    origin = serializers.CharField(read_only=True)
+    status = serializers.ChoiceField(choices=PlayerAvailability.Status.choices, read_only=True)
+    origin = serializers.ChoiceField(choices=Origin.choices, read_only=True)
     note = serializers.CharField(read_only=True)
     source_status = serializers.CharField(read_only=True)
 

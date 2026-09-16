@@ -4,6 +4,9 @@
 
 import 'package:freezed_annotation/freezed_annotation.dart';
 
+import 'availability_origin_enum.dart';
+import 'availability_status_enum.dart';
+
 part 'availability.freezed.dart';
 part 'availability.g.dart';
 
@@ -16,11 +19,18 @@ part 'availability.g.dart';
 /// `source_status` — значение источника, перекрытое ручной отметкой: оно хранится рядом с.
 /// ручным, а не вместо него (решение kickoff этапа 4 недели 8), иначе разбор не мог бы.
 /// показать, что именно администратор перекрыл.
+///
+/// `status` и `origin` — перечисления контракта, а не строки: подпись каждому коду клиент.
+/// берёт из ARB исчерпывающим `switch` по сгенерированному типу, и незнакомое значение.
+/// обязано ломать сборку приложения, а не показываться пользователю прочерком. `source_status`.
+/// остаётся строкой намеренно: он едет для разбора, витрина по нему не ветвится, а пустое.
+/// значение («источник молчал») в набор не входит и завело бы в схеме третий набор из тех же.
+/// статусов плюс пустая строка.
 @Freezed()
 abstract class Availability with _$Availability {
   const factory Availability({
-    required String status,
-    required String origin,
+    required AvailabilityStatusEnum status,
+    required AvailabilityOriginEnum origin,
     required String note,
     @JsonKey(name: 'source_status')
     required String sourceStatus,

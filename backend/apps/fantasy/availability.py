@@ -16,6 +16,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
+from django.db import models
 from django.db.models import Q
 from django.utils import timezone
 
@@ -25,17 +26,22 @@ from apps.matches.models import Match, MatchEvent
 from apps.providers.factory import get_provider
 
 
-class Origin:
+class Origin(models.TextChoices):
     """Откуда взялся показанный статус.
 
     Пользователю разница видна: «источник сообщил о травме» и «администратор отметил травму
     вручную» — разные по надёжности утверждения, и §4.3 требует показывать, на чём стоит то,
     что система утверждает об игроке.
+
+    `TextChoices`, а не три строковые константы, хотя полем модели `origin` не является:
+    набор закрыт, и `choices` нужны контракту (`config/schema.py`). Перечисление в схеме —
+    единственное, что заставляет клиент разбирать значение исчерпывающе: по строке он
+    компилируется и с незнакомым кодом, и новый источник статуса всплыл бы у пользователя.
     """
 
-    MANUAL = "manual"
-    DERIVED = "derived"
-    SOURCE = "source"
+    MANUAL = "manual", "Отметка администратора"
+    DERIVED = "derived", "Выведено из протокола"
+    SOURCE = "source", "Сведения источника"
 
 
 @dataclass(frozen=True)

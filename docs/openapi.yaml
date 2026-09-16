@@ -1157,12 +1157,21 @@ components:
         `source_status` — значение источника, перекрытое ручной отметкой: оно хранится рядом с
         ручным, а не вместо него (решение kickoff этапа 4 недели 8), иначе разбор не мог бы
         показать, что именно администратор перекрыл.
+
+        `status` и `origin` — перечисления контракта, а не строки: подпись каждому коду клиент
+        берёт из ARB исчерпывающим `switch` по сгенерированному типу, и незнакомое значение
+        обязано ломать сборку приложения, а не показываться пользователю прочерком. `source_status`
+        остаётся строкой намеренно: он едет для разбора, витрина по нему не ветвится, а пустое
+        значение («источник молчал») в набор не входит и завело бы в схеме третий набор из тех же
+        статусов плюс пустая строка.
       properties:
         status:
-          type: string
+          allOf:
+          - $ref: '#/components/schemas/AvailabilityStatusEnum'
           readOnly: true
         origin:
-          type: string
+          allOf:
+          - $ref: '#/components/schemas/AvailabilityOriginEnum'
           readOnly: true
         note:
           type: string
@@ -1175,6 +1184,28 @@ components:
       - origin
       - source_status
       - status
+    AvailabilityOriginEnum:
+      enum:
+      - manual
+      - derived
+      - source
+      type: string
+      description: |-
+        * `manual` - Отметка администратора
+        * `derived` - Выведено из протокола
+        * `source` - Сведения источника
+    AvailabilityStatusEnum:
+      enum:
+      - fit
+      - doubtful
+      - injured
+      - suspended
+      type: string
+      description: |-
+        * `fit` - Готов
+        * `doubtful` - Под вопросом
+        * `injured` - Травма
+        * `suspended` - Дисквалификация
     Chip:
       type: object
       description: Тело включения фишки (§4.1). Снятие — `DELETE` того же пути, без

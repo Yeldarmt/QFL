@@ -198,6 +198,8 @@ SPECTACULAR_SETTINGS = {
         "StatusEnum": "config.schema.MATCH_STATUS",
         "FantasyRoundStatusEnum": "config.schema.FANTASY_ROUND_STATUS",
         "FantasySeriesStatusEnum": "config.schema.FANTASY_SERIES_STATUS",
+        "AvailabilityStatusEnum": "config.schema.AVAILABILITY_STATUS",
+        "AvailabilityOriginEnum": "config.schema.AVAILABILITY_ORIGIN",
     },
 }
 

@@ -13,9 +13,14 @@ Dart-клиенте недели 3, — то есть правка, котору
 загружены.
 """
 
+from apps.catalog.models import PlayerAvailability
+from apps.fantasy.availability import Origin
 from apps.fantasy.models import FantasyRound, FantasySeries
 from apps.matches.models import Match
 
 MATCH_STATUS = Match.Status.choices
 FANTASY_ROUND_STATUS = FantasyRound.Status.choices
 FANTASY_SERIES_STATUS = FantasySeries.Status.choices
+# Четвёртый набор с полем `status` — без имени здесь генератор снова развёл бы их хешем.
+AVAILABILITY_STATUS = PlayerAvailability.Status.choices
+AVAILABILITY_ORIGIN = Origin.choices
