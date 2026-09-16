@@ -98,6 +98,7 @@ Map<String, Object?> _series() => {
   'end_round': 30,
   'budget': '100.0',
   'wildcard_available': false,
+  'injuries_supported': false,
   'current_round': null,
   'rounds': [
     {

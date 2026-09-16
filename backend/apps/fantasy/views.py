@@ -19,6 +19,7 @@ from rest_framework.response import Response
 
 from apps.catalog.models import Player
 from apps.fantasy import leagues as league_services
+from apps.fantasy import price_list
 from apps.fantasy import series as series_selectors
 from apps.fantasy import teams as team_services
 from apps.fantasy.lineup import set_squad
@@ -50,10 +51,12 @@ from config.exceptions import API_ERROR
 from config.pagination import StandingsLimitOffsetPagination
 from config.query_params import choice_param, decimal_param, int_param
 
-# Порядки прайс-листа (решение kickoff этапа 4). Сортировки по очкам в списке нет: очки
-# хранятся построчно на команду, и игрок, которого не держит никто, неотличим от игрока с
-# нулём — то есть сортировка врала бы ровно на тех, ради кого её открывают.
-PRICE_LIST_SORTS = ("price", "-price", "name")
+# Порядки прайс-листа. Цена и фамилия сортируются в SQL (фамилия — коллацией по языку
+# запроса), очки, форма и владение — в `price_list`: владение приходит словарём из `GROUP BY`
+# по всей серии, а формы как числа в базе нет вовсе (решение kickoff этапа 5 недели 8).
+# Перечисление собирается из обеих половин, чтобы добавленный порядок нельзя было завести в
+# одной и забыть в другой.
+PRICE_LIST_SORTS = ("price", "-price", "name", *price_list.SORTS)
 
 
 def active_series() -> FantasySeries:
@@ -135,35 +138,49 @@ class SeriesCurrentView(views.APIView):
         OpenApiParameter(
             "sort",
             str,
-            description="Порядок: по цене или по фамилии на языке запроса",
+            description=(
+                "Порядок: по цене, по фамилии на языке запроса, по очкам за серию, по форме "
+                "или по владению. Игроки, у которых поля порядка нет, идут в хвост в обе "
+                "стороны: пустое поле — не «худшее» значение, а отсутствие сведений."
+            ),
             enum=list(PRICE_LIST_SORTS),
         ),
     ],
     responses={200: PlayerPriceSerializer(many=True), 400: API_ERROR, 404: API_ERROR},
 )
-class PlayerPriceListView(generics.ListAPIView[PlayerPrice]):
-    """Прайс-лист серии: кого можно купить и за сколько (§6.3).
+class PlayerPriceListView(views.APIView):
+    """Прайс-лист серии: кого можно купить и за сколько (§6.3)."""
 
-    Публичный по той же причине, что и витрина серии: цены — часть правил, которые смотрят
-    до регистрации (§4.5).
-    """
-
-    serializer_class = PlayerPriceSerializer
+    # Докстрока класса уезжает в описание пути контракта целиком, поэтому обоснования —
+    # комментарием. Публичный эндпоинт по §4.5, по той же причине, что и витрина серии:
+    # цены — часть правил, которые смотрят до регистрации.
+    #
+    # Строка витрины — не строка таблицы: `price_list.PriceRow` собирает цену с сезонной
+    # статистикой, очками, формой, владением и готовностью, поэтому вьюха не наследует
+    # `ListAPIView` — модельного списка здесь больше нет.
+    #
+    # Прайс-лист отдаётся целиком, вопреки общему правилу курсорной пагинации (§6.3). Курсор
+    # требует ОДНОГО устойчивого порядка, а здесь порядок выбирает клиент: выданный по цене
+    # курсор в сортировке по имени не значит ничего, а сортировка по имени вообще идёт
+    # выражением с коллацией, по которому курсор не строится. Список ограничен прайс-листом
+    # серии — сотни строк, заведённых администратором вручную, — и экран выбора игрока (§8)
+    # фильтрует по нему на клиенте. Тот же приём и по той же причине применён к списку
+    # клубов (`catalog/views.py`).
     permission_classes = (AllowAny,)
-    # Прайс-лист серии отдаётся целиком, вопреки общему правилу курсорной пагинации (§6.3).
-    # Курсор требует ОДНОГО устойчивого порядка, а здесь порядок выбирает клиент: выданный
-    # по цене курсор в сортировке по имени не значит ничего, а сортировка по имени вообще
-    # идёт выражением с коллацией, по которому курсор не строится. Список ограничен
-    # прайс-листом серии — сотни строк, заведённых администратором вручную, — и экран
-    # выбора игрока (§8) фильтрует по нему на клиенте. Тот же приём и по той же причине
-    # применён к списку клубов (`catalog/views.py`).
-    pagination_class = None
-    # Модель атрибутом: генерация схемы не должна зависеть от доступной БД.
-    queryset = PlayerPrice.objects.none()
 
-    def get_queryset(self) -> QuerySet[PlayerPrice]:
+    def get(self, request: Request) -> Response:
+        # Без докстроки намеренно: она уехала бы в описание пути контракта вместо докстроки
+        # класса. Строки собирает сервис (§11) — вьюхе остаются параметры и сериализация.
+        series = active_series()
+        sort = choice_param(request.query_params, "sort", PRICE_LIST_SORTS)
+        rows = price_list.rows(series, list(self._prices(series, sort)), sort=sort)
+        # `many=True` подменяет класс на `ListSerializer` в рантайме, но заглушки типов DRF
+        # этого не описывают.
+        return Response(PlayerPriceSerializer(rows, many=True).data)  # type: ignore[arg-type]
+
+    def _prices(self, series: FantasySeries, sort: str | None) -> QuerySet[PlayerPrice]:
         params = self.request.query_params
-        queryset = PlayerPrice.objects.filter(series=active_series()).select_related(
+        queryset = PlayerPrice.objects.filter(series=series).select_related(
             "player", "player__team", "club"
         )
         if position := choice_param(params, "position", Player.Position.values):
@@ -172,7 +189,7 @@ class PlayerPriceListView(generics.ListAPIView[PlayerPrice]):
             queryset = queryset.filter(club_id=club)
         if (max_price := decimal_param(params, "max_price")) is not None:
             queryset = queryset.filter(price__lte=max_price)
-        return queryset.order_by(*self._ordering(choice_param(params, "sort", PRICE_LIST_SORTS)))
+        return queryset.order_by(*self._ordering(sort))
 
     @staticmethod
     def _ordering(sort: str | None) -> tuple[Any, ...]:
@@ -182,6 +199,10 @@ class PlayerPriceListView(generics.ListAPIView[PlayerPrice]):
         большинства (docs/data-audit.md §6), и сортировка по нему сложила бы список в один
         безымянный ком. Коллация берётся по языку запроса — иначе Қ, Ө, Ұ уезжают в конец
         алфавита (миграция `catalog/0003`).
+
+        Порядки очков, формы и владения сюда не доходят: их `price_list` пересобирает уже по
+        готовым строкам, и здесь они получают умолчание — базу оно всё равно обязано оставить
+        в определённом порядке, иначе выборка отдавала бы строки как попало ещё до сортировки.
         """
         if sort == "name":
             collation = NAME_COLLATIONS[localized_name_field()]

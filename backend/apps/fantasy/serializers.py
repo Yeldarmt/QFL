@@ -10,9 +10,11 @@ from typing import Any
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from apps.catalog.models import Player
 from apps.catalog.serializers import PlayerShortSerializer, TeamShortSerializer
 from apps.fantasy import series as series_selectors
 from apps.fantasy.adjustments import ADJUSTMENT_CODE
+from apps.fantasy.availability import Availability, injuries_supported
 from apps.fantasy.leagues import LeagueCard
 from apps.fantasy.models import (
     FantasyLeague,
@@ -21,11 +23,12 @@ from apps.fantasy.models import (
     FantasySeries,
     FantasySquad,
     FantasyTeam,
-    PlayerPrice,
 )
+from apps.fantasy.price_list import PriceRow
 from apps.fantasy.teams import MyTeam, RoundPoints, RoundSquad
 from apps.fantasy.transfers import Chip, TransferOutcome, wildcard_available
 from apps.matches.serializers import MatchListSerializer
+from apps.standings.serializers import PlayerSeasonStatsSerializer
 
 
 class FantasyRoundShortSerializer(serializers.ModelSerializer[FantasyRound]):
@@ -48,6 +51,7 @@ class FantasySeriesSerializer(serializers.ModelSerializer[FantasySeries]):
     current_round = serializers.SerializerMethodField()
     rounds = serializers.SerializerMethodField()
     wildcard_available = serializers.SerializerMethodField()
+    injuries_supported = serializers.SerializerMethodField()
 
     class Meta:
         model = FantasySeries
@@ -63,6 +67,7 @@ class FantasySeriesSerializer(serializers.ModelSerializer[FantasySeries]):
             "budget",
             "status",
             "wildcard_available",
+            "injuries_supported",
             "current_round",
             "rounds",
         )
@@ -94,26 +99,97 @@ class FantasySeriesSerializer(serializers.ModelSerializer[FantasySeries]):
         """Даёт ли серия Wildcard (§4.1: длиннее восьми туров) — по числу созданных туров."""
         return wildcard_available(obj)
 
+    def get_injuries_supported(self, obj: FantasySeries) -> bool:
+        """Отдаёт ли активный источник травмы (§5.1) — этим читается пустая готовность игрока.
 
-class PlayerPriceSerializer(serializers.ModelSerializer[PlayerPrice]):
-    """Строка прайс-листа серии (§6.3): кого можно купить, за сколько и на какую линию.
+        Флаг живёт в серии, а не в строке прайс-листа, и это решение о форме контракта
+        (kickoff этапа 5 недели 8): свойство это источника, а не игрока, а конверт вокруг
+        голого массива прайс-листа был бы ломающим изменением, то есть `/api/v2` (§11) ради
+        одного булева. Серию клиент тянет всегда — на ней уже висит `wildcard_available`.
+
+        При `false` пустая `availability` означает «мы не знаем», при `true` — «сведений о
+        травме нет». Разница стоит пользователю очков тура: источник КФФ травм не отдаёт
+        вовсе, и его молчание, показанное как здоровье, поставило бы в состав игрока, о
+        котором система не знает ничего.
+        """
+        return injuries_supported()
+
+
+class AvailabilitySerializer(serializers.Serializer[Availability]):
+    """Готовность игрока к ближайшему туру — и на чём она стоит.
+
+    `origin` едет рядом со статусом, потому что «источник сообщил о травме», «система вывела
+    дисквалификацию из протокола» и «администратор отметил вручную» — утверждения разной
+    надёжности, и §4.3 требует показывать, на чём стоит то, что система говорит об игроке.
+
+    `source_status` — значение источника, перекрытое ручной отметкой: оно хранится рядом с
+    ручным, а не вместо него (решение kickoff этапа 4 недели 8), иначе разбор не мог бы
+    показать, что именно администратор перекрыл.
+    """
+
+    status = serializers.CharField(read_only=True)
+    origin = serializers.CharField(read_only=True)
+    note = serializers.CharField(read_only=True)
+    source_status = serializers.CharField(read_only=True)
+
+
+class PlayerPriceSerializer(serializers.Serializer[PriceRow]):
+    """Строка прайс-листа серии (§6.3): кого можно купить, за сколько и чего он стоит на поле.
 
     Позиция и клуб берутся из самой строки, а не из справочника игрока: серия замораживает
     оба (решение kickoff этапа 2), и именно по ним считаются схема состава и лимит «три из
     одного клуба». Покажи здесь `Player.position` — и клиент дублировал бы валидацию (§11)
     по одним правилам, а сервер отклонял бы состав по другим.
 
-    Очков в строке нет намеренно (решение kickoff этапа 4): они хранятся построчно НА
-    КОМАНДУ, и у игрока, которого не держит никто, начислений нет вовсе — пустое поле
-    читалось бы как честный ноль.
+    **Пустое поле и ноль здесь значат разное.** `points`, `form`, `season_stats` и
+    `availability` пусты, когда сказать нечего: игрок не выходил на поле, сезон ещё не
+    сыгран, сведений о готовности не поступало. Ноль в очках означает «сыграл и ничего не
+    заработал», а `availability: null` — «мы не знаем», а не «здоров»: отдаёт ли активный
+    источник травмы вообще, видно по `injuries_supported` серии.
     """
 
-    player = PlayerShortSerializer(read_only=True)
-    club = TeamShortSerializer(read_only=True, allow_null=True)
-
-    class Meta:
-        model = PlayerPrice
-        fields = ("id", "player", "club", "price", "position")
+    id = serializers.IntegerField(source="entry.id", read_only=True)
+    player = PlayerShortSerializer(source="entry.player", read_only=True)
+    club = TeamShortSerializer(source="entry.club", read_only=True, allow_null=True)
+    price = serializers.DecimalField(
+        source="entry.price", max_digits=4, decimal_places=1, read_only=True
+    )
+    # `ChoiceField`, а не `CharField`: позиция обязана остаться перечислением в схеме, иначе
+    # сгенерированный Dart-клиент получил бы вместо `PositionEnum` голую строку.
+    position = serializers.ChoiceField(
+        source="entry.position", choices=Player.Position.choices, read_only=True
+    )
+    season_stats = PlayerSeasonStatsSerializer(read_only=True, allow_null=True)
+    points = serializers.IntegerField(
+        read_only=True,
+        allow_null=True,
+        help_text="Сумма очков за серию; null — на поле в серии не выходил.",
+    )
+    form = serializers.ListField(
+        child=serializers.IntegerField(allow_null=True),
+        read_only=True,
+        help_text=(
+            "Очки по последним турам серии, от раннего к позднему. Длина одинакова у всех "
+            "игроков, иначе спарклайны не сравнить; null в позиции тура — не играл."
+        ),
+    )
+    form_average = serializers.FloatField(
+        read_only=True,
+        allow_null=True,
+        help_text=(
+            "Среднее по сыгранным турам формы — число, по которому идёт сортировка `form`. "
+            "Отдаётся готовым, чтобы клиентский порядок не разошёлся с серверным на округлении."
+        ),
+    )
+    ownership = serializers.FloatField(
+        read_only=True,
+        allow_null=True,
+        help_text=(
+            "Доля команд серии, держащих игрока, в процентах; null — состав не собрал никто, "
+            "и доля не определена."
+        ),
+    )
+    availability = AvailabilitySerializer(read_only=True, allow_null=True)
 
 
 class SquadPlayerSerializer(serializers.ModelSerializer[FantasySquad]):

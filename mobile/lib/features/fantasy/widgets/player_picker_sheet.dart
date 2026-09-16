@@ -308,6 +308,15 @@ class _ClubFilter extends StatelessWidget {
 class _SortFilter extends StatelessWidget {
   const _SortFilter({required this.sort, required this.onChanged});
 
+  /// Порядки, которые шит предлагает сегодня.
+  ///
+  /// Контракт с этапа 5 недели 8 знает ещё очки, форму и владение, но в
+  /// строке шита их пока не видно. Предложи порядок, результата которого
+  /// пользователю не показывают, — и список перестроится без видимой
+  /// причины. Включаются этапом 6 вместе с самими полями строки и их
+  /// подписями в ARB.
+  static const List<Sort> _offered = [Sort.minusPrice, Sort.price, Sort.name];
+
   final Sort sort;
   final ValueChanged<Sort> onChanged;
 
@@ -318,12 +327,20 @@ class _SortFilter extends StatelessWidget {
       Sort.minusPrice => l10n.fantasySortPriceDesc,
       Sort.price => l10n.fantasySortPriceAsc,
       Sort.name => l10n.fantasySortName,
+      // Подписи у этих порядков появятся вместе с полями,
+      // по которым они сортируют.
+      Sort.minusPoints ||
+      Sort.points ||
+      Sort.minusForm ||
+      Sort.form ||
+      Sort.minusOwnership ||
+      Sort.ownership ||
       Sort.$unknown => l10n.unknownCode,
     };
 
     return MenuAnchor(
       menuChildren: [
-        for (final option in Sort.$valuesDefined)
+        for (final option in _offered)
           MenuItemButton(
             onPressed: () => onChanged(option),
             child: Text(label(option)),

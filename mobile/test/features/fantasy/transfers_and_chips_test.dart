@@ -7,6 +7,7 @@ import 'package:qfl/api/models/token_pair.dart';
 import '../../support/app_harness.dart';
 import '../../support/fake_analytics.dart';
 import '../../support/fake_backend.dart';
+import '../../support/fixtures.dart';
 
 const _myTeamPath = '/api/v1/fantasy/my-team/';
 const _pricesPath = '/api/v1/fantasy/players/';
@@ -64,6 +65,7 @@ Map<String, Object?> _price(int id) => {
   },
   'price': '5.0',
   'position': _position(id),
+  ...emptyPriceShowcase,
 };
 
 /// Команда с собранным составом; [chip] — фишка открытого тура.
@@ -105,6 +107,7 @@ Map<String, Object?> _series({bool wildcard = false}) => {
   'end_round': 30,
   'budget': '100.0',
   'wildcard_available': wildcard,
+  'injuries_supported': false,
   'current_round': null,
   // Туры серии: их список нужен ленте выбора тура на экране очков (§4.3).
   // Здесь один — экран очков эти тесты не открывают, а разбор ответа

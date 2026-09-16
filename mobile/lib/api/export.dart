@@ -7,6 +7,7 @@ export 'clients/v1_client.dart';
 // Data classes
 export 'models/api_error.dart';
 export 'models/apple_sign_in.dart';
+export 'models/availability.dart';
 export 'models/chip.dart';
 export 'models/chip_enum.dart';
 export 'models/config.dart';

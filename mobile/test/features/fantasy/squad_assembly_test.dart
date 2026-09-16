@@ -30,6 +30,14 @@ PlayerPrice _price(
   ),
   price: price,
   position: position,
+  // Поля витрины выбора (этап 5 недели 8) здесь пусты намеренно:
+  // этот набор проверяет не их.
+  seasonStats: null,
+  points: null,
+  form: const [],
+  formAverage: null,
+  ownership: null,
+  availability: null,
 );
 
 /// Пятнадцать по составу §4.1 (2-5-5-3), каждый из своего клуба.

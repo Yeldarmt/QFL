@@ -7,6 +7,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
+from django.db.models import Sum
+
 from apps.fantasy.models import FantasyRound, FantasySeries, PlayerRoundPoints
 
 
@@ -23,6 +27,47 @@ def points_by_player(fantasy_round: FantasyRound) -> dict[int, int]:
     return dict(
         PlayerRoundPoints.objects.filter(round=fantasy_round).values_list("player_id", "points")
     )
+
+
+def series_points(series: FantasySeries, player_ids: list[int] | None = None) -> dict[int, int]:
+    """Сумма очков игрока за всю серию: `player_id → очки`.
+
+    Это то число, по которому игрока сравнивают перед покупкой (решение kickoff этапа 5
+    недели 8): очки одного тура говорят о туре, а не об игроке, и пропустивший последний тур
+    бомбардир выглядел бы по ним пустым.
+
+    Игрока, ни разу не выходившего на поле в серии, в результате нет вовсе — по той же
+    причине, что и в `points_by_player`: витрина показывает прочерк, а ноль означал бы
+    сыгранные туры без единого начисления.
+    """
+    rows = PlayerRoundPoints.objects.filter(round__series=series)
+    if player_ids is not None:
+        rows = rows.filter(player_id__in=player_ids)
+    # `order_by()` сбрасывает `Meta.ordering` модели: иначе её поля уехали бы в `GROUP BY` и
+    # разбили бы сумму на строки по турам вместо одной на игрока (та же грабля, что в
+    # `ownership.ownership`).
+    return {
+        row["player_id"]: row["total"]
+        for row in rows.order_by().values("player_id").annotate(total=Sum("points"))
+    }
+
+
+def form_average(form: Sequence[int | None]) -> float | None:
+    """Среднее по турам, в которых игрок ВЫХОДИЛ на поле, или `None`, если не выходил ни разу.
+
+    Число, по которому сортируется форма (решение kickoff этапа 5 недели 8). Туры с `None`
+    в него не входят: `None` означает «не играл», и подставь вместо него ноль — игрок,
+    пропустивший туры по травме, провалился бы в сортировке за недели до того, как травму
+    снимут, хотя о его игре это не говорит ничего.
+
+    Округление до десятой — не косметика: клиент сортирует тот же список по этому же полю
+    (§8, шит выбора), и сортируй сервер по полной дроби, а клиент по показанной — порядки
+    разошлись бы на равных с виду значениях.
+    """
+    played = [points for points in form if points is not None]
+    if not played:
+        return None
+    return round(sum(played) / len(played), 1)
 
 
 def form_rounds(series: FantasySeries) -> list[FantasyRound]:
