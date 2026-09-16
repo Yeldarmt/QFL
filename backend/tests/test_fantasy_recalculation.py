@@ -419,14 +419,18 @@ def test_writing_totals_does_not_grow_with_the_number_of_teams(
     автозамены и капитана не посчитать, — два запроса этапа 5 (фишки команд этого тура и
     штрафы за трансферы) и один запрос этапа 6 недели 5: сумма ручных корректировок. Все
     пять читаются один раз на тур, а не на команду; корректировки — агрегатом, а не строкой
-    на команду, именно поэтому потолок не пришлось поднимать.
+    на команду, именно поэтому потолок под них поднимать не пришлось.
+
+    Потолок поднят с 24 до 26 на этапе 3 недели 8: очки игрока за тур пишутся удалением и
+    одной групповой вставкой. Оба запроса — на тур, и свойство, ради которого тест написан,
+    они не трогают: на двенадцати командах и на двадцати четырёх их по-прежнему два.
     """
     FantasyRoundMatch.objects.create(round=fantasy_round, match=match)
     player = squad.add(home_team, Player.Position.MIDFIELDER)
     for _ in range(12):
         fantasy_team_factory(fantasy_round, (player,))
 
-    with django_assert_max_num_queries(24):
+    with django_assert_max_num_queries(26):
         recalculate_round(fantasy_round)
 
     assert FantasyRoundScore.objects.filter(round=fantasy_round).count() == 12
@@ -434,7 +438,7 @@ def test_writing_totals_does_not_grow_with_the_number_of_teams(
     for _ in range(12):
         fantasy_team_factory(fantasy_round, (player,))
 
-    with django_assert_max_num_queries(24):
+    with django_assert_max_num_queries(26):
         recalculate_round(fantasy_round)
 
     assert FantasyRoundScore.objects.filter(round=fantasy_round).count() == 24

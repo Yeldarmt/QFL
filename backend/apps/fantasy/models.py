@@ -51,6 +51,13 @@ class FantasySeries(LocalizedNameModel, TimestampedModel):
     budget = models.DecimalField(max_digits=6, decimal_places=1)
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.DRAFT)
 
+    # Окно формы игрока: сколько последних туров показывать в карточке и в шите выбора.
+    # Поле серии, а не константа в коде и не ключ в `ScoringRules.rules`: это окно показа, а
+    # не коэффициент начисления, и §11 держит в правилах начисления только вторые. Смешай их
+    # в одном JSON — и «правила начисления меняются администратором без релиза» перестанет
+    # означать что-то определённое (решение kickoff этапа 3 недели 8).
+    form_rounds = models.PositiveSmallIntegerField(default=5)
+
     class Meta:
         verbose_name = "серия"
         verbose_name_plural = "серии"
@@ -63,6 +70,12 @@ class FantasySeries(LocalizedNameModel, TimestampedModel):
             models.CheckConstraint(
                 condition=models.Q(end_round__gte=models.F("start_round")),
                 name="fantasyseries_rounds_ordered",
+            ),
+            # Нулевая глубина формы не ошибка ввода, а тихая пропажа: форма исчезла бы у
+            # всех игроков серии, и выглядело бы это как «никто не играл». Констрейнт, а не
+            # валидатор, — по образцу `playerprice_positive`: он переживает и код в обход формы.
+            models.CheckConstraint(
+                condition=models.Q(form_rounds__gte=1), name="fantasyseries_form_rounds_positive"
             ),
         ]
 
@@ -493,6 +506,56 @@ class FantasyPointsEntry(TimestampedModel):
 
     def __str__(self) -> str:
         return f"{self.rule_code}: {self.points}"
+
+
+class PlayerRoundPoints(TimestampedModel):
+    """Очки игрока за тур — независимо от того, держит ли его хоть одна команда (§4.1).
+
+    Отдельная сущность, а не выборка по `FantasyPointsEntry`, потому что та висит на
+    фэнтези-команде: в `award_round_points` награды разворачиваются по владельцам, и у
+    игрока, которого не держит никто, строк не появляется вовсе (решение недели 5 — пустое
+    поле в прайс-листе честнее нуля). Шиту выбора и карточке нужно обратное: очки за тур
+    есть у каждого, кто выходил на поле, и именно по ним игрока сравнивают перед покупкой.
+
+    Считается ровно из того же `round_awards`, что и командные начисления, в том же
+    пересчёте: числа по всем игрокам там уже есть и до этой сущности просто выбрасывались.
+    Второй источник правды поэтому не заводится — заводится второй приёмник одного и того же.
+
+    Хранится итог за тур, а не построчная расшифровка по правилам (решение kickoff этапа 3):
+    для своей команды расшифровку даёт `FantasyPointsEntry`, а чужому игроку в шите достаточно
+    числа. Отсюда же двойной тур: два матча игрока в одном туре складываются в одно число —
+    форму и сортировку интересует тур целиком, а не его половины.
+
+    Отменённые после VAR награды в итог не входят, ровно как в итоге команды
+    (`recalculation._write_scores` фильтрует `is_voided=False`). Иначе очки игрока и очки
+    держащей его команды разошлись бы по построению, а §4.3 ставит метрикой доверия ноль
+    расхождений.
+
+    Строки нет вовсе у того, кто в туре на поле не выходил: ноль означает «сыграл и ничего не
+    заработал», и подменять им «не играл» значит врать в форме. У сыгравшего вничью с нулём
+    строка есть и равна нулю.
+    """
+
+    round = models.ForeignKey(FantasyRound, on_delete=models.CASCADE, related_name="player_points")
+    player = models.ForeignKey(
+        "catalog.Player", on_delete=models.PROTECT, related_name="round_points"
+    )
+    points = models.SmallIntegerField()
+
+    class Meta:
+        verbose_name = "очки игрока за тур"
+        verbose_name_plural = "очки игроков за тур"
+        ordering = ["round", "-points"]
+        # Форма читается по игроку через последние туры — это и есть порядок полей индекса.
+        indexes = [models.Index(fields=["player", "round"])]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["round", "player"], name="playerroundpoints_unique_player"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.player_id} в туре {self.round_id}: {self.points}"
 
 
 class FantasyRoundScore(TimestampedModel):

@@ -28,6 +28,7 @@ from apps.fantasy.models import (
     FantasyRound,
     FantasySquad,
     PlayerPrice,
+    PlayerRoundPoints,
 )
 from apps.fantasy.rules import points_for
 from apps.ingest.aggregation import (
@@ -384,6 +385,10 @@ def award_round_points(
     вычисляются заново вместе с остальными (см. `Award.is_voided`) — беречь от удаления
     нечего, и результат остаётся функцией от данных при любом числе запусков.
 
+    Тем же проходом пишутся очки игрока за тур (`PlayerRoundPoints`): награды по всем
+    игрокам здесь уже посчитаны, и до этапа 3 недели 8 те из них, кого не держит ни одна
+    команда, просто выбрасывались фан-аутом по владельцам ниже.
+
     Статусы тура и итог команды считает `recalculation.recalculate_round`: здесь только
     начисления, чтобы слой «награды → строки» оставался проверяемым отдельно.
 
@@ -413,4 +418,33 @@ def award_round_points(
     ]
     FantasyPointsEntry.objects.filter(round=fantasy_round).delete()
     FantasyPointsEntry.objects.bulk_create(entries)
+    _write_player_points(fantasy_round, round_result)
     return AwardedRound(entries=len(entries), appeared=round_result.appeared)
+
+
+def _write_player_points(fantasy_round: FantasyRound, round_result: RoundAwards) -> None:
+    """Очки каждого игрока за тур — из тех же наград, что и начисления команд.
+
+    Набор строк задаётся теми, кто выходил на поле, а не теми, у кого есть награды: игрок,
+    отыгравший без единого начисления, обязан получить честный ноль, а не пропасть из формы.
+    Наоборот тоже: награда игрока, которого нет в `appeared`, свои очки не теряет — сумма
+    ведётся по наградам, а появления лишь задают нижнюю границу набора.
+
+    Отменённое по VAR не складывается: см. докстроку `PlayerRoundPoints`.
+
+    Прошлые строки тура удаляются перед записью — той же причины, что и у начислений выше:
+    результат обязан остаться функцией от данных при любом числе запусков.
+    """
+    totals: dict[int, int] = dict.fromkeys(round_result.appeared, 0)
+    for award in round_result.awards:
+        if award.is_voided:
+            continue
+        totals[award.player_id] = totals.get(award.player_id, 0) + award.points
+
+    PlayerRoundPoints.objects.filter(round=fantasy_round).delete()
+    PlayerRoundPoints.objects.bulk_create(
+        [
+            PlayerRoundPoints(round=fantasy_round, player_id=player_id, points=points)
+            for player_id, points in totals.items()
+        ]
+    )
