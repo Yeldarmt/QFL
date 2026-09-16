@@ -155,6 +155,12 @@ class MatchEvent(TimestampedModel):
         # Как её начислять, решает заказчик (DESIGN-QUESTIONS.md, гейт недели 4);
         # хранить надо независимо от этого решения.
 
+    # Что считается удалением с поля — одно определение на проект, как `Match.LIVE_STATUSES`.
+    # Копий было две (`ingest/aggregation.py` и `scripts/audit_minutes.py`), третьей стала бы
+    # готовность игрока к туру. Забытая вторая жёлтая в любой из них означала бы, что минуты,
+    # дисквалификация и статистика сезона считают разное по одному протоколу матча.
+    DISMISSAL_TYPES = (EventType.RED_CARD, EventType.SECOND_YELLOW)
+
     match = models.ForeignKey(Match, on_delete=models.CASCADE, related_name="events")
     team = models.ForeignKey(Team, on_delete=models.PROTECT, related_name="events")
     player = models.ForeignKey(Player, on_delete=models.PROTECT, related_name="events")

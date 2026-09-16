@@ -37,7 +37,6 @@ from scripts.probe_source import CACHE_DIR, match_payloads  # noqa: E402
 
 FULL_TIME_MINUTE = 90
 CLEAN_SHEET_MINUTES = 60
-DISMISSAL_TYPES = (MatchEvent.EventType.RED_CARD, MatchEvent.EventType.SECOND_YELLOW)
 
 
 def _intervals(
@@ -52,7 +51,7 @@ def _intervals(
             left[key] = event.minute
             if event.related_player_number is not None:
                 entered[(event.team_external_id, event.related_player_number)] = event.minute
-        elif event.event_type in DISMISSAL_TYPES:
+        elif event.event_type in MatchEvent.DISMISSAL_TYPES:
             left[key] = event.minute
 
     intervals: dict[tuple[str, int], tuple[int, int]] = {}
