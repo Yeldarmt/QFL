@@ -516,7 +516,7 @@ class _PlayerRowState extends State<_PlayerRow> {
                   AppSpacing.lg,
                   0,
                   AppSpacing.lg,
-                  AppSpacing.md,
+                  AppSpacing.xs,
                 ),
                 child: _Metrics(price: price),
               ),
@@ -569,6 +569,18 @@ class _MissesRound extends StatelessWidget {
 }
 
 /// Очки, форма и владение в строке списка.
+/// Показатели строки: очки за тур, форма и доля владения.
+///
+/// Иконка со значением, без словесной подписи — решение заказчика от
+/// 2026-09-17, принятое просмотром обоих видов на телефоне. Со подписями
+/// строка выходила вдвое выше, и на экран помещалось 4,5 игрока вместо 5,5:
+/// три казахские подписи в строку телефона не встают («Таңдау үлесі» вдвое
+/// длиннее «Ұпай»), и значения уезжали на вторую строку под каждым числом.
+/// Подпись при этом не потеряна — её несёт `Semantics` (см. `_Metric`).
+///
+/// Под плиткой, а не в её подзаголовке: там на показатели остаётся 159
+/// пикселей из 411 (логотип слева, цена с шевроном справа), и три значения в
+/// них не помещаются — тест ширины телефона поймал переполнение на 42 пикселя.
 class _Metrics extends StatelessWidget {
   const _Metrics({required this.price});
 
@@ -582,27 +594,25 @@ class _Metrics extends StatelessWidget {
     final form = price.formAverage;
     final ownership = price.ownership;
 
-    // `Wrap`, а не `Row`: три подписи со значениями в строку телефона не
-    // помещаются на казахском («Таңдау үлесі» вдвое длиннее «Очки»), а
-    // обрезать показатель многоточием значило бы показать «12,3 …» вместо
-    // доли. Не влезло — уезжает на вторую строку.
-    return Wrap(
+    return Row(
       spacing: AppSpacing.lg,
-      runSpacing: AppSpacing.xs,
       children: [
+        // Прочерк, а не ноль: «не выходил на поле» и «сыграл и не заработал» —
+        // разные утверждения, и контракт различает их намеренно.
         _Metric(
+          icon: Icons.sports_score,
           label: l10n.fantasyPickPointsLabel,
-          // Прочерк, а не ноль: «не выходил на поле» и «сыграл и не заработал»
-          // — разные утверждения, и контракт различает их намеренно.
           value: points == null
               ? l10n.valueMissing
               : plainPoints(points, locale),
         ),
         _Metric(
+          icon: Icons.show_chart,
           label: l10n.fantasyPickFormLabel,
           value: form == null ? l10n.valueMissing : averagePoints(form, locale),
         ),
         _Metric(
+          icon: Icons.groups_outlined,
           label: l10n.fantasyPickOwnershipLabel,
           value: ownership == null
               ? l10n.valueMissing
@@ -613,14 +623,20 @@ class _Metrics extends StatelessWidget {
   }
 }
 
-/// Показатель строки: значение и подпись под ним.
+/// Показатель строки: иконка со значением.
 ///
-/// Подпись и значение стоят отдельными `Text`, а не склеиваются в одну строку:
-/// склейка `'$label $value'` — это пунктуация и порядок слов, зашитые мимо ARB
-/// (та же причина, по которой заведён `FactRow`).
+/// Подпись уходит в `Semantics`, а не исчезает: без неё скринридер прочитал бы
+/// «12,3 %», не сказав, чья это доля, — иконку он озвучить не может. Текстом на
+/// экране подписи не стоят по решению заказчика о высоте строки (см.
+/// `_Metrics`), и берутся они по-прежнему из ARB, а не склеиваются здесь.
 class _Metric extends StatelessWidget {
-  const _Metric({required this.label, required this.value});
+  const _Metric({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
 
+  final IconData icon;
   final String label;
   final String value;
 
@@ -628,18 +644,22 @@ class _Metric extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(value, style: theme.textTheme.labelLarge),
-        Text(
-          label,
-          style: theme.textTheme.labelSmall?.copyWith(
+    return Semantics(
+      label: label,
+      value: value,
+      excludeSemantics: true,
+      child: Row(
+        spacing: AppSpacing.xs,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            icon,
+            size: AppSizes.rowMarkIcon,
             color: theme.colorScheme.onSurfaceVariant,
           ),
-        ),
-      ],
+          Text(value, style: theme.textTheme.labelMedium),
+        ],
+      ),
     );
   }
 }

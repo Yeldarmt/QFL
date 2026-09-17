@@ -1,6 +1,9 @@
+import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qfl/api/models/token_pair.dart';
+import 'package:qfl/core/cache/cache_database.dart';
+import 'package:qfl/core/widgets/data_age_banner.dart';
 import 'package:qfl/features/fantasy/widgets/assembly_field.dart';
 import 'package:qfl/features/fantasy/widgets/squad_field.dart';
 
@@ -124,6 +127,7 @@ Future<void> _open(
   WidgetTester tester,
   FakeBackend backend, {
   FakeAnalytics? analytics,
+  CacheDatabase? database,
   Size canvas = const Size(900, 2200),
 }) async {
   // Холст по умолчанию выше телефонного: и поле, и лист выбора — списки, а они
@@ -140,6 +144,10 @@ Future<void> _open(
     tokens: _tokens,
     now: () => _now,
     analytics: analytics,
+    // База кеша задаётся снаружи там, где проверяется ПЕРЕЖИВАНИЕ перезапуска:
+    // без неё каждый `pumpApp` поднимает свою, и «холодный старт на тёплом
+    // кеше» оказывается стартом на пустом.
+    database: database,
   );
   await tester.tap(find.text('Фэнтези').last);
   await tester.pumpAndSettle();
@@ -352,7 +360,16 @@ void main() {
       expect(find.text('42'), findsOneWidget);
       expect(find.textContaining('6,5'), findsOneWidget);
       expect(find.textContaining('12,3'), findsOneWidget);
-      expect(find.text('Ұпай'), findsNWidgets(2));
+      // Подписи показателей текстом на экране не стоят — решение заказчика от
+      // 2026-09-17 о высоте строки: со подписями на экран помещалось 4,5
+      // игрока вместо 5,5. Потерей перевода это не стало, и проверяется здесь
+      // именно это: подпись из ARB несёт семантика, и скринридер читает «Ұпай:
+      // 42», а не голое «42».
+      expect(find.text('Ұпай'), findsNothing);
+      expect(
+        tester.getSemantics(find.text('42')),
+        matchesSemantics(label: 'Ұпай', value: '42'),
+      );
       // У второго игрока сведений нет вовсе — три прочерка вместо трёх нулей:
       // ноль в очках означал бы «сыграл и ничего не заработал».
       expect(find.text('—'), findsNWidgets(3));
@@ -486,6 +503,42 @@ void main() {
       );
     },
   );
+
+  testWidgets('прайс-лист не ответил — шит показывает кеш с плашкой времени', (
+    tester,
+  ) async {
+    // Критерий этапа 6, до недели 8 не проверявшийся ничем.
+    //
+    // Падает здесь ТОЛЬКО прайс-лист, а не вся сеть, и это не упрощение
+    // задачи: при выключенной сети целиком до шита не дойти вовсе — «Моя
+    // команда» кеша не имеет (решение kickoff недели 6), и экран фэнтези
+    // встаёт на отказе загрузки раньше, чем откроется лист. Проверено
+    // рантайм-прогоном этапа 7 и отдельно этим же тестом с `offline = true`;
+    // вопрос вынесен заказчику. Здесь проверяется то, за что отвечает сам
+    // шит: данные из кеша он показывает и честно помечает их несвежими.
+    //
+    // Старт холодный: провайдер прайс-листа живёт, пока живёт приложение, и
+    // закрытие листа его не роняет — переоткрытие шита отдаёт то, что уже в
+    // памяти, и плашке взяться неоткуда.
+    final backend = _backend();
+    final database = CacheDatabase(NativeDatabase.memory());
+    addTearDown(database.close);
+
+    await _open(tester, backend, database: database);
+    await _openSlot(tester, 0);
+    expect(find.byType(DataAgeBanner), findsNothing);
+
+    await tester.tap(find.byTooltip('Болдырмау'));
+    await tester.pumpAndSettle();
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    backend.failing.add(_pricesPath);
+    await _open(tester, backend, database: database);
+    await _openSlot(tester, 0);
+
+    expect(find.byType(DataAgeBanner), findsOneWidget);
+    expect(find.text('Игрок Номер1'), findsOneWidget);
+  });
 
   testWidgets('шит верстается на ширине телефона, а не только на холсте', (
     tester,
