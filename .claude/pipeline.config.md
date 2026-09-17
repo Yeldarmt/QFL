@@ -5,7 +5,7 @@
 - slug: QPL
 - stack: полиглот-монорепо — Django 5.2 / DRF / drf-spectacular / Celery / PostgreSQL 16 / Redis (backend) · Nuxt 3.21 / Vue 3 / TS (landing) · Flutter 3 / Dart 3 / Riverpod (mobile, появится на W3)
 - package_manager: pip + requirements/*.txt (backend) · yarn 4.13 nodeLinker=node-modules (landing) · pub (mobile)
-- main_branch: main   # PR-таргет; merge-base для дифа. Remote пока нет — пуш вручную.
+- main_branch: main   # PR-таргет; merge-base для дифа. Remote — `origin` (github.com:Yeldarmt/QFL), PR через `gh`.
 - ТЗ: ~/Desktop/QFL_TZ_v3_final.md (v3.0). Ядро продукта — фэнтези (§4), справочная часть — обвязка.
 - Маппинг работы: неделя ТЗ §10 = тикет `QFL-W<N>` (одна задача = один PR), пункт чеклиста недели = этап.
 
@@ -18,28 +18,30 @@
 
 - dev: make up                 # web(8000) + worker + beat + postgres + redis; логи — make logs
 - build: docker compose build   # для landing: cd landing && yarn build
-- lint: docker compose exec -T web sh -c "ruff check . && ruff format --check ."   # baseline: 0
-- type_check: docker compose exec -T web mypy .   # baseline: 0 (замерено 2026-09-01, strict, 162 файла)
-- test: docker compose exec -T web pytest         # baseline: 549 passed (замерено 2026-09-01, ~2 мин)
+- lint: docker compose exec -T web sh -c "ruff check . && ruff format --check ."   # baseline: 0, 210 файлов
+- type_check: docker compose exec -T web mypy .   # baseline: 0 (замерено 2026-09-17 на main, strict, 210 файлов)
+- test: docker compose exec -T web pytest         # baseline: 877 passed (замерено 2026-09-17 на main, ~2,5 мин)
 - migrations_check: docker compose exec -T web python manage.py makemigrations --check --dry-run
 - schema: make schema          # OpenAPI → docs/openapi.yaml, источник правды контракта
-- gen_api: make gen-api        # Dart-клиент из OpenAPI; реализуется на W3
+- gen_api: make gen-api        # Dart-клиент из OpenAPI; менял сериализатор — перегенерируй в том же PR (§11)
 
 Per-context:
 | Контекст | lint | type_check | test | build |
 |---|---|---|---|---|
-| backend | `ruff check . && ruff format --check .` | `mypy .` (strict, baseline 0) | `pytest` | `docker compose build` |
+| backend | `ruff check . && ruff format --check .` | `mypy .` (strict, baseline 0, 210 файлов) | `pytest` (baseline 877) | `docker compose build` |
 | landing | — (eslint в проекте нет) | `cd landing && yarn typecheck` (`vue-tsc`, baseline 0; заодно проверяет полноту трёх локалей) | — | `cd landing && yarn generate` |
-| mobile | `flutter analyze` (very_good_analysis, baseline 0 issues) | входит в analyze | `flutter test` (baseline 175 passed, 1 skipped, замерено 2026-09-01) | `flutter build` |
+| mobile | `flutter analyze` (very_good_analysis, baseline 0 issues) | входит в analyze | `flutter test` (baseline 542 passed, 1 skipped, замерено 2026-09-17 на main) | `flutter build` |
 
 ⚠ Монорепо полиглотное: единого скрипта, покрывающего все контексты, НЕТ — прогоняй команды того контекста, который менял этап. Молчаливый пропуск здесь возможен не через топологический порядок, а через «проверил backend, а менял landing».
 
 ## Dev server
 - url: http://localhost:8000          # Django: /api/docs/ (Swagger), /admin/, /api/v1/
-- url_landing: http://localhost:3000  # cd landing && yarn dev — поднимать только на W7
+- url_landing: http://localhost:3000  # cd landing && yarn dev
 - url_mobile_web: http://localhost:5001  # cd mobile && flutter run -d web-server --web-port=5001 — порт пиним, иначе devtools-verify не знает адрес. 5000 занят: на macOS его слушает AirPlay Receiver (ControlCenter), и старый процесс продолжает отвечать 200 после «перезапуска» — грабля этапа 6 недели 7
 - Держит dev-сервер оркестратор, субагент devtools-verify только подключается.
-- Flutter: Chrome DevTools MCP видит только web. Для рантайм-проверки экранов приложения — `flutter run -d chrome --web-port=5000` (web-таргет включён, `mobile/web/` на месте) либо ручная проверка на симуляторе/iPhone.
+- Flutter: Chrome DevTools MCP видит только web, и браузерный MCP занят другим проектом — экраны приложения проверяются на эмуляторе/симуляторе, не через devtools-verify.
+- Рантайм-прогон мобильного сценария автоматизирован с W8: `mobile/test_driver/integration_test.dart` + сценарий в `mobile/integration_test/`, запуск `flutter drive` на `qfl_pixel` (Android) и iPhone 17 (iOS). Готовый рецепт со стендом, входом без SMS и сбросом лимитов — `.claude/tasks/QFL-W8/TEST-PLAN.md`; пара «номер — код» берётся из переменных окружения, в файлы репозитория не выписывается.
+- Известное ограничение: `takeScreenshot` пакета `integration_test` на iOS отдаёт белый лист (Impeller), и симулятор перекрывает прогон системным запросом push-разрешения — визуальная проверка iOS остаётся ручной.
 
 ## Design sources of truth (figma-compare / figma-spec)
 - design_source: **none** # TODO: подтвердить. Figma-файла у задачи нет — ТЗ описывает экраны текстом (§8).
@@ -64,21 +66,24 @@ Per-context:
 
 ## Code layout (dedup audit / feature-checker)
 - backend_apps: backend/apps/{accounts,catalog,matches,standings,devices,providers,ingest,fantasy}/
-- services: backend/apps/<app>/services/ — бизнес-логика (во вьюхах DRF её быть не должно, §11)
+- services: backend/apps/<app>/<предмет>.py — бизнес-логика модулем рядом с моделями
+  (`fantasy/{lineup,scoring,ownership,price_list,...}.py`). Директории `services/` в репозитории
+  НЕТ ни у одного приложения — не заводи её под новую задачу, следуй соседям. Правило §11
+  остаётся: во вьюхах DRF бизнес-логики быть не должно.
 - providers: backend/apps/providers/ — `DataProvider` (ABC) + `MockProvider`/`ScraperProvider`/`SotaProvider`, `ProviderCapabilities`; DTO — dataclass, не модели Django
 - mappers: backend/apps/ingest/mappers.py — граница, за которую специфика внешнего источника не проникает
 - tasks: backend/apps/<app>/tasks.py — Celery-задачи (расписание §6.4)
 - settings: backend/config/settings/{base,dev,prod}.py
 - api_root: backend/config/api_urls.py → /api/v1/ (ломающее изменение = /api/v2)
 - tests: backend/tests/ + backend/apps/<app>/tests/
-- mobile (с W3): mobile/lib/{core,features,l10n}/ — Riverpod-провайдеры, Drift-кеш, go_router
+- mobile: mobile/lib/{core,features,l10n}/ — Riverpod-провайдеры, Drift-кеш, go_router
 - landing: landing/{app.vue,pages,components}/
-- reuse_baseline: — (greenfield; с W2 эталоном становится уже написанный backend)
+- reuse_baseline: уже написанные backend/apps/ и mobile/lib/ — восемь недель кода, эталон для дедуп-пасса
 
 ## Platforms / related repos
 - backend: this repo — backend/
 - landing: this repo — landing/
-- mobile: this repo — mobile/ (Flutter SDK не установлен; ставится на W3)
+- mobile: this repo — mobile/ (Flutter SDK стоит; Android-эмулятор `qfl_pixel`, iOS Simulator iPhone 17)
 - Внешний источник данных: kffleague.kz (этап 0, парсинг) → SOTA/КФФ API (этап 1), переключение через `QFL_DATA_PROVIDER`
 
 ## Conventions
@@ -91,5 +96,7 @@ Per-context:
   - секреты и ассеты (`.env`, `google-services.json`, логотипы, фото игроков) в репозиторий не попадают.
 
 ## Гейты задачи (из ТЗ)
-- W4 (движок очков) НЕ начинается, пока заказчик не подтвердил правила начисления по итогам `docs/data-audit.md` (§10, неделя 1).
-- Открытые вопросы §12 — SMS-провайдер (W5), кто выставляет цены игроков (W5), название серии, число оставшихся туров → Wildcard (W4), юрист по РК (до публичного релиза).
+Снятые гейты не перечисляются — только то, что ещё может остановить работу.
+- 🔴 **Внешний источник отвечает 403 на `QFL-bot/0.1`** (появилось между 2026-08-28 и 2026-09-15; тот же путь обычным `curl` отдаёт 200 — фильтр по User-Agent). Подмену идентификатора не делаем: это обход защиты чужого ресурса, а продукт идёт на показ его владельцу. Разблокировка — письмо в КФФ, текст в `.claude/tasks/QFL-W8/checks/stage-1-feed-audit.md` §5, отправляет заказчик. **Боевой ingest недели 11 без этого встанет.**
+- **Фэнтези без сети не работает by design:** у «Моей команды» нет кеша (решение W6), поэтому до витрины выбора игрока без сети не добраться. Кеш справочной части при этом есть. Развилка «дать кеш или переформулировать критерий» вынесена заказчику — `.claude/tasks/QFL-W8/checks/stage-7-dod.md` §4.
+- Открытые вопросы §12 — юрист по РК (до публичного релиза), носитель казахского для двух терминов-заимствований («Форма», «Дисквалификация»).
