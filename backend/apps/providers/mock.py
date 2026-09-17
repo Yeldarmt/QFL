@@ -5,6 +5,11 @@
 Пустой конструктор берёт фикстуры; явные аргументы позволяют тестам подставить свои данные.
 """
 
+from dataclasses import replace
+
+from django.conf import settings
+
+from apps.providers import stand_media
 from apps.providers.base import (
     PREMIER_LEAGUE_SLUG,
     DataProvider,
@@ -91,7 +96,7 @@ class MockProvider(DataProvider):
             raise ProviderPageMissingError(f"клуба {external_id} нет в фикстурах") from None
 
     def get_squad(self, external_id: str) -> list[PlayerDTO]:
-        return list(self._squads.get(external_id, []))
+        return [_with_stand_photos(player) for player in self._squads.get(external_id, [])]
 
     def get_player_stats(self, season: int) -> list[PlayerStatsDTO]:
         return [stats for stats in self._player_stats if stats.season == season]
@@ -101,3 +106,28 @@ class MockProvider(DataProvider):
 
     def get_match_ids(self) -> list[int]:
         return sorted(int(match.external_id) for match in self._matches)
+
+
+def _with_stand_photos(player: PlayerDTO) -> PlayerDTO:
+    """Подставляет игроку фото стенда, если стенд включён настройкой.
+
+    Только состав клуба, как и у настоящего источника: заявка на матч фото не трогает
+    (решение 3 kickoff этапа 2 недели 9) — иначе одно и то же поле перещёлкивалось бы между
+    вариантами картинки на каждом прогоне ingest.
+
+    Пустая настройка (бой, тесты, обычная разработка) оставляет DTO нетронутым: выдуманные
+    ссылки в контракте боя были бы ложью, а не удобством.
+    """
+    base = settings.QFL_MOCK_MEDIA_BASE_URL.rstrip("/")
+    if not base:
+        return player
+    # Косые черты срезаются с обеих сторон, а не берутся как есть: Django приводит `MEDIA_URL`
+    # к виду `/media/` независимо от того, как настройка написана в `base.py`, и наивная
+    # склейка давала `host//media/...`.
+    media = settings.MEDIA_URL.strip("/")
+    avatar, large = stand_media.photo_paths(player.external_id)
+    return replace(
+        player,
+        photo_url_avatar=f"{base}/{media}/{avatar}",
+        photo_url_large=f"{base}/{media}/{large}",
+    )

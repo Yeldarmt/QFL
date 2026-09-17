@@ -6,11 +6,11 @@ import 'package:qfl/core/football/points_format.dart';
 import 'package:qfl/core/l10n/enum_labels.dart';
 import 'package:qfl/core/money/money.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
-import 'package:qfl/core/widgets/club_logo.dart';
 import 'package:qfl/core/widgets/data_age_banner.dart';
 import 'package:qfl/core/widgets/fact_row.dart';
 import 'package:qfl/core/widgets/load_failure_view.dart';
 import 'package:qfl/core/widgets/notice_card.dart';
+import 'package:qfl/core/widgets/player_avatar.dart';
 import 'package:qfl/core/widgets/scrollable_status.dart';
 import 'package:qfl/core/widgets/section_title.dart';
 import 'package:qfl/core/widgets/status_view.dart';
@@ -460,16 +460,11 @@ class _PlayerRowState extends State<_PlayerRow> {
                 // и про скринридер — нажатие уже снято выше.
                 enabled: refusal == null,
                 isThreeLine: missesRound,
-                // `ClubLogo`, а не голая монограмма: логотип приходит
-                // ссылкой в `PlayerPrice.club`, и рубильник §5.2 знает
-                // только он. Монограмму он показывает сам — выключенным
-                // флагом, пустой ссылкой и не загрузившейся картинкой.
-                leading: ClubLogo(
-                  name: club?.name ?? price.player.lastName,
-                  logoUrl: club?.logoUrl ?? '',
-                  colorHex: club?.primaryColor,
-                  size: AppSizes.clubLogoRow,
-                ),
+                // Лицо, а не логотип клуба (решение 1 kickoff этапа 3):
+                // строка про игрока, и в её знаке стоит он сам. Клуб из
+                // строки не пропал — он подписан названием ниже, и лимит
+                // «три из одного клуба» читается оттуда.
+                leading: PlayerAvatar(photoUrl: price.player.photoUrlAvatar),
                 title: Text(price.player.name),
                 subtitle: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,

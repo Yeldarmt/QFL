@@ -10,6 +10,7 @@ import 'package:qfl/core/widgets/club_logo.dart';
 import 'package:qfl/core/widgets/data_age_banner.dart';
 import 'package:qfl/core/widgets/fact_row.dart';
 import 'package:qfl/core/widgets/load_failure_view.dart';
+import 'package:qfl/core/widgets/player_avatar.dart';
 import 'package:qfl/core/widgets/status_view.dart';
 import 'package:qfl/features/catalog/catalog_providers.dart';
 import 'package:qfl/features/catalog/widgets/season_stats_table.dart';
@@ -106,6 +107,20 @@ class _Profile extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // Фото — над строками профиля и по центру: на этом экране оно сам
+        // предмет, а не знак при строке. Имя не подписывается — оно уже стоит
+        // в заголовке экрана.
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
+          child: Center(
+            child: PlayerAvatar(
+              // Крупный вариант, а не строчный: `photo_url_avatar` в 96
+              // пикселях был бы растянут вдвое из своего размера.
+              photoUrl: player.photoUrlLarge,
+              size: AppSizes.playerPhotoLarge,
+            ),
+          ),
+        ),
         ListTile(
           leading: ClubLogo(
             name: team.name,

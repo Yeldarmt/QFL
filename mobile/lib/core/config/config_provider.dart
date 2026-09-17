@@ -71,3 +71,15 @@ class ConfigController extends AsyncNotifier<Cached<Config>>
 final clubLogosEnabledProvider = Provider<bool>(
   (ref) => ref.watch(configProvider).value?.value.clubLogosEnabled ?? false,
 );
+
+/// Показывать ли фотографии игроков.
+///
+/// Рубильник того же рода, что [clubLogosEnabledProvider], и спрашивается у
+/// сервера по той же причине: показ чужих портретов — предмет договорённости с
+/// КФФ и открытый правовой вопрос §12, а выключать его надо будет настройкой
+/// деплоя, без релиза. Бэкенд при выключенном флаге не отдаёт ссылок вовсе, но
+/// клиент на это не полагается. Конфиг не доехал — фотографий нет, силуэт
+/// показывается сразу, а не после ответа.
+final playerPhotosEnabledProvider = Provider<bool>(
+  (ref) => ref.watch(configProvider).value?.value.playerPhotosEnabled ?? false,
+);
