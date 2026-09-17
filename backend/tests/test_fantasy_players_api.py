@@ -16,6 +16,7 @@ from django.test import Client
 from apps.catalog.models import Player, PlayerAvailability, Team
 from apps.fantasy.availability import Origin
 from apps.fantasy.models import FantasyRound, FantasySeries, PlayerPrice, PlayerRoundPoints
+from apps.fantasy.ownership import SeriesOwnership
 from apps.providers.capabilities import ALL_CAPABILITIES
 from apps.standings.models import PlayerSeasonStats
 
@@ -191,7 +192,10 @@ def test_row_carries_the_statistics_the_pick_is_made_on(
     PlayerAvailability.objects.create(
         player=striker, manual_status=PlayerAvailability.Status.INJURED, manual_note="Соғылу"
     )
-    fantasy_team_factory(fantasy_round, (striker,))
+    # Доля публикуется только с порога собравшихся команд — иначе она раскрывала бы их
+    # составы вместо подсказки; здесь проверяется полная строка, поэтому лига добрана.
+    for _ in range(SeriesOwnership.MIN_TEAMS):
+        fantasy_team_factory(fantasy_round, (striker,))
 
     rows = api.get(PATH).json()
 
@@ -255,7 +259,8 @@ def test_new_sorts_reach_the_service_and_stay_stable_on_ties(
     leader, second = series_roster[Player.Position.FORWARD][:2]
     PlayerRoundPoints.objects.create(round=fantasy_round, player=leader, points=11)
     PlayerRoundPoints.objects.create(round=fantasy_round, player=second, points=4)
-    fantasy_team_factory(fantasy_round, (second,))
+    for _ in range(SeriesOwnership.MIN_TEAMS):
+        fantasy_team_factory(fantasy_round, (second,))
 
     by_points = [row["player"]["id"] for row in api.get(PATH, {"sort": "-points"}).json()]
     by_form = [row["player"]["id"] for row in api.get(PATH, {"sort": "-form"}).json()]

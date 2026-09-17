@@ -19,6 +19,7 @@ from apps.catalog.models import Player, PlayerAvailability
 from apps.fantasy import price_list
 from apps.fantasy.availability import Origin
 from apps.fantasy.models import FantasyRound, FantasySeries, PlayerPrice, PlayerRoundPoints
+from apps.fantasy.ownership import SeriesOwnership
 from apps.standings.models import PlayerSeasonStats
 
 pytestmark = pytest.mark.django_db
@@ -62,7 +63,10 @@ def test_row_carries_everything_the_pick_is_made_on(
     )
     PlayerRoundPoints.objects.create(round=fantasy_round, player=striker, points=9)
     PlayerRoundPoints.objects.create(round=next_round, player=striker, points=3)
-    fantasy_team_factory(fantasy_round, (striker,))
+    # Команд ровно столько, сколько нужно для публикации доли: ниже порога она не отдаётся,
+    # и строка выглядела бы недособранной там, где проверяется её полнота.
+    for _ in range(SeriesOwnership.MIN_TEAMS):
+        fantasy_team_factory(fantasy_round, (striker,))
 
     row = _rows_by_player(price_list.rows(series, _prices(series, [striker])))[striker.pk]
 
@@ -182,7 +186,8 @@ def test_sorts_order_by_points_form_and_ownership(
     PlayerRoundPoints.objects.create(round=fantasy_round, player=grinder, points=6)
     PlayerRoundPoints.objects.create(round=next_round, player=grinder, points=6)
     PlayerRoundPoints.objects.create(round=next_round, player=spark, points=10)
-    fantasy_team_factory(fantasy_round, (spark,))
+    for _ in range(SeriesOwnership.MIN_TEAMS):
+        fantasy_team_factory(fantasy_round, (spark,))
     prices = _prices(series, [grinder, spark])
 
     by_points = price_list.rows(series, prices, sort="-points")
