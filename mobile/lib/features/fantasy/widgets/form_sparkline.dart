@@ -14,6 +14,10 @@ import 'package:qfl/core/theme/app_spacing.dart';
 /// провал результативности там, где игрока просто не было на поле. Ровно то же
 /// различие сервер держит в среднем по форме: оно считается по СЫГРАННЫМ турам.
 ///
+/// **Единственный сыгранный тур рисуется точкой.** В начале серии это вся
+/// форма, которая у игрока есть, и пустой разворот вместо неё читался бы как
+/// «данных нет» — при том что сервер их прислал.
+///
 /// Только в развороте карточки выбора, не в строке (решение kickoff этапа 6
 /// недели 8): в строке стоит среднее числом — то самое, по которому сортирует
 /// сервер, — и порядок списка объясняется видимым значением.
@@ -61,7 +65,7 @@ class _SparklinePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final played = points.whereType<int>().toList();
-    if (played.isEmpty || points.length < 2) return;
+    if (played.isEmpty) return;
 
     // Ноль всегда внутри шкалы: без него ломаная из одних положительных очков
     // прижималась бы к низу и читалась как падение к нулю, которого не было.
@@ -78,7 +82,12 @@ class _SparklinePainter extends CustomPainter {
       return bottom - (value - lowest) / span * (bottom - top);
     }
 
-    final step = size.width / (points.length - 1);
+    // Единственный тур серии: шагов между турами нет, делить ширину не на что —
+    // точка встаёт по центру.
+    final single = points.length == 1;
+    final step = single ? 0.0 : size.width / (points.length - 1);
+    double x(int index) => single ? size.width / 2 : index * step;
+
     final zero = y(0);
     canvas.drawLine(
       Offset(0, zero),
@@ -105,7 +114,7 @@ class _SparklinePainter extends CustomPainter {
         previous = null;
         continue;
       }
-      final current = Offset(index * step, y(value));
+      final current = Offset(x(index), y(value));
       if (previous != null) canvas.drawLine(previous, current, stroke);
       canvas.drawCircle(current, _dotRadius, dot);
       previous = current;

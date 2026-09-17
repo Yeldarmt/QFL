@@ -29,10 +29,19 @@ for number in (25, 29):
 Нужен только для рантайм-прогона. Работает исключительно при `DJANGO_DEBUG=true`: вне его пары
 игнорируются самим кодом (`apps/accounts/codes.py`), а не предупреждением.
 
+**Пара «номер — код» в этот файл не выписывается.** Файл лежит в репозитории, а пара открывает
+вход в аккаунт на любом стенде, где кто-то оставил `DJANGO_DEBUG=true`. Подставьте свою и держите
+её там же, где `.env`, — то есть вне git. Код берите шестизначный и не из ряда `424242` / `111111`:
+стенд бывает доступен из сети чаще, чем кажется.
+
 ```bash
+# Своя пара на время прогона — в окружении оболочки, не в файле репозитория.
+export QFL_E2E_PHONE=+7XXXXXXXXXX     # номер тестового аккаунта
+export QFL_E2E_CODE=XXXXXX            # код к нему, придумывается вами
+
 # .env (в репозиторий не коммитится)
 QFL_SMS_PROVIDER=console
-QFL_SMS_TEST_CODES=+77011234567:424242
+QFL_SMS_TEST_CODES=$QFL_E2E_PHONE:$QFL_E2E_CODE
 docker compose up -d --force-recreate web
 ```
 
@@ -41,8 +50,8 @@ docker compose up -d --force-recreate web
 
 ```bash
 docker compose exec -T redis redis-cli -n 1 DEL \
-  ":1:auth:quota:hour:+77011234567" \
-  ":1:auth:quota:day:+77011234567" \
+  ":1:auth:quota:hour:$QFL_E2E_PHONE" \
+  ":1:auth:quota:day:$QFL_E2E_PHONE" \
   ":1:throttle_sms_code_192.168.65.1"
 ```
 
@@ -66,7 +75,7 @@ cd mobile && flutter drive \
   --target=integration_test/player_picker_flow_test.dart \
   -d emulator-5554 \
   --dart-define=QFL_API_BASE_URL=http://10.0.2.2:8000 \
-  --dart-define=QFL_E2E_PHONE=+77011234567 --dart-define=QFL_E2E_CODE=424242
+  --dart-define=QFL_E2E_PHONE=$QFL_E2E_PHONE --dart-define=QFL_E2E_CODE=$QFL_E2E_CODE
 
 # iOS: симулятор ходит на localhost напрямую
 xcrun simctl boot "iPhone 17"
@@ -75,7 +84,7 @@ cd mobile && flutter drive \
   --target=integration_test/player_picker_flow_test.dart \
   -d "iPhone 17" \
   --dart-define=QFL_API_BASE_URL=http://localhost:8000 \
-  --dart-define=QFL_E2E_PHONE=+77011234567 --dart-define=QFL_E2E_CODE=424242
+  --dart-define=QFL_E2E_PHONE=$QFL_E2E_PHONE --dart-define=QFL_E2E_CODE=$QFL_E2E_CODE
 ```
 
 Кадры — в `mobile/build/screenshots/` (в git не попадают). **На iOS они выходят белыми**
