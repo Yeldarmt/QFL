@@ -48,6 +48,16 @@ class PlayerDTO:
     jersey_number: int | None = None
     country_code: str = ""
     country_name: str = ""
+    # Ссылки на фото источника; файлы не скачиваются (§5.2), показ гасится флагом
+    # `player_photos_enabled` в `/config/`.
+    #
+    # ⚠ Заполняются ТОЛЬКО из состава клуба. В заявке на матч источник отдаёт поле с тем же
+    # именем `photo_url`, но другой картинкой: на странице клуба это `_main.webp`, а в
+    # заявке `_leaderboard_<hash>.png`. Заполни их обоими путями — и фото игрока
+    # перещёлкивалось бы между вариантами при каждом прогоне ingest (решение kickoff
+    # этапа 2 недели 9; `_upsert_lineup_slot` эти поля не передаёт намеренно).
+    photo_url_avatar: str = ""
+    photo_url_large: str = ""
     birthday: date | None = None
     height_cm: int | None = None
     weight_kg: int | None = None

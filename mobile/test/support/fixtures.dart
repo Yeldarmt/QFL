@@ -73,6 +73,7 @@ Map<String, Object?> config({
   int? currentRound = 2,
   List<Map<String, Object?>> zones = const [],
   bool clubLogosEnabled = false,
+  bool playerPhotosEnabled = false,
   String minAppVersion = '1.0.0',
   String storeUrlIos = '',
   String storeUrlAndroid = '',
@@ -84,6 +85,7 @@ Map<String, Object?> config({
       'store_url_ios': storeUrlIos,
       'store_url_android': storeUrlAndroid,
       'club_logos_enabled': clubLogosEnabled,
+      'player_photos_enabled': playerPhotosEnabled,
       'languages': ['kk', 'ru', 'en'],
       'default_language': 'kk',
       'timezone': 'Asia/Almaty',
@@ -187,6 +189,8 @@ Map<String, Object?> player({
   int teamId = 1,
   String teamName = 'Қайрат',
   List<Map<String, Object?>>? seasonStats,
+  String photoUrlAvatar = '',
+  String photoUrlLarge = '',
 }) =>
     {
       'id': id,
@@ -204,6 +208,10 @@ Map<String, Object?> player({
       'height_cm': null,
       'weight_kg': null,
       'is_legionnaire': isLegionnaire,
+      // Пусто по умолчанию: фото есть не у всех — замер недели 9 нашёл
+      // 32 игрока из 502 без него, и силуэт на их месте штатный случай.
+      'photo_url_avatar': photoUrlAvatar,
+      'photo_url_large': photoUrlLarge,
       'season_stats': ?seasonStats,
     };
 
@@ -259,6 +267,7 @@ Map<String, Object?> matchPlayer({
   required int id,
   required String name,
   String position = 'MID',
+  String photoUrlAvatar = '',
 }) =>
     {
       'id': id,
@@ -268,6 +277,7 @@ Map<String, Object?> matchPlayer({
       'first_name': name.split(' ').first,
       'last_name': name.split(' ').last,
       'position': position,
+      'photo_url_avatar': photoUrlAvatar,
     };
 
 /// Событие матча.

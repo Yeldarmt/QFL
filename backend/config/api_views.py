@@ -1,8 +1,8 @@
 """`/config/` — то, что клиент обязан получить с бэкенда, а не зашивать у себя.
 
 §2.2 требует, чтобы цветовые зоны таблицы настраивались на бэкенде; §7 — force-update
-по минимальной версии клиента; §5.2 — возможность отключить показ логотипов клубов
-перед публикацией в сторах без релиза приложения.
+по минимальной версии клиента; §5.2 — возможность отключить показ логотипов клубов и фото
+игроков перед публикацией в сторах без релиза приложения.
 
 Адреса сторов лежат здесь по той же причине, что и минимальная версия: их показывает экран
 блокировки, а приложение к моменту его написания не опубликовано (§10). Придут они настройкой
@@ -32,6 +32,7 @@ class ConfigView(views.APIView):
                 "store_url_ios": serializers.CharField(allow_blank=True),
                 "store_url_android": serializers.CharField(allow_blank=True),
                 "club_logos_enabled": serializers.BooleanField(),
+                "player_photos_enabled": serializers.BooleanField(),
                 "languages": serializers.ListField(child=serializers.CharField()),
                 "default_language": serializers.CharField(),
                 "timezone": serializers.CharField(),
@@ -56,6 +57,9 @@ class ConfigView(views.APIView):
                 # Логотипы клубов гасятся флагом: файлы мы не храним, но их показ —
                 # предмет договорённости с КФФ (§5.2).
                 "club_logos_enabled": settings.QFL_CLUB_LOGOS_ENABLED,
+                # Фото игроков — своим флагом, не общим с логотипами: права на портрет
+                # человека и на эмблему клуба разные, и гасить их может понадобиться порознь.
+                "player_photos_enabled": settings.QFL_PLAYER_PHOTOS_ENABLED,
                 "languages": [code for code, _ in settings.LANGUAGES],
                 "default_language": settings.LANGUAGE_CODE,
                 "timezone": settings.TIME_ZONE,

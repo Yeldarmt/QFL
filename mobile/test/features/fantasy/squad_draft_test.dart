@@ -29,6 +29,7 @@ SquadPlayer _row(
     firstName: 'Игрок',
     lastName: 'Номер$id',
     position: _positionOf(id),
+    photoUrlAvatar: '',
   ),
   isStarter: starter,
   benchOrder: benchOrder,

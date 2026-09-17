@@ -24,6 +24,7 @@ List<SquadPlayer> _rows() {
       firstName: 'Игрок',
       lastName: 'Номер$id',
       position: position(id),
+      photoUrlAvatar: '',
     ),
     isStarter: starter,
     benchOrder: order,

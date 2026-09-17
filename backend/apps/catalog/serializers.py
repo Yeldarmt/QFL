@@ -151,7 +151,44 @@ class PlayerNameMixin(serializers.Serializer[Player]):
         return localized_name(obj.name_kk, obj.full_name, obj.name_en)
 
 
-class PlayerShortSerializer(PlayerNameMixin, serializers.ModelSerializer[Player]):
+class PhotoAvatarUrlMixin(serializers.Serializer[Player]):
+    """Ссылка на аватар игрока, погашенная флагом — тем же приёмом, что логотипы клубов.
+
+    Флаг `player_photos_enabled` обязан УБИРАТЬ ссылку из ответа, а не советовать клиенту
+    её не показывать: иначе фото остались бы доступны любому, кто дёрнет API напрямую,
+    ровно как это было бы с логотипами (§5.2, `LogoUrlMixin`).
+
+    Аватар отдаётся везде, где отдаётся игрок: его показывают и карточка на поле, и шит
+    выбора, и заявка матча. Крупный вариант добавляет `PhotoUrlMixin` — там, где есть
+    экран, который его покажет.
+    """
+
+    photo_url_avatar = serializers.SerializerMethodField()
+
+    def get_photo_url_avatar(self, obj: Player) -> str:
+        return obj.photo_url_avatar if settings.QFL_PLAYER_PHOTOS_ENABLED else ""
+
+
+class PhotoUrlMixin(PhotoAvatarUrlMixin):
+    """Оба варианта фото — для профиля игрока целиком.
+
+    Второй вариант отдаётся сразу, а не дозапрашивается: достроить его из аватара нельзя
+    (у части файлов источника в имени хеш), а лишнего запроса на каждого игрока экран
+    не переживёт в офлайне (§3.4).
+
+    В заявке матча крупный вариант не отдаётся намеренно: заявок на матч под сорок, ни
+    один экран крупное фото оттуда не читает, а платит за него трафиком каждый клиент.
+    """
+
+    photo_url_large = serializers.SerializerMethodField()
+
+    def get_photo_url_large(self, obj: Player) -> str:
+        return obj.photo_url_large if settings.QFL_PLAYER_PHOTOS_ENABLED else ""
+
+
+class PlayerShortSerializer(
+    PlayerNameMixin, PhotoAvatarUrlMixin, serializers.ModelSerializer[Player]
+):
     """Игрок в составе и таймлайне матча.
 
     Экран матча (§2.1) подписывает события и заявки именами, а события ссылаются на игрока
@@ -171,10 +208,11 @@ class PlayerShortSerializer(PlayerNameMixin, serializers.ModelSerializer[Player]
             "first_name",
             "last_name",
             "position",
+            "photo_url_avatar",
         )
 
 
-class PlayerSerializer(PlayerNameMixin, serializers.ModelSerializer[Player]):
+class PlayerSerializer(PlayerNameMixin, PhotoUrlMixin, serializers.ModelSerializer[Player]):
     """Игрок: профиль целиком (карточка §2.3 и состав клуба)."""
 
     is_legionnaire = serializers.BooleanField(read_only=True)
@@ -211,4 +249,6 @@ class PlayerSerializer(PlayerNameMixin, serializers.ModelSerializer[Player]):
             "height_cm",
             "weight_kg",
             "is_legionnaire",
+            "photo_url_avatar",
+            "photo_url_large",
         )

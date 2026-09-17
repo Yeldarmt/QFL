@@ -21,6 +21,7 @@ PlayerPrice _price(
     firstName: 'Игрок',
     lastName: 'Номер$id',
     position: position,
+    photoUrlAvatar: '',
   ),
   club: TeamShort(
     id: club,

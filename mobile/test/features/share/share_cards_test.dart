@@ -32,6 +32,7 @@ PlayerShort _player(int id) => PlayerShort(
   firstName: 'Ойыншы',
   lastName: 'Нөмір$id',
   position: PositionEnum.values.byName(_position(id).toLowerCase()),
+  photoUrlAvatar: '',
 );
 
 SquadPlayer _row(int id, {required bool starter, int? benchOrder}) =>
@@ -240,6 +241,7 @@ void main() {
                 <= 10 => PositionEnum.mid,
                 _ => PositionEnum.fwd,
               },
+              photoUrlAvatar: '',
             ),
             isStarter: true,
           ),

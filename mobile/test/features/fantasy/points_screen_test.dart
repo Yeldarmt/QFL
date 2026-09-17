@@ -27,6 +27,7 @@ Map<String, Object?> _player(int id, String position) => {
   'name': 'Игрок Номер$id',
   'first_name': 'Игрок',
   'last_name': 'Номер$id',
+  'photo_url_avatar': '',
   'position': position,
 };
 

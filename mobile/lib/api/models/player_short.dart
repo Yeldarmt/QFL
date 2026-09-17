@@ -28,6 +28,8 @@ abstract class PlayerShort with _$PlayerShort {
     @JsonKey(name: 'last_name')
     required String lastName,
     required PositionEnum position,
+    @JsonKey(name: 'photo_url_avatar')
+    required String photoUrlAvatar,
     @JsonKey(name: 'name_kk')
     String? nameKk,
     @JsonKey(name: 'name_en')

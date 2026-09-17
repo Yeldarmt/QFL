@@ -117,6 +117,18 @@ class Player(ExternalIdsModel, TimestampedModel):
     # в карточке игрока, поэтому до недели 3 нужен локализованный справочник стран по
     # `country_code`, а не это значение.
     country_name = models.CharField(max_length=120, blank=True)
+    # Ссылки на фото у источника — файлы не скачиваются и не хранятся, как и логотипы
+    # клубов (§5.2, §11). Показ обеих гасится флагом `player_photos_enabled` в `/config/`.
+    #
+    # Полей два, а не одно, потому что URL вариантов НЕ выводятся друг из друга: у части
+    # файлов в имени хеш (`18243_avatar_551b94dd.png`), и достроить один вариант из
+    # другого строкой невозможно. Источник отдаёт четыре размера, экранам нужны два:
+    # аватар — карточка на поле шириной 96 пикселей и шит выбора, крупное — карточка
+    # игрока (§2.3). Остальные два (`photo_url` и `photo_url_leaderboard` источника) не
+    # берём: ни один экран их не просит, а неиспользуемое поле в контракте пришлось бы
+    # поддерживать при смене провайдера.
+    photo_url_avatar = models.URLField(blank=True)
+    photo_url_large = models.URLField(blank=True)
     birthday = models.DateField(null=True, blank=True)
     height_cm = models.PositiveSmallIntegerField(null=True, blank=True)
     weight_kg = models.PositiveSmallIntegerField(null=True, blank=True)

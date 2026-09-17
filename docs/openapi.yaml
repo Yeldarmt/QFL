@@ -1240,6 +1240,8 @@ components:
           type: string
         club_logos_enabled:
           type: boolean
+        player_photos_enabled:
+          type: boolean
         languages:
           type: array
           items:
@@ -1275,6 +1277,7 @@ components:
       - default_language
       - languages
       - min_app_version
+      - player_photos_enabled
       - rounds_total
       - standing_zones
       - store_url_android
@@ -2332,6 +2335,12 @@ components:
         is_legionnaire:
           type: boolean
           readOnly: true
+        photo_url_avatar:
+          type: string
+          readOnly: true
+        photo_url_large:
+          type: string
+          readOnly: true
       required:
       - country_name
       - first_name
@@ -2339,6 +2348,8 @@ components:
       - is_legionnaire
       - last_name
       - name
+      - photo_url_avatar
+      - photo_url_large
       - position
       - team
     PlayerPrice:
@@ -2524,11 +2535,15 @@ components:
           maxLength: 120
         position:
           $ref: '#/components/schemas/PositionEnum'
+        photo_url_avatar:
+          type: string
+          readOnly: true
       required:
       - first_name
       - id
       - last_name
       - name
+      - photo_url_avatar
       - position
     PlayerWithSeasonStats:
       type: object
@@ -2605,6 +2620,12 @@ components:
         is_legionnaire:
           type: boolean
           readOnly: true
+        photo_url_avatar:
+          type: string
+          readOnly: true
+        photo_url_large:
+          type: string
+          readOnly: true
         season_stats:
           type: array
           items:
@@ -2617,6 +2638,8 @@ components:
       - is_legionnaire
       - last_name
       - name
+      - photo_url_avatar
+      - photo_url_large
       - position
       - season_stats
       - team

@@ -36,6 +36,7 @@ Map<String, Object?> _row(int id, {required bool starter, int? benchOrder}) => {
     'name': 'Игрок Номер$id',
     'first_name': 'Игрок',
     'last_name': 'Номер$id',
+    'photo_url_avatar': '',
     'position': _position(id),
     'name_kk': '',
     'name_en': '',

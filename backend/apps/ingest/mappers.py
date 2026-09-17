@@ -215,6 +215,8 @@ def upsert_player(dto: PlayerDTO, source: str, team: Team | None = None) -> Play
         "jersey_number": dto.jersey_number,
         "country_code": dto.country_code,
         "country_name": dto.country_name,
+        "photo_url_avatar": safe_url(dto.photo_url_avatar),
+        "photo_url_large": safe_url(dto.photo_url_large),
         "birthday": dto.birthday,
         "height_cm": dto.height_cm,
         "weight_kg": dto.weight_kg,
@@ -222,6 +224,11 @@ def upsert_player(dto: PlayerDTO, source: str, team: Team | None = None) -> Play
     }
     # name_kk не заполняем: казахских имён игроков источник не отдаёт, а подмена русской
     # формой сделала бы невидимым то, что ещё требует перевода (решение этапа 2).
+    #
+    # Фото приходят пустыми из заявки на матч (`_upsert_lineup_slot`) и непустыми из состава
+    # клуба. Разъезда это не создаёт: `_apply_updates` не затирает известное пустотой, а
+    # заявка своё фото не передаёт вовсе — там под тем же именем лежит другой вариант
+    # картинки (решение kickoff этапа 2 недели 9).
     if player is None:
         return Player.objects.create(external_ids={source: dto.external_id}, **fields)
     written = _apply_updates(player, fields)

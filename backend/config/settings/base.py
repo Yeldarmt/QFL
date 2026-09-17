@@ -230,6 +230,11 @@ SENTRY_TRACES_SAMPLE_RATE = env_float("SENTRY_TRACES_SAMPLE_RATE", 0)
 # перед публикацией в сторах, потому что именно логотипы требуют договорённости с КФФ (§5.2).
 QFL_CLUB_LOGOS_ENABLED = env_bool("QFL_CLUB_LOGOS_ENABLED", True)
 
+# Показ фото игроков — отдельным флагом от логотипов, а не общим «медиа». Договорённость с
+# КФФ по ним может отличаться: логотип клуба и портрет человека — разные права (§5.2, §12), и
+# общий рубильник заставил бы гасить одно ради другого.
+QFL_PLAYER_PHOTOS_ENABLED = env_bool("QFL_PLAYER_PHOTOS_ENABLED", True)
+
 # Минимальная поддерживаемая версия мобильного клиента — для force-update через /config/ (§7).
 QFL_MIN_APP_VERSION = env("QFL_MIN_APP_VERSION", "1.0.0")
 

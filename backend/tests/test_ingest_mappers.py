@@ -712,6 +712,49 @@ def test_standings_survive_position_swap(tournament: Tournament, teams: tuple[Te
 
 
 @pytest.mark.django_db
+def test_photo_comes_from_squad_pass_and_lineup_pass_never_touches_it(
+    tournament: Tournament, teams: tuple[Team, Team]
+) -> None:
+    """Фото игрока пишет только состав клуба; заявка матча его не приносит и не меняет.
+
+    Источник называет поле `photo_url` и в составе клуба, и в заявке, но кладёт в него
+    РАЗНЫЕ картинки: `_main.webp` против `_leaderboard_<hash>.png`. Протяни его в игрока
+    из обоих путей — и портрет менялся бы при каждом прогоне ingest, а расследовать это
+    пришлось бы по жалобе пользователя.
+
+    Сторожит тест именно этот протяг. Сегодня заявка не приносит фото вовсе (у
+    `LineupSlotDTO` такого поля нет), и первая проверка — про игрока, СОЗДАННОГО заявкой:
+    появится поле там — он приедет с чужим вариантом картинки, и тест упадёт. Вторая
+    проверка о том, что повторный прогон заявок уже заполненное фото не трогает.
+    """
+    lineup_created = MatchDetailsDTO(match=_match_dto(), lineups=(_slot("92", "886", 13),))
+    apply_match_details(lineup_created, SOURCE)
+
+    player = Player.objects.get(external_ids__kff="886")
+    assert (player.photo_url_avatar, player.photo_url_large) == ("", ""), (
+        "заявка матча принесла фото — это другой вариант картинки, чем у состава клуба"
+    )
+
+    upsert_player(
+        PlayerDTO(
+            external_id="886",
+            first_name="Сагадат",
+            last_name="Турсынбай",
+            position="DEF",
+            team_external_id="92",
+            photo_url_avatar="https://kffleague.kz/storage/qfl-files/p/886_avatar.png",
+            photo_url_large="https://kffleague.kz/storage/qfl-files/p/886_player_page_91da.png",
+        ),
+        SOURCE,
+    )
+    apply_match_details(lineup_created, SOURCE)
+
+    player.refresh_from_db()
+    assert player.photo_url_avatar.endswith("886_avatar.png"), "заявка затёрла фото игрока"
+    assert player.photo_url_large.endswith("886_player_page_91da.png")
+
+
+@pytest.mark.django_db
 def test_player_missing_from_catalog_is_created_from_lineup(
     tournament: Tournament, teams: tuple[Team, Team]
 ) -> None:
@@ -851,6 +894,45 @@ def test_dangerous_url_from_source_is_not_stored() -> None:
 
     assert team.website == ""
     assert team.logo_url == ""
+
+
+@pytest.mark.django_db
+def test_dangerous_photo_url_from_source_is_not_stored() -> None:
+    """Фото игрока — такая же ссылка из чужого payload, что и логотип клуба.
+
+    Отдельным тестом от логотипа, потому что путь другой: фото приезжает составом клуба
+    через `upsert_player`, и защита логотипа в `upsert_team` о нём ничего не знает.
+    """
+    dto = PlayerDTO(
+        external_id="886",
+        first_name="Сагадат",
+        last_name="Турсынбай",
+        position="DEF",
+        photo_url_avatar="javascript:alert(1)",
+        photo_url_large="data:text/html;base64,PHNjcmlwdD4=",
+    )
+
+    player = upsert_player(dto, SOURCE)
+
+    assert (player.photo_url_avatar, player.photo_url_large) == ("", "")
+
+
+@pytest.mark.django_db
+def test_normal_photo_url_from_source_is_kept() -> None:
+    """Обратная сторона: обычная ссылка на фото не должна пропадать."""
+    dto = PlayerDTO(
+        external_id="886",
+        first_name="Сагадат",
+        last_name="Турсынбай",
+        position="DEF",
+        photo_url_avatar="https://kffleague.kz/storage/qfl-files/p/886_avatar.png",
+        photo_url_large="https://kffleague.kz/storage/qfl-files/p/886_player_page.png",
+    )
+
+    player = upsert_player(dto, SOURCE)
+
+    assert player.photo_url_avatar.endswith("886_avatar.png")
+    assert player.photo_url_large.endswith("886_player_page.png")
 
 
 @pytest.mark.django_db

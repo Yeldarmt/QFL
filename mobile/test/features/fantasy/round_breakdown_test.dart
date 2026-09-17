@@ -18,6 +18,7 @@ PlayerShort _player(int id, {String position = 'MID'}) => PlayerShort(
   firstName: 'Игрок',
   lastName: '$id',
   position: PositionEnum.fromJson(position),
+  photoUrlAvatar: '',
 );
 
 SquadPlayer _row(

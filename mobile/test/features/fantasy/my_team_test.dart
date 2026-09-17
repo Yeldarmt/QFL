@@ -34,6 +34,7 @@ Map<String, Object?> _player(
     'name': 'Игрок Номер$id',
     'first_name': 'Игрок',
     'last_name': 'Номер$id',
+    'photo_url_avatar': '',
     'position': position,
     'name_kk': '',
     'name_en': '',
