@@ -132,11 +132,18 @@ class AvailabilitySerializer(serializers.Serializer[Availability]):
     остаётся строкой намеренно: он едет для разбора, витрина по нему не ветвится, а пустое
     значение («источник молчал») в набор не входит и завело бы в схеме третий набор из тех же
     статусов плюс пустая строка.
+
+    Заметки (`manual_note` / `source_note`) в контракт НЕ идут. Это свободный текст
+    администратора о здоровье названного человека, а прайс-лист открыт `AllowAny` — поле
+    отдавало бы такие сведения любому анонимному клиенту. Витрина заметку и так не
+    показывает (решение kickoff этапа 6 недели 8: текст одноязычен и в казахском интерфейсе
+    приехал бы на языке ввода), так что публичным его делала только забытая строка
+    сериализатора. Понадобится разбор с заметкой — ему нужен свой эндпоинт под правами
+    администратора, а не поле в открытом прайс-листе.
     """
 
     status = serializers.ChoiceField(choices=PlayerAvailability.Status.choices, read_only=True)
     origin = serializers.ChoiceField(choices=Origin.choices, read_only=True)
-    note = serializers.CharField(read_only=True)
     source_status = serializers.CharField(read_only=True)
 
 

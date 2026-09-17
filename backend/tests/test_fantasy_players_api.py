@@ -204,10 +204,12 @@ def test_row_carries_the_statistics_the_pick_is_made_on(
     assert row["form"] == [9]
     assert row["form_average"] == 9.0
     assert row["ownership"] == 100.0
+    # Заметки в ответе нет намеренно: прайс-лист открыт анонимному клиенту, а `manual_note` —
+    # свободный текст о здоровье названного человека. Отметка заведена с заметкой ровно затем,
+    # чтобы её отсутствие здесь проверялось, а не подразумевалось.
     assert row["availability"] == {
         "status": PlayerAvailability.Status.INJURED,
         "origin": Origin.MANUAL,
-        "note": "Соғылу",
         "source_status": "",
     }
 
