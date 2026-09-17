@@ -10,6 +10,10 @@
 .history
 .svn/
 .swiftpm/
+# Пины SPM, которые Xcode заводит рядом с проектом при первой сборке под iOS:
+# копия тех же версий, что лежат в `Runner.xcworkspace`, но состояние локальное
+# и меняется от машины к машине (решение заказчика 2026-09-17).
+ios/Runner.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/
 migrate_working_dir/
 
 # IntelliJ related

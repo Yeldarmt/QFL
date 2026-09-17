@@ -18,6 +18,12 @@ class ProviderCapabilities:
     # Шестой флаг сверх примера §5.1: аудит показал, что незабитые пенальти источник
     # не отдаёт отдельным событием, и без флага это невыразимо (docs/data-audit.md §4).
     has_missed_penalties: bool
+    # Седьмой флаг: травмы. В `RULE_REQUIREMENTS` он не входит — травма не правило
+    # начисления, а сведение о готовности игрока к туру. Флаг нужен, чтобы отличить
+    # «источник сказал, что все здоровы» от «источник про травмы не знает вовсе»: без него
+    # пустая готовность читалась бы как здоровье всей лиги, и пользователь ставил бы в
+    # состав игрока, который не выйдет (решение kickoff этапа 4 недели 8).
+    has_injuries: bool
 
 
 class RuleCode:
@@ -90,6 +96,9 @@ KFF_SCRAPER_CAPABILITIES = ProviderCapabilities(
     # одного, поэтому оба вратарских правила остаются неактивными.
     has_own_goals=True,
     has_missed_penalties=True,
+    # Травм источник не отдаёт ни строкой, ни признаком (аудит 2026-08-28): готовность
+    # игрока к туру он не знает, и обещать её нельзя.
+    has_injuries=False,
 )
 
 # Мок объявляет только то, что реально умеет отдать: под сейвы в модели нет ни типа
@@ -102,6 +111,7 @@ MOCK_CAPABILITIES = ProviderCapabilities(
     has_saves=False,
     has_own_goals=True,
     has_missed_penalties=True,
+    has_injuries=False,
 )
 
 # Синтетический набор «источник умеет всё» — только для проверки самой функции активации.
@@ -112,4 +122,5 @@ ALL_CAPABILITIES = ProviderCapabilities(
     has_saves=True,
     has_own_goals=True,
     has_missed_penalties=True,
+    has_injuries=True,
 )

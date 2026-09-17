@@ -287,6 +287,7 @@ def match_events(payload: dict[str, Any]) -> tuple[MatchEventDTO, ...]:
                     str(event["assist_player_id"]) if event.get("assist_player_id") else None
                 ),
                 assist_player_number=_int(event, "assist_player_number"),
+                assist_player_name=_text(event, "assist_player_name"),
                 related_player_external_id=(
                     str(event["player2_id"]) if event.get("player2_id") else None
                 ),

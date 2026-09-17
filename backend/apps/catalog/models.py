@@ -144,3 +144,58 @@ class Player(ExternalIdsModel, TimestampedModel):
         Отдельного флага источник не отдаёт — признак выводится из гражданства.
         """
         return bool(self.country_code) and self.country_code != "KZ"
+
+
+class PlayerAvailability(TimestampedModel):
+    """Готовность игрока: что сообщил источник и что поправил администратор.
+
+    **Пустой статус означает «сведений нет», а не «здоров»** — и это главное, ради чего
+    таблица заведена. Источник КФФ травм не отдаёт вовсе (`ProviderCapabilities.has_injuries`),
+    и молчание, показанное как здоровье, стоило бы пользователю очков тура: он поставил бы в
+    состав игрока, о котором система просто ничего не знает.
+
+    Дисквалификация здесь НЕ хранится: она выводится из красных и вторых жёлтых в
+    `MatchEvent` (`fantasy/availability.py`) и потому не может разойтись с протоколом матча.
+    Ручной отметкой её перекрывают только ради СРОКА: источник отдаёт факт удаления, но не
+    решение КДК, а оно бывает и на три матча (решение kickoff этапа 4 недели 8).
+
+    Значение источника лежит рядом с ручным и им не затирается: администратор правит
+    отметку, когда источник ошибся или отстал, и затёртое значение лишило бы следующую
+    синхронизацию возможности показать, что источник наконец исправился.
+    """
+
+    class Status(models.TextChoices):
+        FIT = "fit", "Готов"
+        DOUBTFUL = "doubtful", "Под вопросом"
+        INJURED = "injured", "Травма"
+        SUSPENDED = "suspended", "Дисквалификация"
+
+    player = models.OneToOneField(Player, on_delete=models.CASCADE, related_name="availability")
+
+    # Шов под будущий источник травм: приём в этап 4 не входит (решение kickoff), поля
+    # заполняются вручную только в тестах, пока источник не назван.
+    source_status = models.CharField(max_length=16, choices=Status.choices, blank=True)
+    source_note = models.CharField(max_length=255, blank=True)
+    source_synced_at = models.DateTimeField(null=True, blank=True)
+
+    manual_status = models.CharField(max_length=16, choices=Status.choices, blank=True)
+    manual_note = models.CharField(max_length=255, blank=True)
+    # По какую дату включительно действует ручная отметка. Пусто — бессрочно, до снятия
+    # администратором. Дата, а не число туров: тур принадлежит серии, а готовность игрока —
+    # самому игроку, и отметка обязана переживать окончание серии.
+    manual_until = models.DateField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = "готовность игрока"
+        verbose_name_plural = "готовность игроков"
+        constraints = [
+            # Срок без статуса — висящая дата, которую никто не читает: она означала бы
+            # «отметка кончается», когда самой отметки нет.
+            models.CheckConstraint(
+                condition=models.Q(manual_until__isnull=True) | ~models.Q(manual_status=""),
+                name="playeravailability_manual_until_needs_status",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.player_id}: {self.manual_status or self.source_status or 'нет сведений'}"

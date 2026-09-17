@@ -20,6 +20,7 @@ class AlertKind:
     SLOW_RESPONSE = "источник отвечает медленнее обычного"
     INGEST_FAILED = "ошибка обработки данных"
     DUPLICATE_EVENT = "два неразличимых события матча"
+    UNRESOLVED_ASSIST = "ассистент не привязан к игроку"
 
 
 def send_alert(kind: str, message: str, *, context: dict[str, object] | None = None) -> bool:

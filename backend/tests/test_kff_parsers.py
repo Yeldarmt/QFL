@@ -169,6 +169,32 @@ def test_goal_keeps_assist_and_goalkeeper_separately() -> None:
     assert events[0].related_player_external_id == "1805"
 
 
+def test_assist_name_survives_the_dto_boundary() -> None:
+    """Имя ассистента источник отдаёт, а DTO до этапа 2 его выбрасывал.
+
+    Ровно на этом терялась четверть голов: без имени пас, пришедший без идентификатора и
+    без номера, привязать не к чему (замер этапа 1, `checks/stage-1-feed-audit.md`).
+    """
+    events = parsers.match_events(
+        {
+            "game_id": 1,
+            "events": [
+                {
+                    "team_id": 92,
+                    "event_type": "goal",
+                    "minute": 24,
+                    "player_number": 7,
+                    "player_id": 1726,
+                    "assist_player_name": "Асхат Тағыберген",
+                }
+            ],
+        }
+    )
+    assert events[0].assist_player_external_id is None
+    assert events[0].assist_player_number is None
+    assert events[0].assist_player_name == "Асхат Тағыберген"
+
+
 def test_lineup_slots_split_starters_and_bench() -> None:
     slots = parsers.lineup_slots(
         {

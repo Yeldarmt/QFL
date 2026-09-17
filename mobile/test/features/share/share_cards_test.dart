@@ -68,6 +68,13 @@ PriceCatalog _catalog() => PriceCatalog.of([
       ),
       price: '5.0',
       position: _player(id).position,
+      // Карточка шеринга их не рисует — пусто, а не выдуманные числа.
+      seasonStats: null,
+      points: null,
+      form: const [],
+      formAverage: null,
+      ownership: null,
+      availability: null,
     ),
 ]);
 

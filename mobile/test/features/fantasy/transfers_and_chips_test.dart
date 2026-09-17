@@ -7,6 +7,8 @@ import 'package:qfl/api/models/token_pair.dart';
 import '../../support/app_harness.dart';
 import '../../support/fake_analytics.dart';
 import '../../support/fake_backend.dart';
+import '../../support/fixtures.dart';
+import '../../support/picker.dart';
 
 const _myTeamPath = '/api/v1/fantasy/my-team/';
 const _pricesPath = '/api/v1/fantasy/players/';
@@ -64,6 +66,7 @@ Map<String, Object?> _price(int id) => {
   },
   'price': '5.0',
   'position': _position(id),
+  ...emptyPriceShowcase,
 };
 
 /// Команда с собранным составом; [chip] — фишка открытого тура.
@@ -105,6 +108,7 @@ Map<String, Object?> _series({bool wildcard = false}) => {
   'end_round': 30,
   'budget': '100.0',
   'wildcard_available': wildcard,
+  'injuries_supported': false,
   'current_round': null,
   // Туры серии: их список нужен ленте выбора тура на экране очков (§4.3).
   // Здесь один — экран очков эти тесты не открывают, а разбор ответа
@@ -161,6 +165,7 @@ Future<void> _replace(
   await tester.pumpAndSettle();
   await tester.tap(find.text('Ауыстыру'));
   await tester.pumpAndSettle();
+  await scrollPickerTo(tester, find.text('Игрок Номер$incoming'));
   await tester.tap(find.text('Игрок Номер$incoming'));
   await tester.pumpAndSettle();
 }
@@ -217,7 +222,11 @@ void main() {
     // Уже собранные недоступны: замена — это обмен на того, кого в составе нет.
     expect(find.text('Құрамда бар'), findsWidgets);
     // Полузащитник вместо защитника ломает схему §4.1 — место принадлежит
-    // линии, и такую замену экран не предлагает.
+    // линии, и такую замену экран не предлагает. Отказ ищется с прокруткой:
+    // игроки чужой линии лежат ниже своей, а строка прайс-листа с недели 8
+    // вдвое выше — разом весь список не монтируется.
+    await scrollPickerTo(tester, find.text('Бұл амплуада бос орын жоқ'));
+
     expect(find.text('Бұл амплуада бос орын жоқ'), findsWidgets);
   });
 

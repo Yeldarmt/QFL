@@ -17,3 +17,14 @@ String signedPoints(int points, String locale) =>
 /// Очки без знака: итог тура, сумма игрока, место.
 String plainPoints(int points, String locale) =>
     NumberFormat.decimalPattern(locale).format(points);
+
+/// Среднее очков за тур — форма игрока числом: «5,4», «0,0».
+///
+/// Ровно один знак после запятой, потому что столько же оставляет сервер
+/// (`form_average` округлён до десятой): покажи два — и список, отсортированный
+/// по форме, встал бы порядком, который не выводится из показанных чисел.
+String averagePoints(double points, String locale) =>
+    NumberFormat.decimalPatternDigits(
+      locale: locale,
+      decimalDigits: 1,
+    ).format(points);

@@ -112,6 +112,11 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   freezed: ^4.0.0
+  # Драйвер рантайм-прогона на устройстве (DoD недели 8): пакет идёт из Flutter
+  # SDK, а не из pub, поэтому §11 про «не добавлять зависимость» соблюдён —
+  # версия у него одна с самим SDK и обновлять её отдельно нечем.
+  integration_test:
+    sdk: flutter
   json_serializable: ^6.14.1
   retrofit_generator: ^10.2.9
   swagger_parser: ^1.44.1

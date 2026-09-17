@@ -492,3 +492,41 @@ def test_double_round_awards_the_player_for_both_matches(
     assert entries.filter(rule_code=RuleCode.PLAYED_60).count() == 2
     assert {entry.match_id for entry in entries} == {match.pk, postponed.pk}
     assert sum(entry.points for entry in entries) == 12
+
+
+@pytest.mark.django_db
+def test_goals_conceded_in_stoppage_time_break_the_clean_sheet(
+    match: Match,
+    series: FantasySeries,
+    squad: Squad,
+    home_team: Team,
+    away_team: Team,
+) -> None:
+    """Пропущенное после 90-й минуты отнимает сухой матч у доигравшего до конца.
+
+    Минута влияет на начисление только через интервал присутствия: гол автору засчитывается
+    по позиции в серии независимо от времени, а вот сухой матч и пропущенные считает
+    `OnPitch.contains`. Его ветка «доиграл до конца» (`apps/ingest/aggregation.py:60`) и
+    держит добавленное время: без неё интервал вратаря заканчивался бы 90-й минутой, голы на
+    94-й и 96-й не попали бы ни в чей интервал, и вратарь получил бы сухой матч за пропущенные
+    два мяча — расхождение с ручным расчётом, которых §1.3 не прощает.
+
+    Сезонную статистику та же ветка закрывает отдельно
+    (`tests/test_ingest_aggregation.py::test_stoppage_time_goal_counts_for_player_who_finished_match`);
+    здесь проверяется путь начисления очков, который идёт через `fantasy/scoring.py`.
+    """
+    keeper = squad.add(home_team, Player.Position.GOALKEEPER)
+    scorer = squad.add(away_team, Player.Position.FORWARD)
+    for minute in (94, 96):
+        MatchEvent.objects.create(
+            match=match,
+            team=away_team,
+            player=scorer,
+            event_type=MatchEvent.EventType.GOAL,
+            minute=minute,
+        )
+
+    awards = _awards(match, series, squad)
+
+    assert RuleCode.CLEAN_SHEET not in _codes(awards, keeper)
+    assert _points(awards, keeper, RuleCode.GOALS_CONCEDED) == -1

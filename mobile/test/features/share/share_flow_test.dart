@@ -10,6 +10,7 @@ import '../../support/app_harness.dart';
 import '../../support/fake_analytics.dart';
 import '../../support/fake_backend.dart';
 import '../../support/fake_share.dart';
+import '../../support/fixtures.dart';
 
 /// Путь от кнопки «поделиться» до системного листа (§10, этап 8 недели 7).
 ///
@@ -71,6 +72,7 @@ List<Map<String, Object?>> _prices() => [
       },
       'price': '5.0',
       'position': _position(id),
+      ...emptyPriceShowcase,
     },
 ];
 
@@ -101,6 +103,7 @@ Map<String, Object?> _series() => {
   'end_round': 30,
   'budget': '100.0',
   'wildcard_available': false,
+  'injuries_supported': false,
   'current_round': null,
   'rounds': [
     {

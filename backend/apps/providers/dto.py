@@ -127,6 +127,9 @@ class MatchEventDTO:
     half: int | None = None
     assist_player_external_id: str | None = None
     assist_player_number: int | None = None
+    # Источник отдаёт имя ассистента наравне с идентификатором и номером, а у четверти
+    # голов не даёт ни того, ни другого (замер этапа 1). Имя — единственная зацепка.
+    assist_player_name: str = ""
     related_player_external_id: str | None = None
     related_player_number: int | None = None
 

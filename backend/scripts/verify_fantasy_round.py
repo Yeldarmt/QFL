@@ -88,8 +88,20 @@ SQUAD_SIZE = STARTING_SIZE + BENCH_SIZE
 # только автор гола и ассистент, поэтому падение итога равно ровно их стоимости.
 VAR_TEAM_LABEL = "состав под VAR"
 
+# Сколько игроков тура сверка НАМЕРЕННО не отдаёт ни одной команде (неделя 8, этап 3).
+# До этапа очки такого игрока считались и выбрасывались фан-аутом по владельцам, поэтому
+# покрывающие составы недели 4 закрывали собой ровно тот случай, который теперь и надо
+# проверить: у непокрытых не должно быть ни одного начисления команде — и обязана быть
+# строка `PlayerRoundPoints` с очками, совпадающими с ручным расчётом.
+UNOWNED_SIZE = 5
+
 
 # --- Ручной расчёт: якорь всей сверки ------------------------------------------------
+#
+# Якорь свой у каждого тура: сверка гоняется по разным турам, а руками считается матч
+# ИЗ ЭТОГО тура — иначе «руки» проверяли бы чужие данные. Тура без якоря сверка не
+# проходит молча (см. `check_hand_table`): пропуск нижнего звена и есть тот случай, когда
+# независимая реализация и движок могут одинаково неверно прочитать §4.2 и совпасть.
 #
 # Матч тура 22 «Атырау» — «Окжетпес» (0:2), 15 событий, 46 заявок. Числа ниже посчитаны
 # руками по тексту §4.2 и коэффициентам набора правил: gol MID 5 / FWD 4, ассист 3, сухой
@@ -107,8 +119,8 @@ VAR_TEAM_LABEL = "состав под VAR"
 #
 # Нулевые начисления не сохраняются (решение этапа 2), поэтому «сухой матч нападающего: 0»
 # в таблице отсутствует, а не стоит нулём: Девенс и Максимович ушли до первого гола.
-HAND_MATCH = ("Атырау", "Окжетпес")
-HAND_POINTS: dict[str, dict[str, int]] = {
+HAND_MATCH_22 = ("Атырау", "Окжетпес")
+HAND_POINTS_22: dict[str, dict[str, int]] = {
     # «Окжетпес» — не пропустил, сухой матч всей обороне.
     "Мирослав Лобанцев": {RULE_PLAYED_60: 2, RULE_CLEAN_SHEET: 6},
     "Леонардо Де Ассунсау": {RULE_PLAYED_60: 2, RULE_CLEAN_SHEET: 4},
@@ -143,6 +155,138 @@ HAND_POINTS: dict[str, dict[str, int]] = {
     "Ян Труфанов": {RULE_APPEARANCE: 1, "yellow_card": -1},
     "Асылбек Сейткалиев": {RULE_APPEARANCE: 1},
     "Айбар Абдулла": {RULE_APPEARANCE: 1},
+}
+
+
+# Матч тура 1 «Актобе» — «Тобыл» (4:1), 17 событий, 49 заявок. Реальные данные сезона
+# (фикстура `season_2026.json`, туры 1–2 — единственные, где протоколы настоящие), поэтому
+# якорь недели 8 считается здесь, а не берётся с мок-тура 22: числа DoD обязаны стоять на
+# том же, на чём стоит продукт.
+#
+# Разбор минут (интервал полуоткрытый — минута замены принадлежит вышедшему):
+#   39' красная Мякишу — он покидает поле; 52' ушёл Жуков, вышел Корзун; 62' ушёл Марат,
+#   вышел Жумашев; 63' ушли Жагоров, Хебай и Гуерра, вышли Сиссе, Милованович и Зуев;
+#   71' ушли Соса и Зелькович, вышли Луиш Карлуш и Сейдахмет; 80' ушли Альварес и
+#   Танжариков, вышли Байдавлетов и Кикбаев; 83' ушёл Тагыберген, вышел Усенов.
+# Голы «Актобе» на 24' (Соса, ассист Шушеначева), 46' (Зелькович, ассист Сосы), 68'
+# (Досмагамбетов), 74' (Ордец); «Тобыл» забил на 72' (Жумашев, ассист Зуева).
+#
+# «Тобыл» пропустил четыре — это две полные пары, −2 вратарю и защитникам, которые были на
+# поле во все четыре минуты. Сиссе вышел на 63' и попал под две (68', 74') — одна пара, −1.
+# Полузащитникам и нападающим пропущенные не считаются вовсе (коэффициент 0), поэтому у
+# Тагыбергена и Хебая пропущенных в таблице нет, хотя мячи при них влетали.
+# «Актобе» пропустил один — пары нет ни у кого; сухой матч остался только у тех, кто ушёл
+# до 72-й минуты и отыграл свои 60: это Соса (нападающий, коэффициент 0 — строки нет) и
+# Зелькович. Жуков ушёл на 52' и до «60+» не дотянул, поэтому сухого матча не получил.
+#
+# Позиции взяты замороженными ценой, а не из заявки на матч (решение этапа 2 недели 4), и
+# матч на этом проверяется дважды: Жумашев заявлен защитником, а в справочнике он
+# полузащитник — его гол стоит 5, а не 6; Сиссе заявлен полузащитником, а в справочнике
+# защитник — ему единственному из вышедших идут пропущенные.
+HAND_MATCH_R1 = ("Актобе", "Тобыл")
+HAND_POINTS_R1: dict[str, dict[str, int]] = {
+    # «Актобе» — пропустил один, на 72-й.
+    "Даниель Соса": {RULE_PLAYED_60: 2, RULE_GOAL: 4, RULE_ASSIST: 3},
+    "Айдин Зелькович": {RULE_PLAYED_60: 2, RULE_CLEAN_SHEET: 1, RULE_GOAL: 5},
+    "Артур Шушеначев": {RULE_PLAYED_60: 2, RULE_ASSIST: 3},
+    "Дмитрий Топалов": {RULE_PLAYED_60: 2},
+    "Александр Заруцкий": {RULE_PLAYED_60: 2},
+    "Иван Ордец": {RULE_PLAYED_60: 2, RULE_GOAL: 6},
+    "Георгий Жуков": {RULE_APPEARANCE: 1},
+    "Пабло Альварес Гарсия": {RULE_PLAYED_60: 2},
+    "Темирлан Ерланов": {RULE_PLAYED_60: 2},
+    "Тимур Досмагамбетов": {RULE_PLAYED_60: 2, RULE_GOAL: 6},
+    "Адильхан Танжариков": {RULE_PLAYED_60: 2},
+    "Никита Корзун": {RULE_APPEARANCE: 1},
+    "Луиш Карлуш Алмейда да Кунья": {RULE_APPEARANCE: 1},
+    "Еркебулан Сейдахмет": {RULE_APPEARANCE: 1, "yellow_card": -1},
+    "Аян Байдавлетов": {RULE_APPEARANCE: 1},
+    "Мирам Кикбаев": {RULE_APPEARANCE: 1},
+    # «Тобыл» — пропустил четыре и остался в десятером с 39-й.
+    "Султан Бусурманов": {RULE_PLAYED_60: 2, RULE_CONCEDED: -2},
+    "Роман Асранкулов": {RULE_PLAYED_60: 2, RULE_CONCEDED: -2},
+    "Неманья Кавнич": {RULE_PLAYED_60: 2, RULE_CONCEDED: -2},
+    "Папе Алиун Ндиайе": {RULE_PLAYED_60: 2, RULE_CONCEDED: -2},
+    "Александр Марочкин": {RULE_PLAYED_60: 2, RULE_CONCEDED: -2},
+    "Максим Мякиш": {RULE_APPEARANCE: 1, "red_card": -3},
+    "Асхат Тагыберген": {RULE_PLAYED_60: 2},
+    "Дамир Марат": {RULE_PLAYED_60: 2},
+    "Наурызбек Жагоров": {RULE_PLAYED_60: 2},
+    "Луис Гуерра": {RULE_PLAYED_60: 2},
+    "Рубин Хебай": {RULE_PLAYED_60: 2},
+    "Жаслан Жумашев": {RULE_APPEARANCE: 1, RULE_GOAL: 5},
+    "Абдулай Сиссе": {RULE_APPEARANCE: 1, RULE_CONCEDED: -1},
+    "Урош Милованович": {RULE_APPEARANCE: 1},
+    "Александр Зуев": {RULE_APPEARANCE: 1, RULE_ASSIST: 3},
+    "Данияр Усенов": {RULE_APPEARANCE: 1},
+}
+
+
+# Матч тура 2 «Улытау» — «Кызылжар» (1:0), 15 событий, 43 заявки. Второй якорь взят со
+# счётом «в ноль» намеренно: в туре 1 сухого матча нет ни у кого, а это самое дорогое
+# правило обороны (§4.2: вратарю 6, защитнику 4) и единственное, где цена зависит и от
+# позиции, и от шестидесяти минут одновременно.
+#
+# Разбор минут: 63' ушёл Гомис, вышел Губарев; 66' ушёл Харада, вышел Таубай; 70' ушли
+# Сламбеков и Соколенко, вышли Перцух и Адиль; 77' ушли Киши и Бугулов, вышли Абылайхан и
+# Афанасенко; 87' ушёл Козленко, вышел Валгушев; 90' ушли Вачиберадзе и Смитх Медина,
+# вышли Нурсултанов и Муканбетжанов. Единственный гол — 13' Бугулов, без ассистента.
+#
+# «Улытау» не пропустил, поэтому сухой матч у всей его обороны и у полузащиты; у Смитх
+# Медины строки нет — нападающему сухой матч стоит 0. Вышедшим на 66-й и позже сухой матч
+# не идёт: до шестидесяти минут они не доиграли. Нурсултанов и Муканбетжанов вышли на 90-й
+# и отыграли ноль минут — им причитается ровно «вышел на поле» (§4.2 платит за выход).
+# «Кызылжар» пропустил один: пары нет, сухого матча нет ни у кого, у Губарева гол влетел
+# до его выхода — на пропущенные это не влияет всё равно, пара не собралась.
+HAND_MATCH_R2 = ("Улытау", "Кызылжар")
+HAND_POINTS_R2: dict[str, dict[str, int]] = {
+    # «Улытау» — не пропустил, сухой матч всей обороне и полузащите.
+    "Дмитрий Непогодов": {RULE_PLAYED_60: 2, RULE_CLEAN_SHEET: 6},
+    "Сергей Кейлер": {RULE_PLAYED_60: 2, RULE_CLEAN_SHEET: 4},
+    "Максим Чалкин": {RULE_PLAYED_60: 2, RULE_CLEAN_SHEET: 4, "yellow_card": -1},
+    "Котаро Киши": {RULE_PLAYED_60: 2, RULE_CLEAN_SHEET: 1},
+    "Бека Вачиберадзе": {RULE_PLAYED_60: 2, RULE_CLEAN_SHEET: 1, "yellow_card": -1},
+    "Ариагнер Стивен Смитх Медина": {RULE_PLAYED_60: 2},
+    "Хироки Харада": {RULE_PLAYED_60: 2, RULE_CLEAN_SHEET: 1},
+    "Артур Бугнон": {RULE_PLAYED_60: 2, RULE_CLEAN_SHEET: 1},
+    "Глеб Бухал": {RULE_PLAYED_60: 2, RULE_CLEAN_SHEET: 4},
+    "Георгий Бугулов": {
+        RULE_PLAYED_60: 2,
+        RULE_CLEAN_SHEET: 4,
+        RULE_GOAL: 6,
+        "yellow_card": -1,
+    },
+    "Давид Мартин Анане": {RULE_PLAYED_60: 2, RULE_CLEAN_SHEET: 4},
+    "Абзал Таубай": {RULE_APPEARANCE: 1},
+    "Рамазан Абылайхан": {RULE_APPEARANCE: 1},
+    "Вадим Афанасенко": {RULE_APPEARANCE: 1},
+    "Куандык Нурсултанов": {RULE_APPEARANCE: 1},
+    "Абзал Муканбетжанов": {RULE_APPEARANCE: 1},
+    # «Кызылжар» — пропустил один, пара не собралась.
+    "Дмитрий Челядник": {RULE_PLAYED_60: 2},
+    "Демият Сламбеков": {RULE_PLAYED_60: 2, "yellow_card": -1},
+    "Евгений Макаренко": {RULE_PLAYED_60: 2},
+    "Йоханнес Бьорталид": {RULE_PLAYED_60: 2},
+    "Дамьян Краишник": {RULE_PLAYED_60: 2},
+    "Анатолий Козленко": {RULE_PLAYED_60: 2},
+    "Неделько Пищевич": {RULE_PLAYED_60: 2},
+    "Пламен Галабов": {RULE_PLAYED_60: 2},
+    "Хоноре Гомис": {RULE_PLAYED_60: 2},
+    "Александр Соколенко": {RULE_PLAYED_60: 2},
+    "Эдгард Анге Этиен Бугре": {RULE_PLAYED_60: 2},
+    "Никита Губарев": {RULE_APPEARANCE: 1, "yellow_card": -1},
+    "Юрий Перцух": {RULE_APPEARANCE: 1},
+    "Аслан Адиль": {RULE_APPEARANCE: 1},
+    "Глеб Валгушев": {RULE_APPEARANCE: 1},
+}
+
+
+# Тур → его ручной расчёт. Тур, которого здесь нет, сверка проходит с расхождением: без
+# нижнего звена «0 расхождений» доказывало бы только согласие двух реализаций между собой.
+HAND_ANCHORS: dict[int, tuple[tuple[str, str], dict[str, dict[str, int]]]] = {
+    1: (HAND_MATCH_R1, HAND_POINTS_R1),
+    2: (HAND_MATCH_R2, HAND_POINTS_R2),
+    22: (HAND_MATCH_22, HAND_POINTS_22),
 }
 
 
@@ -399,6 +543,10 @@ class Report:
     players_scored: int = 0
     entries_checked: int = 0
     hand_players: int = 0
+    hand_match: str = ""
+    player_rows: int = 0
+    unowned: int = 0
+    unowned_note: str = ""
     teams_checked: int = 0
     recalculations: int = 0
     queries: int = 0
@@ -562,14 +710,23 @@ def check_hand_table(
     rules: dict[str, Any],
     names: dict[int, str],
     positions: dict[int, str],
+    round_number: int,
     report: Report,
 ) -> None:
-    """Сверить независимый счёт с числами, посчитанными руками (`HAND_POINTS`).
+    """Сверить независимый счёт с числами, посчитанными руками (`HAND_ANCHORS`).
 
     Нижнее звено цепочки: без него независимая реализация и движок могли бы одинаково
     неверно прочитать §4.2 и совпасть.
     """
-    home, away = HAND_MATCH
+    anchor = HAND_ANCHORS.get(round_number)
+    if anchor is None:
+        # Молчаливый пропуск здесь стоил бы всей сверки: она напечатала бы «0 расхождений»,
+        # проверив движок только собственным кодом.
+        report.add(
+            "ручной расчёт", f"таблица тура {round_number}", "нет", "матч, посчитанный руками"
+        )
+        return
+    (home, away), hand_points = anchor
     hand_match = next((m for m in matches if m.label == f"{home} — {away}"), None)
     if hand_match is None:
         report.add("ручной расчёт", "матч", None, f"{home} — {away} в туре")
@@ -591,13 +748,14 @@ def check_hand_table(
         if not voided:
             computed.setdefault(names[player_id], {})[rule] = value
 
-    report.hand_players = len(HAND_POINTS)
-    for name, expected in HAND_POINTS.items():
+    report.hand_players = len(hand_points)
+    report.hand_match = f"{home} — {away}"
+    for name, expected in hand_points.items():
         if name not in by_name:
             report.add("ручной расчёт", f"{name}: в заявке матча", "нет", "есть")
             continue
         report.add(f"ручной расчёт: {name}", "начисления", computed.get(name, {}), expected)
-    for name in computed.keys() - HAND_POINTS.keys():
+    for name in computed.keys() - hand_points.keys():
         report.add(f"ручной расчёт: {name}", "начисления", computed[name], "не посчитан руками")
 
 
@@ -635,6 +793,62 @@ def compare_points(engine: Points, expected: Points, report: Report, stage: str)
         player_id, rule, voided = key
         where = f"{stage}: игрок {player_id}, правило {rule}" + (", отменено" if voided else "")
         report.add(where, "очки", engine.get(key), expected.get(key))
+
+
+def owned_only(points: Points, unowned: set[int]) -> Points:
+    """Начисления без игроков, которых сверка намеренно никому не отдала.
+
+    Начисление пишется команде, поэтому у непокрытого игрока строк нет по определению —
+    сравнивать с ним движок значило бы требовать того, чего правила не обещают. Что у него
+    их действительно ноль, проверяется отдельной строкой отчёта, а не отсутствием проверки.
+    """
+    return {key: value for key, value in points.items() if key[0] not in unowned}
+
+
+def check_player_points(
+    fantasy_round: Any,
+    earned: dict[int, int],
+    appeared: set[int],
+    unowned: set[int],
+    names: dict[int, str],
+    report: Report,
+    stage: str,
+) -> None:
+    """Очки игрока за тур (`PlayerRoundPoints`) против независимого расчёта — критерий недели 8.
+
+    Набор строк задаётся вышедшими на поле, а не заработавшими: отыгравший без начислений
+    обязан получить честный ноль, иначе он выпадет из формы (этап 3). Поэтому ожидаемый
+    набор здесь — `appeared` вместе со всеми, у кого есть неотменённые награды.
+
+    Проверяется независимо от владения: именно в этом смысл этапа 3, и `unowned` тут нужен
+    только затем, чтобы отчёт мог назвать, сколько строк приехало игрокам, которых не держит
+    ни одна команда.
+    """
+    from apps.fantasy.models import FantasyPointsEntry, PlayerRoundPoints
+
+    rows = dict(
+        PlayerRoundPoints.objects.filter(round=fantasy_round).values_list("player_id", "points")
+    )
+    expected = {player_id: earned.get(player_id, 0) for player_id in appeared | earned.keys()}
+    report.player_rows = len(rows)
+    for player_id in rows.keys() | expected.keys():
+        who = names.get(player_id, player_id)
+        report.add(
+            f"{stage}: очки за тур {who}", "очки", rows.get(player_id), expected.get(player_id)
+        )
+
+    # Обратная сторона того же этапа: очки игрока живут без команды, но начисления команде
+    # без команды не пишутся. Разойдись это — и фан-аут раздавал бы строки кому попало.
+    strays = (
+        FantasyPointsEntry.objects.filter(round=fantasy_round, player_id__in=unowned)
+        .values_list("player_id", flat=True)
+        .distinct()
+    )
+    report.unowned = len(unowned & rows.keys())
+    report.unowned_note = ", ".join(
+        f"{names.get(player_id, player_id)}: {rows.get(player_id)}" for player_id in sorted(unowned)
+    )
+    report.add(f"{stage}: начисления непокрытым", "игроков со строками", len(strays), 0)
 
 
 def snapshot(fantasy_round: Any) -> tuple[list[tuple[Any, ...]], list[tuple[Any, ...]]]:
@@ -815,12 +1029,17 @@ def create_round(
     positions: dict[int, str],
     plans: list[PlannedTeam],
     round_number: int,
+    unowned: set[int],
 ) -> tuple[Any, dict[int, PlannedTeam]]:
     """Тур серии, его матчи, составы сверки и покрывающие составы.
 
-    Покрывающие составы существуют ради одного: начисления пишутся только игрокам, которые
-    у кого-то в составе, а критерий недели требует сверки **по каждому игроку тура**. Все
+    Покрывающие составы существуют ради одного: НАЧИСЛЕНИЯ пишутся только игрокам, которые
+    у кого-то в составе, а критерий недели 4 требует сверки по каждому игроку тура. Все
     игроки тура разложены по составам пятнадцатками, поэтому непроверенным не остаётся никто.
+
+    [unowned] — исключение из этого покрытия, появившееся на неделе 8: очки игрока за тур
+    (`PlayerRoundPoints`) не зависят от владения, и проверить это можно только на игроке,
+    которого не держит никто. Покрытие для них не строится намеренно.
     """
     from datetime import timedelta
 
@@ -890,7 +1109,7 @@ def create_round(
                 cost=plan.transfer_cost,
             )
 
-    covered = sorted(positions)
+    covered = [player_id for player_id in sorted(positions) if player_id not in unowned]
     for number, start in enumerate(range(0, len(covered), SQUAD_SIZE), start=1):
         chunk = covered[start : start + SQUAD_SIZE]
         team = FantasyTeam.objects.create(
@@ -921,6 +1140,17 @@ def create_round(
 
 class RollbackError(Exception):
     """Сигнал отката: сверка не оставляет в живой базе ни одной своей строки."""
+
+
+def pick_unowned(appeared: set[int], earned: dict[int, int], in_plans: set[int]) -> set[int]:
+    """Кого сверка намеренно не отдаёт ни одной команде (неделя 8, этап 3).
+
+    Берутся заработавшие больше всех из тех, кто не попал в именованные составы: ноль в
+    строке `PlayerRoundPoints` совпал бы с отсутствием строки по значению и ничего бы не
+    доказал. Порядок детерминированный, чтобы прогон был повторяемым.
+    """
+    free = sorted(appeared - in_plans, key=lambda pid: (-earned.get(pid, 0), pid))
+    return set(free[:UNOWNED_SIZE])
 
 
 def pick_voided_event(data: list[MatchData]) -> tuple[Event, int, MatchData] | None:
@@ -984,7 +1214,7 @@ def verify(season: int, round_number: int, report: Report) -> None:
 
     series, rules = create_series(matches, positions, season, round_number)
     expected = round_points(data, rules, positions)
-    check_hand_table(data, rules, names, positions, report)
+    check_hand_table(data, rules, names, positions, round_number, report)
 
     appeared = appeared_in(data)
     earned = live_points_by_player(expected)
@@ -996,20 +1226,20 @@ def verify(season: int, round_number: int, report: Report) -> None:
         for player_id in sorted(positions)
         if positions[player_id] == POSITION_MID and player_id not in appeared
     )
-    fantasy_round, planned = create_round(
-        series,
-        matches,
+    plans = plan_teams(
         positions,
-        plan_teams(
-            positions,
-            appeared,
-            earned,
-            absent_mid=absent_mid,
-            var_seeds=[voided_event.player_id, assist_id],
-            var_exclude={slot.player_id for slot in voided_match.slots},
-        ),
-        round_number,
+        appeared,
+        earned,
+        absent_mid=absent_mid,
+        var_seeds=[voided_event.player_id, assist_id],
+        var_exclude={slot.player_id for slot in voided_match.slots},
     )
+    # Непокрытые выбираются после планов и из тех, кого планы не взяли: игрок именованного
+    # состава владельца имеет по определению, и «никем не держится» на нём не прочитать.
+    unowned = pick_unowned(
+        appeared, earned, {pid for plan in plans for pid in (*plan.starters, *plan.bench)}
+    )
+    fantasy_round, planned = create_round(series, matches, positions, plans, round_number, unowned)
     report.teams_checked = len(planned)
 
     with CaptureQueriesContext(connection) as queries:
@@ -1025,7 +1255,13 @@ def verify(season: int, round_number: int, report: Report) -> None:
         report.add("тройной пересчёт", "начисления", again[0] == first[0], True)
         report.add("тройной пересчёт", "итоги команд", again[1] == first[1], True)
 
-    compare_points(engine_points(fantasy_round, report), expected, report, "начисления")
+    compare_points(
+        engine_points(fantasy_round, report),
+        owned_only(expected, unowned),
+        report,
+        "начисления",
+    )
+    check_player_points(fantasy_round, earned, appeared, unowned, names, report, "очки игрока")
     totals_before = check_scores(fantasy_round, planned, earned, report, "итог")
 
     # --- Отмена гола после VAR ---
@@ -1038,7 +1274,17 @@ def verify(season: int, round_number: int, report: Report) -> None:
     earned_after = live_points_by_player(expected_after)
 
     result = recalculate_round(FantasyRound.objects.get(pk=fantasy_round.pk))
-    compare_points(engine_points(fantasy_round, report), expected_after, report, "после отмены")
+    compare_points(
+        engine_points(fantasy_round, report),
+        owned_only(expected_after, unowned),
+        report,
+        "после отмены",
+    )
+    # Очки игрока за тур пересчитываются тем же проходом, что и начисления, поэтому отмена
+    # по VAR обязана дойти и до них: иначе форма и прайс-лист показывали бы отменённый гол.
+    check_player_points(
+        fantasy_round, earned_after, appeared, unowned, names, report, "очки игрока после отмены"
+    )
     totals_after = check_scores(fantasy_round, planned, earned_after, report, "итог после отмены")
 
     changed = {
@@ -1137,7 +1383,9 @@ def main() -> int:
     print(f"  игроков тура под сверкой: {report.players_checked}")
     print(f"  из них с начислениями: {report.players_scored}")
     print(f"  начислений движка: {report.entries_checked}")
-    print(f"  игроков в ручной таблице: {report.hand_players}")
+    print(f"  игроков в ручной таблице: {report.hand_players} (матч «{report.hand_match}»)")
+    print(f"  строк очков за тур: {report.player_rows}")
+    print(f"  из них у игроков без владельца: {report.unowned} — {report.unowned_note}")
     print(f"  составов с проверенным итогом: {report.teams_checked}")
     print(f"  пересчётов подряд без изменений: {report.recalculations}")
     print(f"  запросов на пересчёт: {report.queries}")

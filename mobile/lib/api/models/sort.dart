@@ -6,10 +6,22 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 
 @JsonEnum()
 enum Sort {
+  @JsonValue('-form')
+  minusForm('-form'),
+  @JsonValue('-ownership')
+  minusOwnership('-ownership'),
+  @JsonValue('-points')
+  minusPoints('-points'),
   @JsonValue('-price')
   minusPrice('-price'),
+  @JsonValue('form')
+  form('form'),
   @JsonValue('name')
   name('name'),
+  @JsonValue('ownership')
+  ownership('ownership'),
+  @JsonValue('points')
+  points('points'),
   @JsonValue('price')
   price('price'),
   /// Default value for all unparsed values, allows backward compatibility when adding new values on the backend.

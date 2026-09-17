@@ -122,3 +122,34 @@ extension FantasyRoundStatusLabel on FantasyRoundStatusEnum {
         _ => null,
       };
 }
+
+/// Готовность игрока к ближайшему туру (§4.3).
+extension AvailabilityStatusLabel on AvailabilityStatusEnum {
+  /// Подпись статуса готовности на текущем языке.
+  String label(AppL10n l10n) => switch (this) {
+        AvailabilityStatusEnum.fit => l10n.availabilityStatusFit,
+        AvailabilityStatusEnum.doubtful => l10n.availabilityStatusDoubtful,
+        AvailabilityStatusEnum.injured => l10n.availabilityStatusInjured,
+        AvailabilityStatusEnum.suspended => l10n.availabilityStatusSuspended,
+        AvailabilityStatusEnum.$unknown => l10n.unknownCode,
+      };
+
+  /// Пропускает ли игрок тур с этим статусом.
+  ///
+  /// Только дисквалификация: она означает пропуск наверняка — матч после
+  /// удаления игрок не играет по регламенту. Травма и «под вопросом» —
+  /// сведения о риске, а не факт, и выдавать их за пропуск значило бы
+  /// отговаривать от игрока, который выйдет в основе.
+  bool get missesRound => this == AvailabilityStatusEnum.suspended;
+}
+
+/// На чём стоит показанный статус готовности.
+extension AvailabilityOriginLabel on AvailabilityOriginEnum {
+  /// Подпись источника статуса на текущем языке.
+  String label(AppL10n l10n) => switch (this) {
+        AvailabilityOriginEnum.manual => l10n.availabilityOriginManual,
+        AvailabilityOriginEnum.derived => l10n.availabilityOriginDerived,
+        AvailabilityOriginEnum.source => l10n.availabilityOriginSource,
+        AvailabilityOriginEnum.$unknown => l10n.unknownCode,
+      };
+}

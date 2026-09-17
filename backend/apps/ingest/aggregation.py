@@ -23,7 +23,6 @@ FULL_TIME_MINUTE = 90
 CLEAN_SHEET_MINUTES = 60
 
 GOAL_TYPES = (MatchEvent.EventType.GOAL, MatchEvent.EventType.PENALTY_GOAL)
-DISMISSAL_TYPES = (MatchEvent.EventType.RED_CARD, MatchEvent.EventType.SECOND_YELLOW)
 DEFENSIVE_POSITIONS = (Player.Position.GOALKEEPER, Player.Position.DEFENDER)
 
 
@@ -107,7 +106,7 @@ def on_pitch_intervals(
             left[event.player_id] = event.minute
             if event.related_player_id:
                 entered[event.related_player_id] = event.minute
-        elif event.event_type in DISMISSAL_TYPES:
+        elif event.event_type in MatchEvent.DISMISSAL_TYPES:
             left[event.player_id] = event.minute
 
     intervals: dict[int, OnPitch] = {}
@@ -191,7 +190,7 @@ def collect_season_totals(tournament_id: int, season: int) -> dict[int, PlayerTo
                     entry.penalties_scored += 1
             elif event.event_type == MatchEvent.EventType.YELLOW_CARD:
                 entry.yellow_cards += 1
-            elif event.event_type in DISMISSAL_TYPES:
+            elif event.event_type in MatchEvent.DISMISSAL_TYPES:
                 # Вторая жёлтая — тоже удаление. Сколько за него снимать очков, решает
                 # заказчик (гейт недели 4); в статистике это красная карточка.
                 entry.red_cards += 1

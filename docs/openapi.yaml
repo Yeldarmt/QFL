@@ -637,11 +637,7 @@ paths:
   /api/v1/fantasy/players/:
     get:
       operationId: v1_fantasy_players_list
-      description: |-
-        Прайс-лист серии: кого можно купить и за сколько (§6.3).
-
-        Публичный по той же причине, что и витрина серии: цены — часть правил, которые смотрят
-        до регистрации (§4.5).
+      description: 'Прайс-лист серии: кого можно купить и за сколько (§6.3).'
       parameters:
       - in: query
         name: max_price
@@ -664,10 +660,18 @@ paths:
         schema:
           type: string
           enum:
+          - -form
+          - -ownership
+          - -points
           - -price
+          - form
           - name
+          - ownership
+          - points
           - price
-        description: 'Порядок: по цене или по фамилии на языке запроса'
+        description: 'Порядок: по цене, по фамилии на языке запроса, по очкам за серию,
+          по форме или по владению. Игроки, у которых поля порядка нет, идут в хвост
+          в обе стороны: пустое поле — не «худшее» значение, а отсутствие сведений.'
       - in: query
         name: team
         schema:
@@ -1141,6 +1145,71 @@ components:
           maxLength: 8192
       required:
       - identity_token
+    Availability:
+      type: object
+      description: |-
+        Готовность игрока к ближайшему туру — и на чём она стоит.
+
+        `origin` едет рядом со статусом, потому что «источник сообщил о травме», «система вывела
+        дисквалификацию из протокола» и «администратор отметил вручную» — утверждения разной
+        надёжности, и §4.3 требует показывать, на чём стоит то, что система говорит об игроке.
+
+        `source_status` — значение источника, перекрытое ручной отметкой: оно хранится рядом с
+        ручным, а не вместо него (решение kickoff этапа 4 недели 8), иначе разбор не мог бы
+        показать, что именно администратор перекрыл.
+
+        `status` и `origin` — перечисления контракта, а не строки: подпись каждому коду клиент
+        берёт из ARB исчерпывающим `switch` по сгенерированному типу, и незнакомое значение
+        обязано ломать сборку приложения, а не показываться пользователю прочерком. `source_status`
+        остаётся строкой намеренно: он едет для разбора, витрина по нему не ветвится, а пустое
+        значение («источник молчал») в набор не входит и завело бы в схеме третий набор из тех же
+        статусов плюс пустая строка.
+
+        Заметки (`manual_note` / `source_note`) в контракт НЕ идут. Это свободный текст
+        администратора о здоровье названного человека, а прайс-лист открыт `AllowAny` — поле
+        отдавало бы такие сведения любому анонимному клиенту. Витрина заметку и так не
+        показывает (решение kickoff этапа 6 недели 8: текст одноязычен и в казахском интерфейсе
+        приехал бы на языке ввода), так что публичным его делала только забытая строка
+        сериализатора. Понадобится разбор с заметкой — ему нужен свой эндпоинт под правами
+        администратора, а не поле в открытом прайс-листе.
+      properties:
+        status:
+          allOf:
+          - $ref: '#/components/schemas/AvailabilityStatusEnum'
+          readOnly: true
+        origin:
+          allOf:
+          - $ref: '#/components/schemas/AvailabilityOriginEnum'
+          readOnly: true
+        source_status:
+          type: string
+          readOnly: true
+      required:
+      - origin
+      - source_status
+      - status
+    AvailabilityOriginEnum:
+      enum:
+      - manual
+      - derived
+      - source
+      type: string
+      description: |-
+        * `manual` - Отметка администратора
+        * `derived` - Выведено из протокола
+        * `source` - Сведения источника
+    AvailabilityStatusEnum:
+      enum:
+      - fit
+      - doubtful
+      - injured
+      - suspended
+      type: string
+      description: |-
+        * `fit` - Готов
+        * `doubtful` - Под вопросом
+        * `injured` - Травма
+        * `suspended` - Дисквалификация
     Chip:
       type: object
       description: Тело включения фишки (§4.1). Снятие — `DELETE` того же пути, без
@@ -1427,6 +1496,21 @@ components:
           description: 'Даёт ли серия Wildcard (§4.1: длиннее восьми туров) — по числу
             созданных туров.'
           readOnly: true
+        injuries_supported:
+          type: boolean
+          description: |-
+            Отдаёт ли активный источник травмы (§5.1) — этим читается пустая готовность игрока.
+
+            Флаг живёт в серии, а не в строке прайс-листа, и это решение о форме контракта
+            (kickoff этапа 5 недели 8): свойство это источника, а не игрока, а конверт вокруг
+            голого массива прайс-листа был бы ломающим изменением, то есть `/api/v2` (§11) ради
+            одного булева. Серию клиент тянет всегда — на ней уже висит `wildcard_available`.
+
+            При `false` пустая `availability` означает «мы не знаем», при `true` — «сведений о
+            травме нет». Разница стоит пользователю очков тура: источник КФФ травм не отдаёт
+            вовсе, и его молчание, показанное как здоровье, поставило бы в состав игрока, о
+            котором система не знает ничего.
+          readOnly: true
         current_round:
           oneOf:
           - $ref: '#/components/schemas/FantasyRoundShort'
@@ -1442,6 +1526,7 @@ components:
       - current_round
       - end_round
       - id
+      - injuries_supported
       - name
       - name_ru
       - rounds
@@ -2259,16 +2344,18 @@ components:
     PlayerPrice:
       type: object
       description: |-
-        Строка прайс-листа серии (§6.3): кого можно купить, за сколько и на какую линию.
+        Строка прайс-листа серии (§6.3): кого можно купить, за сколько и чего он стоит на поле.
 
         Позиция и клуб берутся из самой строки, а не из справочника игрока: серия замораживает
         оба (решение kickoff этапа 2), и именно по ним считаются схема состава и лимит «три из
         одного клуба». Покажи здесь `Player.position` — и клиент дублировал бы валидацию (§11)
         по одним правилам, а сервер отклонял бы состав по другим.
 
-        Очков в строке нет намеренно (решение kickoff этапа 4): они хранятся построчно НА
-        КОМАНДУ, и у игрока, которого не держит никто, начислений нет вовсе — пустое поле
-        читалось бы как честный ноль.
+        **Пустое поле и ноль здесь значат разное.** `points`, `form`, `season_stats` и
+        `availability` пусты, когда сказать нечего: игрок не выходил на поле, сезон ещё не
+        сыгран, сведений о готовности не поступало. Ноль в очках означает «сыграл и ничего не
+        заработал», а `availability: null` — «мы не знаем», а не «здоров»: отдаёт ли активный
+        источник травмы вообще, видно по `injuries_supported` серии.
       properties:
         id:
           type: integer
@@ -2286,14 +2373,66 @@ components:
           type: string
           format: decimal
           pattern: ^-?\d{0,3}(?:\.\d{0,1})?$
+          readOnly: true
         position:
-          $ref: '#/components/schemas/PositionEnum'
+          allOf:
+          - $ref: '#/components/schemas/PositionEnum'
+          readOnly: true
+        season_stats:
+          oneOf:
+          - $ref: '#/components/schemas/PlayerSeasonStats'
+          - type: 'null'
+          readOnly: true
+        points:
+          type:
+          - integer
+          - 'null'
+          readOnly: true
+          description: Сумма очков за серию; null — на поле в серии не выходил.
+        form:
+          type: array
+          items:
+            type:
+            - integer
+            - 'null'
+          readOnly: true
+          description: Очки по последним турам серии, от раннего к позднему. Длина
+            одинакова у всех игроков, иначе спарклайны не сравнить; null в позиции
+            тура — не играл.
+        form_average:
+          type:
+          - number
+          - 'null'
+          format: double
+          readOnly: true
+          description: Среднее по сыгранным турам формы — число, по которому идёт
+            сортировка `form`. Отдаётся готовым, чтобы клиентский порядок не разошёлся
+            с серверным на округлении.
+        ownership:
+          type:
+          - number
+          - 'null'
+          format: double
+          readOnly: true
+          description: Доля команд серии, держащих игрока, в процентах; null — состав
+            не собрал никто, и доля не определена.
+        availability:
+          oneOf:
+          - $ref: '#/components/schemas/Availability'
+          - type: 'null'
+          readOnly: true
       required:
+      - availability
       - club
+      - form
+      - form_average
       - id
+      - ownership
       - player
+      - points
       - position
       - price
+      - season_stats
     PlayerSeasonStats:
       type: object
       description: |-
