@@ -222,6 +222,18 @@
   "unsavedChangesBody": "Если выйти, изменения пропадут.",
   "unsavedChangesLeave": "Выйти",
   "unsavedChangesStay": "Остаться",
+  "fantasySlotSemantics": "{name}, {position}",
+  "@fantasySlotSemantics": {
+    "description": "Скринридеру: карточка места на поле читается фамилией и амплуа. Амплуа звучит только здесь — подписей линий на газоне нет (решение 2 kickoff этапа 5 недели 9).",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "position": {
+        "type": "String"
+      }
+    }
+  },
   "fantasyBenchOrderSemantics": "Очередь замены: {order}",
   "@fantasyBenchOrderSemantics": {
     "placeholders": {

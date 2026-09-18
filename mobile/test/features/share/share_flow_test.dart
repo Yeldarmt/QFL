@@ -37,7 +37,7 @@ Map<String, Object?> _player(int id) => {
   'name': 'Ойыншы Нөмір$id',
   'first_name': 'Ойыншы',
   'last_name': 'Нөмір$id',
-  'photo_url_avatar': '',
+  'photo_url_avatar': 'https://example.test/player.png',
   'position': _position(id),
 };
 
@@ -218,9 +218,10 @@ void main() {
     expect(analytics.parametersOf('invite_shared'), {'surface': 'squad'});
   });
 
-  testWidgets('логотипы состава ждут загрузки до снимка', (tester) async {
-    // Логотип приходит `Image.network`: не дождавшись его, снимок положил бы
-    // на холст пустоту вместо клуба (решение 6 kickoff).
+  testWidgets('фото состава ждут загрузки до снимка', (tester) async {
+    // Фото приходит `Image.network`: не дождавшись его, снимок положил бы на
+    // холст пустоту вместо лица — и даже не силуэт (решение 6 kickoff недели 7,
+    // логотипы заменены фото на этапе 5 недели 9).
     final renderer = FakeCardRenderer();
     await _openFantasy(
       tester,
@@ -232,7 +233,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(renderer.images, hasLength(11));
-    expect(renderer.images.first, 'https://example.test/kairat.png');
+    expect(renderer.images.first, 'https://example.test/player.png');
   });
 
   testWidgets('без собранного состава кнопки шеринга нет', (tester) async {

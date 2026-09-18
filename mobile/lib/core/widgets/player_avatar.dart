@@ -25,6 +25,7 @@ class PlayerAvatar extends ConsumerWidget {
   const PlayerAvatar({
     required this.photoUrl,
     this.size = AppSizes.playerAvatarRow,
+    this.isRasterized = false,
     super.key,
   });
 
@@ -37,6 +38,17 @@ class PlayerAvatar extends ConsumerWidget {
 
   /// Сторона круга.
   final double size;
+
+  /// Фото попадёт в снимок (`RepaintBoundary.toImage`), а не только на экран.
+  ///
+  /// Тот же переключатель, что у `ClubLogo.isRasterized`, и по той же причине:
+  /// HTML-элемент на web — платформенный слой, в растр он не входит, и на
+  /// карточке шеринга вместо лица осталась бы пустая клетка. Байтовый путь
+  /// упирается в CORS хоста фотографий, и там игрок честно становится
+  /// силуэтом — тем же путём, что в офлайне.
+  ///
+  /// На iOS и Android параметр не действует: он web-only.
+  final bool isRasterized;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -58,11 +70,11 @@ class PlayerAvatar extends ConsumerWidget {
           // На web картинка рисуется HTML-элементом, а не байтами через XHR —
           // по той же причине, что логотип клуба: фотографии лежат на том же
           // хосте, а он отвечает на `OPTIONS` кодом 403, и CanvasKit упирался
-          // бы в preflight. Оборотная сторона — снимок для шеринга: в растр
-          // платформенный слой не входит, и там понадобится тот же
-          // переключатель, что у `ClubLogo.isRasterized`. Игрока показывает
-          // карточка шеринга с этапа 5 — тогда он и появится.
-          webHtmlElementStrategy: WebHtmlElementStrategy.prefer,
+          // бы в preflight. Исключение — снимок для шеринга
+          // (см. [isRasterized]).
+          webHtmlElementStrategy: isRasterized
+              ? WebHtmlElementStrategy.never
+              : WebHtmlElementStrategy.prefer,
           // Пока картинка идёт по сети, на её месте стоит силуэт, а не пустота:
           // иначе список состава дёргался бы на каждой загрузке.
           loadingBuilder: (context, child, progress) =>
@@ -80,6 +92,7 @@ class _Silhouette extends StatelessWidget {
 
   /// Сторона круга.
   final double size;
+
 
   @override
   Widget build(BuildContext context) {

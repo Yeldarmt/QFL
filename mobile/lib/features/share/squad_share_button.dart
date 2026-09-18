@@ -4,7 +4,6 @@ import 'package:qfl/api/export.dart';
 import 'package:qfl/core/analytics/analytics_event.dart';
 import 'package:qfl/core/share/share_providers.dart';
 import 'package:qfl/features/fantasy/data/squad_layout.dart';
-import 'package:qfl/features/fantasy/price_list_providers.dart';
 import 'package:qfl/features/fantasy/squad_draft_providers.dart';
 import 'package:qfl/features/share/share_icon_button.dart';
 import 'package:qfl/features/share/widgets/share_card.dart';
@@ -36,7 +35,6 @@ class SquadShareButton extends ConsumerWidget {
           SquadLayout.of(team.squad),
       round: round.round,
       teamName: team.name,
-      catalog: ref.read(priceCatalogProvider),
     );
 
     return ref
@@ -48,7 +46,7 @@ class SquadShareButton extends ConsumerWidget {
           surface: ShareSurface.squad,
           fileName: 'qfl-squad-${round.round}.png',
           text: AppL10n.of(context).shareSquadCaption(round.round),
-          images: card.logoUrls,
+          images: card.imageUrls,
         );
   }
 }
