@@ -31,6 +31,7 @@ SquadPlayer _row(
     position: _positionOf(id),
     photoUrlAvatar: '',
   ),
+  club: null,
   isStarter: starter,
   benchOrder: benchOrder,
   isCaptain: captain,

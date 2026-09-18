@@ -17,9 +17,11 @@ SquadPlayer _row({
     position: position,
     photoUrlAvatar: '',
   ),
+  club: null,
   isStarter: starter,
   benchOrder: benchOrder,
   isCaptain: captain,
+  isViceCaptain: false,
 );
 
 void main() {

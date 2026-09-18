@@ -11,6 +11,10 @@ Map<String, Object?> team(int id, String name) => {
       'short_name': '',
       'logo_url': '',
       'primary_color': '',
+      // Цвета формы бэкенд отдаёт всегда непустыми: он разрешает цепочку
+      // «форма → фирменный цвет → нейтральный» сам (§4.1).
+      'kit_primary_color': '#5A6068',
+      'kit_secondary_color': '#FFFFFF',
     };
 
 /// Матч списка. Значения по умолчанию — «матч не начинался».
@@ -172,6 +176,8 @@ Map<String, Object?> fullTeam(
       'primary_color': '',
       'secondary_color': '',
       'accent_color': '',
+      'kit_primary_color': '#5A6068',
+      'kit_secondary_color': '#FFFFFF',
       'founded_year': foundedYear,
       'website': '',
       'stadium': null,

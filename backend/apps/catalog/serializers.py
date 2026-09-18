@@ -15,6 +15,7 @@ from django.conf import settings
 from rest_framework import serializers
 
 from apps.catalog.countries import localized_country_name
+from apps.catalog.kits import resolve_kit
 from apps.catalog.models import Player, Stadium, Team, Tournament
 from apps.models_base import localized_name
 
@@ -82,7 +83,28 @@ class LogoUrlMixin(serializers.Serializer[Team]):
         return obj.logo_url if settings.QFL_CLUB_LOGOS_ENABLED else ""
 
 
-class TeamShortSerializer(LogoUrlMixin, serializers.ModelSerializer[Team]):
+class KitColorMixin(serializers.Serializer[Team]):
+    """Цвета формы клуба — уже разрешённые, а не как лежат в базе.
+
+    Рубильника у формы нет и не нужно: это наш факт, а не медиа КФФ, — §5.2 и правовой
+    вопрос §12 про чужие картинки сюда не распространяются.
+
+    Поля непустые всегда, и это обещание контракта, а не удобство: клиент, получивший
+    пустую строку, всё равно нарисовал бы что-то своё — и раскладка FPL в приложении
+    разошлась бы с карточкой шеринга и с лендингом (`catalog/kits.py`).
+    """
+
+    kit_primary_color = serializers.SerializerMethodField()
+    kit_secondary_color = serializers.SerializerMethodField()
+
+    def get_kit_primary_color(self, obj: Team) -> str:
+        return resolve_kit(obj).primary
+
+    def get_kit_secondary_color(self, obj: Team) -> str:
+        return resolve_kit(obj).secondary
+
+
+class TeamShortSerializer(LogoUrlMixin, KitColorMixin, serializers.ModelSerializer[Team]):
     """Клуб в списках матчей и таблице: минимум для карточки."""
 
     name = serializers.CharField(read_only=True)
@@ -98,10 +120,12 @@ class TeamShortSerializer(LogoUrlMixin, serializers.ModelSerializer[Team]):
             "short_name",
             "logo_url",
             "primary_color",
+            "kit_primary_color",
+            "kit_secondary_color",
         )
 
 
-class TeamSerializer(LogoUrlMixin, serializers.ModelSerializer[Team]):
+class TeamSerializer(LogoUrlMixin, KitColorMixin, serializers.ModelSerializer[Team]):
     name = serializers.CharField(read_only=True)
     # `allow_null` здесь не украшение схемы, а факт данных: источник не отдаёт стадион
     # в карточке клуба, и `stadium` приходит пустым у всех шестнадцати. Без этого схема
@@ -125,6 +149,8 @@ class TeamSerializer(LogoUrlMixin, serializers.ModelSerializer[Team]):
             "primary_color",
             "secondary_color",
             "accent_color",
+            "kit_primary_color",
+            "kit_secondary_color",
             "founded_year",
             "website",
             "stadium",

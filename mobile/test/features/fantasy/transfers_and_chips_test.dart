@@ -65,6 +65,8 @@ Map<String, Object?> _price(int id) => {
     'name': 'Клуб $id',
     'name_ru': 'Клуб $id',
     'logo_url': '',
+    'kit_primary_color': '#5A6068',
+    'kit_secondary_color': '#FFFFFF',
   },
   'price': '5.0',
   'position': _position(id),

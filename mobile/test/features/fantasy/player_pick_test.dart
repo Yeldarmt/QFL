@@ -46,6 +46,8 @@ Map<String, Object?> _price(
     'name': 'Клуб $club',
     'name_ru': 'Клуб $club',
     'logo_url': '',
+    'kit_primary_color': '#5A6068',
+    'kit_secondary_color': '#FFFFFF',
   },
   'price': price,
   'position': position,

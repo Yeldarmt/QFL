@@ -22,8 +22,15 @@ from apps.providers.mock import MockProvider
 STAND_HOST = "http://localhost:8000"
 
 
-def test_squad_has_no_photos_while_stand_is_off() -> None:
-    """Пустая настройка — фото нет: на бою они приезжают от источника, а не от нас."""
+def test_squad_has_no_photos_while_stand_is_off(settings: SettingsWrapper) -> None:
+    """Пустая настройка — фото нет: на бою они приезжают от источника, а не от нас.
+
+    Настройка гасится явно, а не берётся из окружения: у разработчика, поднявшего стенд,
+    `QFL_MOCK_MEDIA_BASE_URL` стоит в `.env`, и тест про выключенный стенд падал бы ровно у
+    того, кто им пользуется (найдено на этапе 4 недели 9).
+    """
+    settings.QFL_MOCK_MEDIA_BASE_URL = ""
+
     squad = MockProvider().get_squad("92")
 
     assert squad, "фикстуры должны давать состав клуба 92"
@@ -65,8 +72,10 @@ def test_seed_mock_writes_stand_photos_to_players(settings: SettingsWrapper) -> 
 
 
 @pytest.mark.django_db
-def test_seed_mock_leaves_photos_empty_while_stand_is_off() -> None:
+def test_seed_mock_leaves_photos_empty_while_stand_is_off(settings: SettingsWrapper) -> None:
     """Без стенда фото пусты — и это отличается от «фото выключены» только флагом в /config/."""
+    settings.QFL_MOCK_MEDIA_BASE_URL = ""
+
     call_command("seed_mock")
 
     assert not Player.objects.exclude(photo_url_avatar="").exists()

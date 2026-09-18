@@ -16,7 +16,7 @@ from django.test import Client
 from django.utils import timezone
 from rest_framework_simplejwt.tokens import AccessToken
 
-from apps.catalog.models import Player
+from apps.catalog.models import Player, Team
 from apps.fantasy.models import (
     FantasyRound,
     FantasySeries,
@@ -448,6 +448,61 @@ def test_squad_of_the_open_round_is_inherited_until_it_is_set(
     assert payload["round"]["round"] == 24
     assert payload["squad"]["is_inherited"] is True
     assert len(payload["squad"]["rows"]) == 15
+
+
+@pytest.mark.django_db
+def test_the_squad_row_shows_the_club_frozen_by_the_series(
+    api: Client, open_round: FantasyRound, series_roster: dict[str, list[Player]]
+) -> None:
+    """Критерий приёмки: в составе виден клуб СЕРИИ, а не текущий клуб справочника.
+
+    По нему карточка на поле красится в цвета формы (§4.1), и взять текущий значило бы
+    показать перешедшего игрока в новой форме в туре, который он сыграл за старый клуб. Тот
+    же снимок держит лимит «не больше трёх из одного клуба» — разойдись они, экран показывал
+    бы один состав, а движок проверял другой.
+    """
+    headers = auth()
+    post(api, MY_TEAM, {"name": "Қыран"}, headers)
+    put(api, SQUAD, squad_body(series_roster), headers)
+
+    keeper = series_roster[Player.Position.GOALKEEPER][0]
+    frozen_club = keeper.team
+    assert frozen_club is not None
+    new_club = Team.objects.create(name_kk="Жаңа", name_ru="Новый", city="Алматы")
+    keeper.team = new_club
+    keeper.save(update_fields=["team"])
+
+    rows = api.get(MY_TEAM, headers=headers).json()["squad"]["rows"]
+    row = next(row for row in rows if row["player"]["id"] == keeper.pk)
+
+    assert row["club"]["id"] == frozen_club.pk
+    assert row["club"]["id"] != new_club.pk
+    # Форма приезжает вместе с клубом: без неё карточке нечем краситься.
+    assert row["club"]["kit_primary_color"]
+
+
+@pytest.mark.django_db
+def test_a_player_without_a_price_keeps_his_place_in_the_squad(
+    api: Client, open_round: FantasyRound, series_roster: dict[str, list[Player]]
+) -> None:
+    """Снятая цена не роняет экран: клуб становится «не знаем», строка остаётся.
+
+    Цену игроку администратор вправе снять после того, как тот попал в состав, — и экран
+    «Моя команда» упал бы на разборе ответа у каждого, кто этого игрока держит.
+    """
+    headers = auth()
+    post(api, MY_TEAM, {"name": "Қыран"}, headers)
+    put(api, SQUAD, squad_body(series_roster), headers)
+
+    keeper = series_roster[Player.Position.GOALKEEPER][0]
+    PlayerPrice.objects.filter(series=open_round.series, player=keeper).delete()
+
+    response = api.get(MY_TEAM, headers=headers)
+    rows = response.json()["squad"]["rows"]
+    row = next(row for row in rows if row["player"]["id"] == keeper.pk)
+
+    assert response.status_code == 200
+    assert row["club"] is None
 
 
 def test_the_contract_repeats_the_engine_numbers() -> None:

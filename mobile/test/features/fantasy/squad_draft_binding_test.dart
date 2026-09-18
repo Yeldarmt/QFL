@@ -26,6 +26,7 @@ List<SquadPlayer> _rows() {
       position: position(id),
       photoUrlAvatar: '',
     ),
+    club: null,
     isStarter: starter,
     benchOrder: order,
     isCaptain: id == 8,

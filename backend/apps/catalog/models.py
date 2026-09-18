@@ -76,6 +76,21 @@ class Team(LocalizedNameModel, ExternalIdsModel, TimestampedModel):
     primary_color = models.CharField(max_length=7, blank=True)
     secondary_color = models.CharField(max_length=7, blank=True)
     accent_color = models.CharField(max_length=7, blank=True)
+    # Цвета игровой формы — то, чем клуб узнаётся на карточке состава (§4.1, раскладка FPL).
+    #
+    # Отдельно от трёх цветов выше, хотя соблазн переиспользовать `primary_color` велик.
+    # Причина в данных: источник отдаёт цвет клуба у всех шестнадцати, и ни у одного он не
+    # настоящий — девять раз `null` и семь раз `#000000` (замер kickoff этапа 4 недели 9 по
+    # кешу списка матчей). Фирменный цвет пришлось бы заполнять руками ровно так же, но в
+    # поле, которое ingest перезаписывает: `_apply_updates` не затирает известное ПУСТОТОЙ,
+    # а `#000000` пустотой не является — ежедневный `sync_catalog` вернул бы чёрный.
+    #
+    # Поэтому форма НЕ проходит через `DataProvider` и `ingest/mappers` — как и
+    # `name_kk_genitive` выше: заполняется командой `setup_team_kits`, правится админкой.
+    # Пустое значение допустимо и означает «не знаем»: контракт тогда отдаёт фирменный цвет,
+    # а при его отсутствии — нейтральный (`catalog/kits.py`).
+    kit_primary_color = models.CharField(max_length=7, blank=True)
+    kit_secondary_color = models.CharField(max_length=7, blank=True)
     founded_year = models.PositiveSmallIntegerField(null=True, blank=True)
     website = models.URLField(blank=True)
     is_active = models.BooleanField(default=True)

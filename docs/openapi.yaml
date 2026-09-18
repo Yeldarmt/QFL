@@ -2884,26 +2884,43 @@ components:
       - rows
     SquadPlayer:
       type: object
-      description: 'Игрок в составе на тур: место, порядок автозамены, повязка.'
+      description: |-
+        Игрок в составе на тур: место, порядок автозамены, повязка и клуб серии.
+
+        Клуб здесь не для подписи, а для формы: по нему карточка на поле красится в цвета клуба
+        (§4.1, раскладка FPL). Он замороженный, серии — тот же, по которому проверен лимит «три из
+        одного клуба», а не текущий из справочника (разбор — в докстроке `teams.SquadRow`).
+        `null` законен: игрок, которого справочник оставил без клуба, выходит на поле нейтральным.
       properties:
         player:
           allOf:
           - $ref: '#/components/schemas/PlayerShort'
           readOnly: true
+        club:
+          oneOf:
+          - $ref: '#/components/schemas/TeamShort'
+          - type: 'null'
+          readOnly: true
         is_starter:
           type: boolean
+          readOnly: true
         bench_order:
           type:
           - integer
           - 'null'
-          maximum: 32767
-          minimum: 0
+          readOnly: true
         is_captain:
           type: boolean
+          readOnly: true
         is_vice_captain:
           type: boolean
+          readOnly: true
       required:
+      - bench_order
+      - club
+      - is_captain
       - is_starter
+      - is_vice_captain
       - player
     SquadUpdated:
       type: object
@@ -3193,6 +3210,12 @@ components:
         accent_color:
           type: string
           maxLength: 7
+        kit_primary_color:
+          type: string
+          readOnly: true
+        kit_secondary_color:
+          type: string
+          readOnly: true
         founded_year:
           type:
           - integer
@@ -3211,6 +3234,8 @@ components:
       required:
       - city
       - id
+      - kit_primary_color
+      - kit_secondary_color
       - logo_url
       - name
       - name_ru
@@ -3271,8 +3296,16 @@ components:
         primary_color:
           type: string
           maxLength: 7
+        kit_primary_color:
+          type: string
+          readOnly: true
+        kit_secondary_color:
+          type: string
+          readOnly: true
       required:
       - id
+      - kit_primary_color
+      - kit_secondary_color
       - logo_url
       - name
       - name_ru

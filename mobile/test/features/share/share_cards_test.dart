@@ -38,6 +38,7 @@ PlayerShort _player(int id) => PlayerShort(
 SquadPlayer _row(int id, {required bool starter, int? benchOrder}) =>
     SquadPlayer(
       player: _player(id),
+      club: null,
       isStarter: starter,
       benchOrder: benchOrder,
       isCaptain: id == 11,
@@ -66,6 +67,8 @@ PriceCatalog _catalog() => PriceCatalog.of([
         nameRu: 'Кайрат',
         logoUrl: 'https://example.test/kairat.png',
         primaryColor: '#F5C04E',
+        kitPrimaryColor: '#F5C04E',
+        kitSecondaryColor: '#000000',
       ),
       price: '5.0',
       position: _player(id).position,
@@ -243,7 +246,11 @@ void main() {
               },
               photoUrlAvatar: '',
             ),
+            club: null,
             isStarter: true,
+            benchOrder: null,
+            isCaptain: false,
+            isViceCaptain: false,
           ),
       ],
       isInherited: false,

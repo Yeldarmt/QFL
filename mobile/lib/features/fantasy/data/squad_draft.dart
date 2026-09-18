@@ -102,8 +102,8 @@ class SquadDraft {
       return null;
     }
 
-    final captain = playerIdWhere(starters, (row) => row.isCaptain ?? false);
-    final vice = playerIdWhere(starters, (row) => row.isViceCaptain ?? false);
+    final captain = playerIdWhere(starters, (row) => row.isCaptain);
+    final vice = playerIdWhere(starters, (row) => row.isViceCaptain);
     return SquadDraft._(
       starters: starters,
       bench: bench,
@@ -196,7 +196,9 @@ class SquadDraft {
   SquadDraft replace(int outgoing, PlayerPrice incoming) {
     final row = SquadPlayer(
       player: incoming.player,
+      club: incoming.club,
       isStarter: isStarter(outgoing),
+      benchOrder: null,
       isCaptain: false,
       isViceCaptain: false,
     );

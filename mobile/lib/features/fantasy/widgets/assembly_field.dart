@@ -65,7 +65,14 @@ class AssemblyField extends StatelessWidget {
             slots: [
               for (final pick in assembly.of(position))
                 SquadSlot(
-                  player: SquadPlayer(player: pick.player, isStarter: true),
+                  player: SquadPlayer(
+                    player: pick.player,
+                    club: pick.club,
+                    isStarter: true,
+                    benchOrder: null,
+                    isCaptain: false,
+                    isViceCaptain: false,
+                  ),
                   onTap: () => onSlot(position, pick),
                 ),
               for (

@@ -70,6 +70,8 @@ List<Map<String, Object?>> _prices() => [
         'name_ru': 'Кайрат',
         'logo_url': 'https://example.test/kairat.png',
         'primary_color': '#F5C04E',
+        'kit_primary_color': '#F5C04E',
+        'kit_secondary_color': '#000000',
       },
       'price': '5.0',
       'position': _position(id),

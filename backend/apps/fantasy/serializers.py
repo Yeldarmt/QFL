@@ -21,11 +21,10 @@ from apps.fantasy.models import (
     FantasyPointsEntry,
     FantasyRound,
     FantasySeries,
-    FantasySquad,
     FantasyTeam,
 )
 from apps.fantasy.price_list import PriceRow
-from apps.fantasy.teams import MyTeam, RoundPoints, RoundSquad
+from apps.fantasy.teams import MyTeam, RoundPoints, RoundSquad, SquadRow
 from apps.fantasy.transfers import Chip, TransferOutcome, wildcard_available
 from apps.matches.serializers import MatchListSerializer
 from apps.standings.serializers import PlayerSeasonStatsSerializer
@@ -206,14 +205,23 @@ class PlayerPriceSerializer(serializers.Serializer[PriceRow]):
     availability = AvailabilitySerializer(read_only=True, allow_null=True)
 
 
-class SquadPlayerSerializer(serializers.ModelSerializer[FantasySquad]):
-    """Игрок в составе на тур: место, порядок автозамены, повязка."""
+class SquadPlayerSerializer(serializers.Serializer[SquadRow]):
+    """Игрок в составе на тур: место, порядок автозамены, повязка и клуб серии.
 
-    player = PlayerShortSerializer(read_only=True)
+    Клуб здесь не для подписи, а для формы: по нему карточка на поле красится в цвета клуба
+    (§4.1, раскладка FPL). Он замороженный, серии — тот же, по которому проверен лимит «три из
+    одного клуба», а не текущий из справочника (разбор — в докстроке `teams.SquadRow`).
+    `null` законен: игрок, которого справочник оставил без клуба, выходит на поле нейтральным.
+    """
 
-    class Meta:
-        model = FantasySquad
-        fields = ("player", "is_starter", "bench_order", "is_captain", "is_vice_captain")
+    player = PlayerShortSerializer(source="entry.player", read_only=True)
+    club = TeamShortSerializer(read_only=True, allow_null=True)
+    is_starter = serializers.BooleanField(source="entry.is_starter", read_only=True)
+    bench_order = serializers.IntegerField(
+        source="entry.bench_order", read_only=True, allow_null=True
+    )
+    is_captain = serializers.BooleanField(source="entry.is_captain", read_only=True)
+    is_vice_captain = serializers.BooleanField(source="entry.is_vice_captain", read_only=True)
 
 
 class SquadSerializer(serializers.Serializer[RoundSquad]):

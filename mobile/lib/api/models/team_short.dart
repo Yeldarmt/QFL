@@ -17,6 +17,10 @@ abstract class TeamShort with _$TeamShort {
     required String nameRu,
     @JsonKey(name: 'logo_url')
     required String logoUrl,
+    @JsonKey(name: 'kit_primary_color')
+    required String kitPrimaryColor,
+    @JsonKey(name: 'kit_secondary_color')
+    required String kitSecondaryColor,
     @JsonKey(name: 'name_kk')
     String? nameKk,
     @JsonKey(name: 'name_en')

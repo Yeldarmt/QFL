@@ -29,9 +29,11 @@ SquadPlayer _row(
   bool captain = false,
 }) => SquadPlayer(
   player: _player(id, position: position),
+  club: null,
   isStarter: starter,
   benchOrder: benchOrder,
   isCaptain: captain,
+  isViceCaptain: false,
 );
 
 PointsEntry _entry(
