@@ -3,6 +3,7 @@ import 'package:qfl/api/export.dart';
 import 'package:qfl/core/money/money.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
 import 'package:qfl/core/widgets/busy_filled_button.dart';
+import 'package:qfl/core/widgets/team_emblem.dart';
 import 'package:qfl/features/fantasy/data/transfer_preview.dart';
 import 'package:qfl/features/fantasy/widgets/deadline_countdown.dart';
 import 'package:qfl/l10n/app_l10n.dart';
@@ -21,6 +22,7 @@ class TeamHeader extends StatelessWidget {
     this.isSaving = false,
     this.onSave,
     this.onChips,
+    this.onEmblem,
     this.budgetLeft,
     this.preview,
     super.key,
@@ -48,6 +50,12 @@ class TeamHeader extends StatelessWidget {
 
   /// Открыть фишки тура; `null` — открытого тура нет, играть их некуда.
   final VoidCallback? onChips;
+
+  /// Открыть выбор эмблемы; `null` — эмблема показывается, но не нажимается.
+  ///
+  /// Нажатием, а не отдельной строкой настроек: эмблема — единственное, что
+  /// про неё можно сделать, и меню из одного пункта было бы лишним шагом.
+  final VoidCallback? onEmblem;
 
   /// Остаток бюджета с учётом несохранённого; `null` — считать не по чему, и
   /// показывается остаток, посчитанный сервером.
@@ -89,6 +97,12 @@ class TeamHeader extends StatelessWidget {
           children: [
             Row(
               children: [
+                _Emblem(
+                  symbol: team.emblemSymbol,
+                  color: team.emblemColor,
+                  onTap: onEmblem,
+                ),
+                const SizedBox(width: AppSpacing.md),
                 Expanded(
                   child: Text(team.name, style: theme.textTheme.titleMedium),
                 ),
@@ -145,6 +159,49 @@ class TeamHeader extends StatelessWidget {
               ],
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Эмблема команды в шапке: знак, который открывает свой выбор.
+///
+/// Эмблема молчит для скринридера сама (`TeamEmblem`), а говорит область
+/// нажатия: произносить надо не «щит на золотом», а то, что случится по
+/// нажатию, — символ и цвет человек увидит в самом листе.
+class _Emblem extends StatelessWidget {
+  const _Emblem({required this.symbol, required this.color, this.onTap});
+
+  final EmblemSymbolEnum symbol;
+  final EmblemColorEnum color;
+
+  /// Открыть выбор; `null` — эмблема остаётся картинкой.
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final emblem = TeamEmblem(symbol: symbol, color: color);
+    final onTap = this.onTap;
+    if (onTap == null) return emblem;
+
+    final l10n = AppL10n.of(context);
+
+    return Tooltip(
+      message: l10n.fantasyEmblemChange,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        // Знак 40 точек, область нажатия — 48: меньше по Material нельзя, а
+        // увеличивать сам знак значило бы перетянуть им название команды.
+        child: Semantics(
+          label: l10n.fantasyEmblemChange,
+          button: true,
+          child: SizedBox(
+            width: AppSizes.buttonHeight,
+            height: AppSizes.buttonHeight,
+            child: Center(child: emblem),
+          ),
         ),
       ),
     );

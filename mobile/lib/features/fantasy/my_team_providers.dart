@@ -58,6 +58,21 @@ class MyTeamController extends AsyncNotifier<MyTeam?> {
     if (ref.mounted) state = AsyncData(team);
   }
 
+  /// Меняет эмблему команды на [symbol] и [color].
+  ///
+  /// Ответ кладётся в состояние, как у фишки: `PATCH` возвращает ту же «Мою
+  /// команду», что и `GET`, — перечитывать её вторым запросом нечем.
+  ///
+  /// Отказ не глотает: лист выбора остаётся открытым и показывает причину
+  /// рядом с набором, а `AsyncError` подменил бы сообщением весь экран вместе
+  /// с составом.
+  Future<void> setEmblem(EmblemSymbolEnum symbol, EmblemColorEnum color) async {
+    final team = await ref
+        .read(myTeamRepositoryProvider)
+        .setEmblem(symbol, color);
+    if (ref.mounted) state = AsyncData(team);
+  }
+
   /// Включает фишку [chip] в открытом туре (§4.1).
   ///
   /// Ответ кладётся в состояние целиком, а не перечитывается вторым запросом:

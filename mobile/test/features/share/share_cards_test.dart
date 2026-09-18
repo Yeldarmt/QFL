@@ -7,6 +7,7 @@ import 'package:qfl/core/theme/app_theme.dart';
 import 'package:qfl/core/widgets/club_logo.dart';
 import 'package:qfl/core/widgets/club_monogram.dart';
 import 'package:qfl/core/widgets/player_avatar.dart';
+import 'package:qfl/core/widgets/team_emblem.dart';
 import 'package:qfl/features/fantasy/data/round_breakdown.dart';
 import 'package:qfl/features/fantasy/data/squad_layout.dart';
 import 'package:qfl/features/share/widgets/round_share_card.dart';
@@ -74,7 +75,12 @@ RoundPoints _points({int? total = 20, String? chip}) => RoundPoints(
     deadlineAt: DateTime.utc(2026, 9, 8, 12),
     status: FantasyRoundStatusEnum.valueFinal,
   ),
-  team: const TeamRef(id: 7, name: 'Менің командам'),
+  team: const TeamRef(
+    id: 7,
+    name: 'Менің командам',
+    emblemSymbol: EmblemSymbolEnum.leopard,
+    emblemColor: EmblemColorEnum.teal,
+  ),
   squad: _squad(),
   entries: [
     PointsEntry(
@@ -119,6 +125,8 @@ Widget _squadCard() => SquadShareCard(
   layout: SquadLayout.of(_squad()),
   round: 25,
   teamName: 'Менің командам',
+  emblemSymbol: EmblemSymbolEnum.leopard,
+  emblemColor: EmblemColorEnum.teal,
 );
 
 void main() {
@@ -151,6 +159,16 @@ void main() {
       expect(find.text('QFL'), findsOneWidget);
       expect(find.text('25-тур'), findsOneWidget);
       expect(find.text('Менің командам'), findsOneWidget);
+    });
+
+    testWidgets('эмблема команды стоит у названия', (tester) async {
+      // Критерий приёмки этапа 6 недели 9: эмблема видна и на карточке
+      // шеринга. Ждать её, в отличие от фото, не нужно — она рисуется двумя
+      // кодами, поэтому в растр входит всегда.
+      await tester.pumpWidget(_wrap(_squadCard()));
+
+      expect(find.byType(TeamEmblem), findsOneWidget);
+      expect(find.byIcon(Icons.pets), findsOneWidget);
     });
 
     testWidgets('клуб виден цветом формы, а не логотипом', (tester) async {
@@ -217,6 +235,8 @@ void main() {
             layout: SquadLayout.of(orphan),
             round: 25,
             teamName: 'Менің командам',
+            emblemSymbol: EmblemSymbolEnum.leopard,
+            emblemColor: EmblemColorEnum.teal,
           ),
         ),
       );
@@ -265,6 +285,8 @@ void main() {
           layout: SquadLayout.of(wide),
           round: 25,
           teamName: 'Менің командам',
+          emblemSymbol: EmblemSymbolEnum.leopard,
+          emblemColor: EmblemColorEnum.teal,
         ),
       ),
     );
@@ -282,6 +304,8 @@ void main() {
           RoundShareCard(
             breakdown: RoundBreakdown.of(_points()),
             teamName: 'Менің командам',
+            emblemSymbol: EmblemSymbolEnum.leopard,
+            emblemColor: EmblemColorEnum.teal,
           ),
         ),
       );
@@ -291,6 +315,9 @@ void main() {
       expect(find.text('Тур қорытындысы'), findsOneWidget);
       expect(find.text('Ойыншылар ұпайы'), findsOneWidget);
       expect(find.text('Капитан ×2'), findsOneWidget);
+      // Эмблема — на обеих карточках: рамка у них общая ровно ради
+      // узнаваемости, и знак команды на одной из двух разошёлся бы с другой.
+      expect(find.byType(TeamEmblem), findsOneWidget);
       expect(find.text('Капитан'), findsOneWidget);
       expect(find.text('Нөмір11'), findsOneWidget);
       expect(find.text('Трансферлер'), findsOneWidget);
@@ -305,6 +332,8 @@ void main() {
           RoundShareCard(
             breakdown: RoundBreakdown.of(_points(chip: 'tripleCaptain')),
             teamName: 'Менің командам',
+            emblemSymbol: EmblemSymbolEnum.leopard,
+            emblemColor: EmblemColorEnum.teal,
           ),
         ),
       );

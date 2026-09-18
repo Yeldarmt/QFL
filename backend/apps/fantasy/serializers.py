@@ -15,6 +15,7 @@ from apps.catalog.serializers import PlayerShortSerializer, TeamShortSerializer
 from apps.fantasy import series as series_selectors
 from apps.fantasy.adjustments import ADJUSTMENT_CODE
 from apps.fantasy.availability import Availability, Origin, injuries_supported
+from apps.fantasy.emblem import EmblemColor, EmblemSymbol
 from apps.fantasy.leagues import LeagueCard
 from apps.fantasy.models import (
     FantasyLeague,
@@ -267,11 +268,23 @@ class TransferOutcomeSerializer(serializers.Serializer[TransferOutcome]):
 
 
 class TeamRefSerializer(serializers.ModelSerializer[FantasyTeam]):
-    """Ссылка на команду: идентификатор и имя. Тур смотрят и у соперника по лиге."""
+    """Ссылка на команду: идентификатор, имя и эмблема. Тур смотрят и у соперника по лиге.
+
+    Эмблема едет вместе с именем, потому что вместе с именем она и показывается: холст
+    шеринга подписывает картинку командой, и у карточки состава эмблема была бы, а у
+    карточки итога тура — нет, хотя рамка у них общая ровно ради узнаваемости
+    (`share_card.dart`). Таблица лиги эти поля пока не рисует.
+    """
+
+    # Полями, а не автоматикой: выведенные из модели, они несли бы в схему ещё и пустую
+    # строку (`blank=True`), и клиент получил бы вариант «эмблемы нет», которого у
+    # заведённой команды не существует.
+    emblem_symbol = serializers.ChoiceField(choices=EmblemSymbol.choices, read_only=True)
+    emblem_color = serializers.ChoiceField(choices=EmblemColor.choices, read_only=True)
 
     class Meta:
         model = FantasyTeam
-        fields = ("id", "name")
+        fields = ("id", "name", "emblem_symbol", "emblem_color")
 
 
 class TeamNameSerializer(serializers.ModelSerializer[FantasyTeam]):
@@ -285,6 +298,27 @@ class TeamNameSerializer(serializers.ModelSerializer[FantasyTeam]):
     class Meta:
         model = FantasyTeam
         fields = ("name",)
+
+
+class TeamProfileSerializer(serializers.ModelSerializer[FantasyTeam]):
+    """Тело правки команды: имя и эмблема, любое поле по отдельности.
+
+    Отдельно от `TeamNameSerializer`, а не вместо него: создание команды остаётся именем
+    (форма создания эмблемой не удлиняется, решение kickoff этапа 6 недели 9), и общее тело
+    на два действия обещало бы выбор эмблемы там, где его нет.
+
+    Набор значений приходит клиенту перечислением схемы — отсюда, из `choices` полей модели.
+    """
+
+    # Полями, а не автоматикой `ModelSerializer`: поле модели объявлено `blank=True` (пару
+    # проставляет `FantasyTeam.save`), и выведенный из него сериализатор принимал бы пустую
+    # строку — то есть давал бы клиенту стереть эмблему в никуда.
+    emblem_symbol = serializers.ChoiceField(choices=EmblemSymbol.choices, required=False)
+    emblem_color = serializers.ChoiceField(choices=EmblemColor.choices, required=False)
+
+    class Meta:
+        model = FantasyTeam
+        fields = ("name", "emblem_symbol", "emblem_color")
 
 
 class MyTeamSerializer(serializers.Serializer[MyTeam]):
@@ -329,6 +363,20 @@ class MyTeamSerializer(serializers.Serializer[MyTeam]):
     )
     chip = serializers.ChoiceField(
         choices=Chip.choices, read_only=True, allow_null=True, help_text="Фишка открытого тура."
+    )
+    # Эмблема — двумя кодами, а не картинкой и не цветом: рисует её клиент, и слот цвета
+    # он разрешает своей палитрой (разбор — `fantasy/emblem.py`).
+    emblem_symbol = serializers.ChoiceField(
+        source="team.emblem_symbol",
+        choices=EmblemSymbol.choices,
+        read_only=True,
+        help_text="Символ эмблемы команды.",
+    )
+    emblem_color = serializers.ChoiceField(
+        source="team.emblem_color",
+        choices=EmblemColor.choices,
+        read_only=True,
+        help_text="Цвет эмблемы команды — слот палитры приложения, а не значение цвета.",
     )
 
 

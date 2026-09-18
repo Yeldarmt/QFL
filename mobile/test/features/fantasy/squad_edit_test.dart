@@ -54,6 +54,8 @@ Map<String, Object?> _myTeam({DateTime? deadline}) => {
   'series': 1,
   'budget_left': '12.5',
   'chips_used': <String, int>{},
+  'emblem_symbol': 'shield',
+  'emblem_color': 'gold',
   'round': {
     'id': 78,
     'round': 25,

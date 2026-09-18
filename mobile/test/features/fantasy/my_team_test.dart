@@ -59,6 +59,8 @@ Map<String, Object?> _myTeam({
   'series': 1,
   'budget_left': budgetLeft,
   'chips_used': <String, int>{},
+  'emblem_symbol': 'shield',
+  'emblem_color': 'gold',
   'round': withRound
       ? {
           'id': 78,

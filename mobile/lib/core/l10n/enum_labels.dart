@@ -153,3 +153,41 @@ extension AvailabilityOriginLabel on AvailabilityOriginEnum {
         AvailabilityOriginEnum.$unknown => l10n.unknownCode,
       };
 }
+
+/// Подпись символа эмблемы команды.
+///
+/// Нужна не для показа рядом с картинкой, а для того, чтобы витрина выбора
+/// звучала: восемьдесят вариантов эмблемы скринридеру иначе читаются
+/// восьмьюдесятью одинаковыми кнопками.
+extension EmblemSymbolLabel on EmblemSymbolEnum {
+  /// Название символа на текущем языке.
+  String label(AppL10n l10n) => switch (this) {
+        EmblemSymbolEnum.shield => l10n.emblemSymbolShield,
+        EmblemSymbolEnum.ball => l10n.emblemSymbolBall,
+        EmblemSymbolEnum.star => l10n.emblemSymbolStar,
+        EmblemSymbolEnum.flame => l10n.emblemSymbolFlame,
+        EmblemSymbolEnum.bolt => l10n.emblemSymbolBolt,
+        EmblemSymbolEnum.mountain => l10n.emblemSymbolMountain,
+        EmblemSymbolEnum.leopard => l10n.emblemSymbolLeopard,
+        EmblemSymbolEnum.anchor => l10n.emblemSymbolAnchor,
+        EmblemSymbolEnum.sun => l10n.emblemSymbolSun,
+        EmblemSymbolEnum.diamond => l10n.emblemSymbolDiamond,
+        EmblemSymbolEnum.$unknown => l10n.unknownCode,
+      };
+}
+
+/// Подпись цвета эмблемы команды.
+extension EmblemColorLabel on EmblemColorEnum {
+  /// Название цвета на текущем языке.
+  String label(AppL10n l10n) => switch (this) {
+        EmblemColorEnum.gold => l10n.emblemColorGold,
+        EmblemColorEnum.crimson => l10n.emblemColorCrimson,
+        EmblemColorEnum.azure => l10n.emblemColorAzure,
+        EmblemColorEnum.emerald => l10n.emblemColorEmerald,
+        EmblemColorEnum.violet => l10n.emblemColorViolet,
+        EmblemColorEnum.teal => l10n.emblemColorTeal,
+        EmblemColorEnum.orange => l10n.emblemColorOrange,
+        EmblemColorEnum.steel => l10n.emblemColorSteel,
+        EmblemColorEnum.$unknown => l10n.unknownCode,
+      };
+}

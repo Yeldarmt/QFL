@@ -398,7 +398,7 @@ paths:
     get:
       operationId: v1_fantasy_my_team_retrieve
       description: |-
-        Моя команда в текущей серии: чтение, создание, переименование (§6.3).
+        Моя команда в текущей серии: чтение, создание, правка имени и эмблемы (§6.3).
 
         Создание отдельным методом, а не побочным эффектом первой записи состава (решение
         kickoff этапа 4): §6.3 такого пути не называет, но без него команду не заводит никто —
@@ -429,7 +429,7 @@ paths:
     post:
       operationId: v1_fantasy_my_team_create
       description: |-
-        Моя команда в текущей серии: чтение, создание, переименование (§6.3).
+        Моя команда в текущей серии: чтение, создание, правка имени и эмблемы (§6.3).
 
         Создание отдельным методом, а не побочным эффектом первой записи состава (решение
         kickoff этапа 4): §6.3 такого пути не называет, но без него команду не заводит никто —
@@ -472,7 +472,7 @@ paths:
     patch:
       operationId: v1_fantasy_my_team_partial_update
       description: |-
-        Моя команда в текущей серии: чтение, создание, переименование (§6.3).
+        Моя команда в текущей серии: чтение, создание, правка имени и эмблемы (§6.3).
 
         Создание отдельным методом, а не побочным эффектом первой записи состава (решение
         kickoff этапа 4): §6.3 такого пути не называет, но без него команду не заводит никто —
@@ -483,7 +483,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/PatchedTeamName'
+              $ref: '#/components/schemas/PatchedTeamProfile'
       security:
       - jwtAuth: []
       responses:
@@ -1398,6 +1398,50 @@ components:
           maxLength: 255
       required:
       - push_token
+    EmblemColorEnum:
+      enum:
+      - gold
+      - crimson
+      - azure
+      - emerald
+      - violet
+      - teal
+      - orange
+      - steel
+      type: string
+      description: |-
+        * `gold` - Золотой
+        * `crimson` - Багряный
+        * `azure` - Синий
+        * `emerald` - Изумрудный
+        * `violet` - Фиолетовый
+        * `teal` - Бирюзовый
+        * `orange` - Оранжевый
+        * `steel` - Стальной
+    EmblemSymbolEnum:
+      enum:
+      - shield
+      - ball
+      - star
+      - flame
+      - bolt
+      - mountain
+      - leopard
+      - anchor
+      - sun
+      - diamond
+      type: string
+      description: |-
+        * `shield` - Щит
+        * `ball` - Мяч
+        * `star` - Звезда
+        * `flame` - Пламя
+        * `bolt` - Молния
+        * `mountain` - Гора
+        * `leopard` - Барс
+        * `anchor` - Якорь
+        * `sun` - Солнце
+        * `diamond` - Алмаз
     EventTypeEnum:
       enum:
       - goal
@@ -2113,10 +2157,44 @@ components:
           oneOf:
           - $ref: '#/components/schemas/ChipEnum'
           - $ref: '#/components/schemas/NullEnum'
+        emblem_symbol:
+          allOf:
+          - $ref: '#/components/schemas/EmblemSymbolEnum'
+          readOnly: true
+          description: |-
+            Символ эмблемы команды.
+
+            * `shield` - Щит
+            * `ball` - Мяч
+            * `star` - Звезда
+            * `flame` - Пламя
+            * `bolt` - Молния
+            * `mountain` - Гора
+            * `leopard` - Барс
+            * `anchor` - Якорь
+            * `sun` - Солнце
+            * `diamond` - Алмаз
+        emblem_color:
+          allOf:
+          - $ref: '#/components/schemas/EmblemColorEnum'
+          readOnly: true
+          description: |-
+            Цвет эмблемы команды — слот палитры приложения, а не значение цвета.
+
+            * `gold` - Золотой
+            * `crimson` - Багряный
+            * `azure` - Синий
+            * `emerald` - Изумрудный
+            * `violet` - Фиолетовый
+            * `teal` - Бирюзовый
+            * `orange` - Оранжевый
+            * `steel` - Стальной
       required:
       - budget_left
       - chip
       - chips_used
+      - emblem_color
+      - emblem_symbol
       - free_transfers
       - id
       - name
@@ -2223,18 +2301,24 @@ components:
           - 'null'
         language:
           $ref: '#/components/schemas/LanguageEnum'
-    PatchedTeamName:
+    PatchedTeamProfile:
       type: object
       description: |-
-        Тело создания и переименования команды: только имя.
+        Тело правки команды: имя и эмблема, любое поле по отдельности.
 
-        Серия телом не спрашивается: команда заводится в той, в которую играют сейчас
-        (`series.current_series`). Позволь выбирать серию запросом — и клиент получил бы право
-        завести команду в черновой или уже завершённой.
+        Отдельно от `TeamNameSerializer`, а не вместо него: создание команды остаётся именем
+        (форма создания эмблемой не удлиняется, решение kickoff этапа 6 недели 9), и общее тело
+        на два действия обещало бы выбор эмблемы там, где его нет.
+
+        Набор значений приходит клиенту перечислением схемы — отсюда, из `choices` полей модели.
       properties:
         name:
           type: string
           maxLength: 64
+        emblem_symbol:
+          $ref: '#/components/schemas/EmblemSymbolEnum'
+        emblem_color:
+          $ref: '#/components/schemas/EmblemColorEnum'
     PhoneCodeRequest:
       type: object
       description: Запрос кода на номер.
@@ -3256,8 +3340,13 @@ components:
       - name
     TeamRef:
       type: object
-      description: 'Ссылка на команду: идентификатор и имя. Тур смотрят и у соперника
-        по лиге.'
+      description: |-
+        Ссылка на команду: идентификатор, имя и эмблема. Тур смотрят и у соперника по лиге.
+
+        Эмблема едет вместе с именем, потому что вместе с именем она и показывается: холст
+        шеринга подписывает картинку командой, и у карточки состава эмблема была бы, а у
+        карточки итога тура — нет, хотя рамка у них общая ровно ради узнаваемости
+        (`share_card.dart`). Таблица лиги эти поля пока не рисует.
       properties:
         id:
           type: integer
@@ -3265,7 +3354,17 @@ components:
         name:
           type: string
           maxLength: 64
+        emblem_symbol:
+          allOf:
+          - $ref: '#/components/schemas/EmblemSymbolEnum'
+          readOnly: true
+        emblem_color:
+          allOf:
+          - $ref: '#/components/schemas/EmblemColorEnum'
+          readOnly: true
       required:
+      - emblem_color
+      - emblem_symbol
       - id
       - name
     TeamShort:

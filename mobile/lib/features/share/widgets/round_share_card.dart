@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:qfl/api/export.dart';
 import 'package:qfl/core/football/points_format.dart';
 import 'package:qfl/core/l10n/enum_labels.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
@@ -17,6 +18,8 @@ class RoundShareCard extends StatelessWidget {
   const RoundShareCard({
     required this.breakdown,
     required this.teamName,
+    required this.emblemSymbol,
+    required this.emblemColor,
     super.key,
   });
 
@@ -25,6 +28,12 @@ class RoundShareCard extends StatelessWidget {
 
   /// Название команды.
   final String teamName;
+
+  /// Символ эмблемы команды.
+  final EmblemSymbolEnum emblemSymbol;
+
+  /// Цвет эмблемы команды.
+  final EmblemColorEnum emblemColor;
 
   @override
   Widget build(BuildContext context) {
@@ -39,6 +48,8 @@ class RoundShareCard extends StatelessWidget {
     return ShareCard(
       round: round.round.round,
       teamName: teamName,
+      emblemSymbol: emblemSymbol,
+      emblemColor: emblemColor,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

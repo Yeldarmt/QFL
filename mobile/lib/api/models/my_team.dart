@@ -5,6 +5,8 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 
 import 'chip_enum.dart';
+import 'emblem_color_enum.dart';
+import 'emblem_symbol_enum.dart';
 import 'fantasy_round_short.dart';
 import 'squad.dart';
 
@@ -47,6 +49,34 @@ abstract class MyTeam with _$MyTeam {
     /// * `bench_boost` - Скамейка в дело.
     /// * `wildcard` - Wildcard.
     required ChipEnum? chip,
+
+    /// Символ эмблемы команды.
+    ///
+    /// * `shield` - Щит.
+    /// * `ball` - Мяч.
+    /// * `star` - Звезда.
+    /// * `flame` - Пламя.
+    /// * `bolt` - Молния.
+    /// * `mountain` - Гора.
+    /// * `leopard` - Барс.
+    /// * `anchor` - Якорь.
+    /// * `sun` - Солнце.
+    /// * `diamond` - Алмаз.
+    @JsonKey(name: 'emblem_symbol')
+    required EmblemSymbolEnum emblemSymbol,
+
+    /// Цвет эмблемы команды — слот палитры приложения, а не значение цвета.
+    ///
+    /// * `gold` - Золотой.
+    /// * `crimson` - Багряный.
+    /// * `azure` - Синий.
+    /// * `emerald` - Изумрудный.
+    /// * `violet` - Фиолетовый.
+    /// * `teal` - Бирюзовый.
+    /// * `orange` - Оранжевый.
+    /// * `steel` - Стальной.
+    @JsonKey(name: 'emblem_color')
+    required EmblemColorEnum emblemColor,
   }) = _MyTeam;
   
   factory MyTeam.fromJson(Map<String, Object?> json) => _$MyTeamFromJson(json);

@@ -66,7 +66,12 @@ RoundPoints _round({
     deadlineAt: DateTime.utc(2026, 9, 1, 12),
     status: FantasyRoundStatusEnum.valueFinal,
   ),
-  team: const TeamRef(id: 7, name: 'Қыран'),
+  team: const TeamRef(
+    id: 7,
+    name: 'Қыран',
+    emblemSymbol: EmblemSymbolEnum.shield,
+    emblemColor: EmblemColorEnum.gold,
+  ),
   squad: Squad(rows: rows, isInherited: false),
   entries: entries,
   matches: const [],

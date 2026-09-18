@@ -83,6 +83,8 @@ Map<String, Object?> _myTeam({
   'series': 1,
   'budget_left': '25.0',
   'chips_used': chipsUsed,
+  'emblem_symbol': 'shield',
+  'emblem_color': 'gold',
   'round': {
     'id': 78,
     'round': 25,

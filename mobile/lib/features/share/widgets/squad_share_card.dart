@@ -21,6 +21,8 @@ class SquadShareCard extends StatelessWidget {
     required this.layout,
     required this.round,
     required this.teamName,
+    required this.emblemSymbol,
+    required this.emblemColor,
     super.key,
   });
 
@@ -32,6 +34,12 @@ class SquadShareCard extends StatelessWidget {
 
   /// Название команды.
   final String teamName;
+
+  /// Символ эмблемы команды.
+  final EmblemSymbolEnum emblemSymbol;
+
+  /// Цвет эмблемы команды.
+  final EmblemColorEnum emblemColor;
 
   /// Ссылки на фото состава — их ждёт рендерер перед снимком.
   ///
@@ -52,6 +60,8 @@ class SquadShareCard extends StatelessWidget {
   Widget build(BuildContext context) => ShareCard(
     round: round,
     teamName: teamName,
+    emblemSymbol: emblemSymbol,
+    emblemColor: emblemColor,
     child: Column(
       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
       children: [

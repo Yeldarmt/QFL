@@ -85,6 +85,8 @@ Map<String, Object?> _myTeam({bool withSquad = true}) => {
   'series': 1,
   'budget_left': '2.0',
   'chips_used': <String, int>{},
+  'emblem_symbol': 'shield',
+  'emblem_color': 'gold',
   'round': {
     'id': 78,
     'round': 25,
@@ -125,7 +127,12 @@ Map<String, Object?> _points({Object? reckoning = _reckoning}) => {
     'deadline_at': '2026-09-08T12:00:00.000Z',
     'status': 'final',
   },
-  'team': {'id': 7, 'name': 'Менің командам'},
+  'team': {
+    'id': 7,
+    'name': 'Менің командам',
+    'emblem_symbol': 'shield',
+    'emblem_color': 'gold',
+  },
   'squad': _squad(),
   'entries': [
     {

@@ -66,6 +66,41 @@ abstract final class AppColors {
   /// полную силу спорила бы с фамилиями на карточках.
   static const pitchLine = Color(0x33FFFFFF);
 
+  /// Палитра эмблемы команды пользователя: восемь слотов набора.
+  ///
+  /// Отдельным набором, а не ролями схемы: роль говорит, ЧТО значит цвет
+  /// (действие, ошибка, победа), а здесь цвет не значит ничего — это выбор
+  /// владельца команды, и единственное требование к нему — различимость
+  /// восьми вариантов между собой и читаемость белого или чёрного символа
+  /// поверх (`readableOn`).
+  ///
+  /// Ни один не совпадает с [accent], [win] и [error] намеренно: эмблема
+  /// стоит в той же шапке, что кнопка сохранения, и цвет действия на ней
+  /// читался бы как элемент управления. Имена слотов — те же, что в контракте
+  /// (`fantasy/emblem.py`), значения знает только приложение.
+  static const emblemGold = Color(0xFFE0A93B);
+
+  /// Багряный слот эмблемы.
+  static const emblemCrimson = Color(0xFFC0392B);
+
+  /// Синий слот эмблемы.
+  static const emblemAzure = Color(0xFF3A7BD5);
+
+  /// Изумрудный слот эмблемы.
+  static const emblemEmerald = Color(0xFF1E8E5A);
+
+  /// Фиолетовый слот эмблемы.
+  static const emblemViolet = Color(0xFF7B4FBF);
+
+  /// Бирюзовый слот эмблемы.
+  static const emblemTeal = Color(0xFF1F9A9A);
+
+  /// Оранжевый слот эмблемы.
+  static const emblemOrange = Color(0xFFE07B39);
+
+  /// Стальной слот эмблемы.
+  static const emblemSteel = Color(0xFF6B7684);
+
   /// Ошибки и разрушающие действия.
   static const error = Color(0xFFE5534B);
 

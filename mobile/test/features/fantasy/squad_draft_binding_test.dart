@@ -57,6 +57,8 @@ MyTeam _team(int id) => MyTeam(
   // Базовый набор — тот же состав: правок в туре ещё не делали.
   transferBaseline: const [1, 3, 4, 5, 6, 8, 9, 10, 11, 13, 14, 2, 7, 12, 15],
   chip: null,
+  emblemSymbol: EmblemSymbolEnum.shield,
+  emblemColor: EmblemColorEnum.gold,
 );
 
 /// Репозиторий, отдающий команды по очереди: так выглядит смена аккаунта.
@@ -72,6 +74,10 @@ class _Repository implements MyTeamRepository {
 
   @override
   Future<MyTeam> createTeam(String name) => throw UnimplementedError();
+
+  @override
+  Future<MyTeam> setEmblem(EmblemSymbolEnum symbol, EmblemColorEnum color) =>
+      throw UnimplementedError();
 
   @override
   Future<SquadUpdated> setSquad(SquadWrite squad) => throw UnimplementedError();

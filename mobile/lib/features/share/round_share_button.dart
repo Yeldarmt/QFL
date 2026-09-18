@@ -30,6 +30,8 @@ class RoundShareButton extends ConsumerWidget {
           card: RoundShareCard(
             breakdown: breakdown,
             teamName: round.team.name,
+            emblemSymbol: round.team.emblemSymbol,
+            emblemColor: round.team.emblemColor,
           ),
           size: shareCardSize,
           surface: ShareSurface.round,

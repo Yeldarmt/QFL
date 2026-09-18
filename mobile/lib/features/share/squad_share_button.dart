@@ -35,6 +35,8 @@ class SquadShareButton extends ConsumerWidget {
           SquadLayout.of(team.squad),
       round: round.round,
       teamName: team.name,
+      emblemSymbol: team.emblemSymbol,
+      emblemColor: team.emblemColor,
     );
 
     return ref

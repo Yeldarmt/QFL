@@ -12,6 +12,7 @@ from django.db import models
 from django.utils import timezone
 
 from apps.catalog.models import Player
+from apps.fantasy.emblem import EmblemColor, EmblemSymbol, default_emblem
 from apps.fantasy.errors import FantasyError
 from apps.fantasy.rules import ScoringRulesError, validate_rules
 from apps.models_base import LocalizedNameModel, TimestampedModel
@@ -340,6 +341,10 @@ class FantasyTeam(TimestampedModel):
     # в этом туре не существует.
     free_transfers = models.PositiveSmallIntegerField(default=0)
     chips_used = models.JSONField(default=dict, blank=True)
+    # Эмблема — два слота набора, а не картинка: почему так, разобрано в `emblem.py`.
+    # Пустых значений у заведённой команды не бывает, их проставляет `save()` ниже.
+    emblem_symbol = models.CharField(max_length=16, choices=EmblemSymbol.choices, blank=True)
+    emblem_color = models.CharField(max_length=16, choices=EmblemColor.choices, blank=True)
 
     class Meta:
         verbose_name = "команда пользователя"
@@ -352,6 +357,23 @@ class FantasyTeam(TimestampedModel):
                 condition=models.Q(budget_left__gte=0), name="fantasyteam_budget_not_negative"
             ),
         ]
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        """Заводя команду, проставить эмблему по умолчанию.
+
+        Здесь, а не в `teams.create_team`: команду создаёт не только API — её заводят
+        `seed_fantasy_rivals`, стенд демо и тесты, — и поле, заполняемое одним лишь
+        сервисом, оставляло бы часть команд без эмблемы, то есть ровно с тем пустым
+        местом, от которого этап уходит. Тем же приёмом заполняется клуб цены
+        (`PlayerPrice.save` выше).
+
+        Проверяется только символ: пара пишется целиком и порознь не встречается.
+        `bulk_create` этот путь минует — Django на нём `save()` не зовёт; единственное
+        такое место в репозитории (тест лимита мини-лиги) эмблему не показывает.
+        """
+        if self._state.adding and not self.emblem_symbol:
+            self.emblem_symbol, self.emblem_color = default_emblem(self.user_id, self.series_id)
+        super().save(*args, **kwargs)
 
     def __str__(self) -> str:
         return self.name

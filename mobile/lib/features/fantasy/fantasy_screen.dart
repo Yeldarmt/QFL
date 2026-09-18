@@ -29,6 +29,7 @@ import 'package:qfl/features/fantasy/widgets/player_picker_sheet.dart';
 import 'package:qfl/features/fantasy/widgets/squad_field.dart';
 import 'package:qfl/features/fantasy/widgets/squad_selection_bar.dart';
 import 'package:qfl/features/fantasy/widgets/team_creation_form.dart';
+import 'package:qfl/features/fantasy/widgets/team_emblem_sheet.dart';
 import 'package:qfl/features/fantasy/widgets/team_header.dart';
 import 'package:qfl/features/share/squad_share_button.dart';
 import 'package:qfl/l10n/app_l10n.dart';
@@ -182,6 +183,10 @@ class _TeamState extends ConsumerState<_Team> {
           onChips: _isLocked || round == null
               ? null
               : () => showChipsSheet(context),
+          // Эмблема правится и после дедлайна, в отличие от фишек и состава:
+          // она не участвует в туре, и запирать её вместе с ними значило бы
+          // придумать правило, которого в §4.1 нет.
+          onEmblem: () => showTeamEmblemSheet(context),
           budgetLeft: ref.watch(draftBudgetLeftProvider),
           preview: ref.watch(transferPreviewProvider),
         ),

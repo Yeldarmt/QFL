@@ -98,6 +98,8 @@ Map<String, Object?> _myTeam() => {
   'series': 1,
   'budget_left': '2.0',
   'chips_used': <String, int>{},
+  'emblem_symbol': 'shield',
+  'emblem_color': 'gold',
   'round': null,
   'squad': null,
   'free_transfers': null,
@@ -117,7 +119,12 @@ Map<String, Object?> _points({
     'deadline_at': '2026-09-08T12:00:00.000Z',
     'status': status,
   },
-  'team': {'id': 7, 'name': 'Менің командам'},
+  'team': {
+    'id': 7,
+    'name': 'Менің командам',
+    'emblem_symbol': 'shield',
+    'emblem_color': 'gold',
+  },
   'squad': {
     'rows': [
       for (var id = 1; id <= 11; id++) _row(id, starter: true),

@@ -68,7 +68,12 @@ Map<String, Object?> _standing({
   int roundPoints = 10,
   int total = 40,
 }) => {
-  'team': {'id': teamId, 'name': 'Команда $teamId'},
+  'team': {
+    'id': teamId,
+    'name': 'Команда $teamId',
+    'emblem_symbol': 'shield',
+    'emblem_color': 'gold',
+  },
   'place': place,
   'place_change': placeChange,
   'round_points': roundPoints,

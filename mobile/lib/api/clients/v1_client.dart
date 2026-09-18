@@ -23,7 +23,7 @@ import '../models/paginated_league_standing_list.dart';
 import '../models/paginated_match_list_list.dart';
 import '../models/paginated_player_list.dart';
 import '../models/patched_me.dart';
-import '../models/patched_team_name.dart';
+import '../models/patched_team_profile.dart';
 import '../models/phone_code_request.dart';
 import '../models/phone_code_verify.dart';
 import '../models/player.dart';
@@ -142,7 +142,7 @@ abstract class V1Client {
     @Body() required LeagueJoin body,
   });
 
-  /// Моя команда в текущей серии: чтение, создание, переименование (§6.3).
+  /// Моя команда в текущей серии: чтение, создание, правка имени и эмблемы (§6.3).
   ///
   /// Создание отдельным методом, а не побочным эффектом первой записи состава (решение.
   /// kickoff этапа 4): §6.3 такого пути не называет, но без него команду не заводит никто —.
@@ -150,7 +150,7 @@ abstract class V1Client {
   @GET('/api/v1/fantasy/my-team/')
   Future<MyTeam> v1FantasyMyTeamRetrieve();
 
-  /// Моя команда в текущей серии: чтение, создание, переименование (§6.3).
+  /// Моя команда в текущей серии: чтение, создание, правка имени и эмблемы (§6.3).
   ///
   /// Создание отдельным методом, а не побочным эффектом первой записи состава (решение.
   /// kickoff этапа 4): §6.3 такого пути не называет, но без него команду не заводит никто —.
@@ -160,14 +160,14 @@ abstract class V1Client {
     @Body() required TeamName body,
   });
 
-  /// Моя команда в текущей серии: чтение, создание, переименование (§6.3).
+  /// Моя команда в текущей серии: чтение, создание, правка имени и эмблемы (§6.3).
   ///
   /// Создание отдельным методом, а не побочным эффектом первой записи состава (решение.
   /// kickoff этапа 4): §6.3 такого пути не называет, но без него команду не заводит никто —.
   /// `GET` отдавал бы 404 всем живым пользователям.
   @PATCH('/api/v1/fantasy/my-team/')
   Future<MyTeam> v1FantasyMyTeamPartialUpdate({
-    @Body() PatchedTeamName? body,
+    @Body() PatchedTeamProfile? body,
   });
 
   /// Фишка открытого тура: включить (`POST`) и снять (`DELETE`) до дедлайна (§4.1).

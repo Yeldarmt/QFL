@@ -100,6 +100,8 @@ Map<String, Object?> _myTeam() => {
   'series': 1,
   'budget_left': '100.0',
   'chips_used': <String, int>{},
+  'emblem_symbol': 'shield',
+  'emblem_color': 'gold',
   'round': {
     'id': 78,
     'round': 25,
