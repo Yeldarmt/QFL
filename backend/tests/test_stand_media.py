@@ -1,7 +1,7 @@
-"""Медиа стенда: фото игроков, которые лежат у нас, пока источник отвечает 403.
+"""Медиа стенда: фото игроков и логотипы клубов, которые лежат у нас, пока источник отвечает 403.
 
-Проверяется то, ради чего стенд заведён: что путь «фото загрузилось» вообще отличим от
-силуэта. Сломанный PNG, не доехавшая до модели ссылка и выключенный стенд дают на экране
+Проверяется то, ради чего стенд заведён: что путь «картинка загрузилась» вообще отличим от
+заглушки. Сломанный PNG, не доехавшая до модели ссылка и выключенный стенд дают на экране
 ровно один и тот же вид, поэтому каждое из трёх звеньев проверяется здесь по отдельности.
 """
 
@@ -14,9 +14,13 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 from pytest_django.fixtures import SettingsWrapper
 
-from apps.catalog.models import Player
+from apps.catalog.models import Player, Team
 from apps.providers import stand_media
-from apps.providers.management.commands.seed_mock_media import _color_for, _png
+from apps.providers.management.commands.seed_mock_media import (
+    _color_for,
+    _logo_png,
+    _png,
+)
 from apps.providers.mock import MockProvider
 
 STAND_HOST = "http://localhost:8000"
@@ -104,7 +108,7 @@ def test_command_draws_both_variants_for_every_player(
     # Повторный прогон перезаписывает те же файлы: команда идемпотентна, как и `seed_mock`.
     call_command("seed_mock_media")
 
-    drawn = list((tmp_path / stand_media.SUBDIR).iterdir())
+    drawn = list((tmp_path / stand_media.PLAYERS_SUBDIR).iterdir())
     squad = MockProvider().get_squad("92")
     assert len(drawn) == len({file.name for file in drawn})
     for player in squad:
@@ -139,6 +143,88 @@ def test_players_get_different_faces() -> None:
     assert len(faces) > 1
 
 
+def test_team_has_no_logo_while_stand_is_off(settings: SettingsWrapper) -> None:
+    """Пустая настройка — логотипа нет: у фикстур его нет ни у одного из 16 клубов."""
+    settings.QFL_MOCK_MEDIA_BASE_URL = ""
+
+    assert not MockProvider().get_team("92").logo_url
+    assert all(not team.logo_url for team in MockProvider().get_teams(2026))
+
+
+def test_team_gets_logo_from_stand(settings: SettingsWrapper) -> None:
+    """Логотип приезжает тем же способом, что и фото, — ссылкой на наш же хост."""
+    settings.QFL_MOCK_MEDIA_BASE_URL = STAND_HOST
+
+    team = MockProvider().get_team("92")
+
+    assert team.logo_url == f"{STAND_HOST}/media/mock/teams/92.png"
+
+
+def test_team_list_gets_the_same_logo_as_a_single_team(settings: SettingsWrapper) -> None:
+    """Ingest ходит обоими путями (`get_teams`, затем `get_team`) — расходиться им нельзя."""
+    settings.QFL_MOCK_MEDIA_BASE_URL = STAND_HOST
+
+    provider = MockProvider()
+    listed = {team.external_id: team.logo_url for team in provider.get_teams(2026)}
+
+    assert listed
+    for external_id, logo_url in listed.items():
+        assert provider.get_team(external_id).logo_url == logo_url
+
+
+@pytest.mark.django_db
+def test_seed_mock_writes_stand_logos_to_teams(settings: SettingsWrapper) -> None:
+    """Ссылка доезжает до модели обычным путём ingest, а не правкой строк в обход mappers."""
+    settings.QFL_MOCK_MEDIA_BASE_URL = STAND_HOST
+
+    call_command("seed_mock")
+
+    assert Team.objects.exclude(logo_url="").count() == Team.objects.count()
+
+
+@pytest.mark.django_db
+def test_seed_mock_leaves_logos_empty_while_stand_is_off(settings: SettingsWrapper) -> None:
+    """Без стенда логотипов нет — экран показывает монограмму, и это не поломка."""
+    settings.QFL_MOCK_MEDIA_BASE_URL = ""
+
+    call_command("seed_mock")
+
+    assert not Team.objects.exclude(logo_url="").exists()
+
+
+def test_command_draws_a_logo_for_every_team(settings: SettingsWrapper, tmp_path: Path) -> None:
+    settings.QFL_MOCK_MEDIA_BASE_URL = STAND_HOST
+    settings.MEDIA_ROOT = tmp_path
+
+    call_command("seed_mock_media")
+    call_command("seed_mock_media")
+
+    for team in MockProvider().get_teams(2026):
+        assert (tmp_path / stand_media.logo_path(team.external_id)).exists()
+
+
+def test_logo_is_not_a_flat_fill() -> None:
+    """Монограмма клуба — буква на сплошном цвете; сплошной логотип был бы от неё неотличим.
+
+    Проверяется именно вставка: угол картинки и её центр обязаны различаться, иначе приёмка
+    «логотип доехал» снова становится приёмкой вслепую — ровно та ошибка, от которой стенд.
+    """
+    logo = _logo_png(stand_media.LOGO_SIZE, (200, 180, 160))
+
+    assert _first_pixel(logo) == (200, 180, 160)
+    assert _pixel_at(logo, stand_media.LOGO_SIZE // 2, stand_media.LOGO_SIZE // 2) == (66, 60, 53)
+
+
+def test_clubs_get_different_logos() -> None:
+    """Одинаковые заглушки не показали бы, что каждому клубу доехала ЕГО ссылка."""
+    marks = {
+        _first_pixel(_logo_png(stand_media.LOGO_SIZE, _color_for(team.external_id)))
+        for team in MockProvider().get_teams(2026)
+    }
+
+    assert len(marks) > 1
+
+
 def _first_pixel(png: bytes) -> tuple[int, int, int]:
     """Первый пиксель картинки: разбор блоков PNG до `IDAT` и распаковка развёртки."""
     offset = 8
@@ -149,5 +235,21 @@ def _first_pixel(png: bytes) -> tuple[int, int, int]:
             raw = zlib.decompress(png[offset + 8 : offset + 8 + length])
             # Первый байт строки развёртки — фильтр, дальше идут каналы пикселя.
             return (raw[1], raw[2], raw[3])
+        offset += 12 + length
+    raise AssertionError("в PNG нет блока IDAT")
+
+
+def _pixel_at(png: bytes, x: int, y: int) -> tuple[int, int, int]:
+    """Пиксель по координатам: строки развёртки идут подряд, каждая с байтом фильтра впереди."""
+    offset = 8
+    while offset < len(png):
+        (length,) = struct.unpack(">I", png[offset : offset + 4])
+        tag = png[offset + 4 : offset + 8]
+        if tag == b"IHDR":
+            (width,) = struct.unpack(">I", png[offset + 8 : offset + 12])
+        if tag == b"IDAT":
+            raw = zlib.decompress(png[offset + 8 : offset + 8 + length])
+            start = y * (width * 3 + 1) + 1 + x * 3
+            return (raw[start], raw[start + 1], raw[start + 2])
         offset += 12 + length
     raise AssertionError("в PNG нет блока IDAT")

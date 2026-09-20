@@ -39,7 +39,11 @@ const squadSize = 15;
 const _networkWait = Duration(seconds: 30);
 
 /// Шаг опроса: пять кадров в секунду.
-const _tick = Duration(milliseconds: 200);
+///
+/// Публичный: тем же шагом идут шаги недели 9 (`team_flow.dart`) — два разных
+/// темпа опроса в одном прогоне означали бы два разных ответа на вопрос
+/// «успело ли приложение перерисоваться».
+const tick = Duration(milliseconds: 200);
 
 /// Ждёт, пока [finder] что-нибудь найдёт.
 ///
@@ -53,7 +57,7 @@ Future<void> waitFor(
 }) async {
   final deadline = DateTime.now().add(timeout);
   while (DateTime.now().isBefore(deadline)) {
-    await tester.pump(_tick);
+    await tester.pump(tick);
     if (finder.evaluate().isNotEmpty) return;
   }
   fail('за ${timeout.inSeconds} с не появилось: $what');
@@ -68,7 +72,7 @@ Future<void> waitGone(
 }) async {
   final deadline = DateTime.now().add(timeout);
   while (DateTime.now().isBefore(deadline)) {
-    await tester.pump(_tick);
+    await tester.pump(tick);
     if (finder.evaluate().isEmpty) return;
   }
   fail('за ${timeout.inSeconds} с не исчезло: $what');
@@ -95,7 +99,7 @@ Future<void> screenshot(
     await binding.convertFlutterSurfaceToImage();
     _surfaceReady = true;
   }
-  await tester.pump(_tick);
+  await tester.pump(tick);
   await binding.takeScreenshot(name);
 }
 
@@ -130,14 +134,18 @@ AppL10n l10nOf(WidgetTester tester) =>
     AppL10n.of(tester.element(find.byType(Navigator).first));
 
 /// Переходит на таб фэнтези.
-Future<void> openFantasy(WidgetTester tester, AppL10n l10n) async {
+Future<void> openFantasy(WidgetTester tester, AppL10n l10n) =>
+    openTab(tester, l10n.navFantasy);
+
+/// Переходит на таб нижней навигации с подписью [label].
+Future<void> openTab(WidgetTester tester, String label) async {
   await tester.tap(
     find.descendant(
       of: find.byType(NavigationBar),
-      matching: find.text(l10n.navFantasy),
+      matching: find.text(label),
     ),
   );
-  await tester.pump(_tick);
+  await tester.pump(tick);
 }
 
 /// Входит в аккаунт, если приложение открылось гостем.
@@ -149,7 +157,7 @@ Future<void> openFantasy(WidgetTester tester, AppL10n l10n) async {
 /// казахском подписаны и вход из-под гостя, и отправка кода — тап по тексту
 /// оказался неоднозначным, и прогон падал на первом же экране.
 Future<void> signInIfNeeded(WidgetTester tester, AppL10n l10n) async {
-  await tester.pump(_tick);
+  await tester.pump(tick);
   if (find.text(l10n.accountRequiredTitle).evaluate().isEmpty) return;
 
   expect(
@@ -168,7 +176,7 @@ Future<void> signInIfNeeded(WidgetTester tester, AppL10n l10n) async {
     find.descendant(of: phoneStep, matching: find.byType(TextField)),
     phone,
   );
-  await tester.pump(_tick);
+  await tester.pump(tick);
   await tester.tap(
     find.descendant(of: phoneStep, matching: find.byType(FilledButton)),
   );
@@ -183,7 +191,7 @@ Future<void> signInIfNeeded(WidgetTester tester, AppL10n l10n) async {
     find.descendant(of: codeStep, matching: find.byType(TextField)),
     code,
   );
-  await tester.pump(_tick);
+  await tester.pump(tick);
   await tester.tap(
     find.descendant(of: codeStep, matching: find.byType(FilledButton)),
   );
@@ -198,7 +206,7 @@ Future<void> createTeamIfNeeded(WidgetTester tester, AppL10n l10n) async {
   // состава), либо её надо создать (форма).
   final deadline = DateTime.now().add(_networkWait);
   while (DateTime.now().isBefore(deadline)) {
-    await tester.pump(_tick);
+    await tester.pump(tick);
     if (find.byType(SquadSlot).evaluate().isNotEmpty) break;
     if (create.evaluate().isNotEmpty) break;
   }
@@ -212,7 +220,7 @@ Future<void> createTeamIfNeeded(WidgetTester tester, AppL10n l10n) async {
   }
 
   await tester.enterText(find.byType(TextField).first, 'QFL E2E');
-  await tester.pump(_tick);
+  await tester.pump(tick);
   await tester.tap(create);
   await waitFor(
     tester,
@@ -231,23 +239,39 @@ Finder sheetRows() => find.descendant(
 Future<void> waitForRows(WidgetTester tester) =>
     waitFor(tester, sheetRows(), what: 'строки прайс-листа в листе выбора');
 
+/// Сколько экранов прокручивает прогон в поисках свободного места.
+///
+/// Экран сбора не помещается в телефон целиком: на 360 точках видны вратари,
+/// защитники и половина полузащиты, а нападающие уже под сгибом. Пока состав
+/// заполняется сверху вниз, свободное место рано или поздно оказывается ниже
+/// границы экрана — и «мест 12, из них пустых 0» означает не собранный состав,
+/// а нехватку прокрутки (найдено прогоном на эмуляторе, этап 7 недели 9).
+const _slotScrollLimit = 6;
+
 /// Открывает прайс-лист тапом по месту на поле.
 ///
 /// Свободному, пока такие есть: на собранном составе прайс-лист открывается
 /// заменой, и место занятого игрока годится ровно так же.
 Future<void> openPicker(WidgetTester tester) async {
-  final empty = find.byWidgetPredicate(
-    (widget) => widget is SquadSlot && widget.player == null,
-  );
+  // `hitTestable`, а не просто «есть на экране»: пустое место бывает наполовину
+  // за нижним краем и перекрыто навигацией — виджет найден, а тап уходит в
+  // панель под ним (прогон на iOS-симуляторе, этап 7 недели 9). Прокрутка
+  // ищет место, по которому МОЖНО нажать.
+  final empty = find
+      .byWidgetPredicate(
+        (widget) => widget is SquadSlot && widget.player == null,
+      )
+      .hitTestable();
+  await _scrollToSlot(tester, empty);
   expect(
     empty,
     findsWidgets,
     reason:
-        'свободных мест на поле нет: состав аккаунта уже собран. Сценарий '
-        'проверяет СБОР состава, а у собранного прайс-лист открывается заменой '
-        'через панель выбранного игрока — это другой путь. Очисти состав на '
-        'стенде перед прогоном (рецепт в TEST-PLAN.md). '
-        '${screenState(tester)}',
+        'свободных мест на поле нет ни на экране, ни ниже по прокрутке: состав '
+        'аккаунта уже собран. Сценарий проверяет СБОР состава, а у собранного '
+        'прайс-лист открывается заменой через панель выбранного игрока — это '
+        'другой путь. Очисти состав на стенде перед прогоном (рецепт в '
+        'TEST-PLAN.md). ${screenState(tester)}',
   );
   final state = screenState(tester);
   await tester.tap(empty.first);
@@ -257,6 +281,25 @@ Future<void> openPicker(WidgetTester tester) async {
     what: 'лист выбора игрока — на экране было: $state',
   );
   await waitForRows(tester);
+}
+
+/// Прокручивает экран сбора, пока [finder] что-нибудь не найдёт.
+///
+/// Жест идёт из середины ЭКРАНА, а не от найденной карточки: карточка, до
+/// которой прогон и листает, сама лежит за нижним краем, а протяжка из точки
+/// вне экрана не двигает ничего — на iOS-симуляторе прогон так и стоял на
+/// месте все шесть попыток, хотя два свободных места были в двух строках ниже.
+Future<void> _scrollToSlot(WidgetTester tester, Finder finder) async {
+  final view = tester.view;
+  final size = view.physicalSize / view.devicePixelRatio;
+  final from = Offset(size.width / 2, size.height / 2);
+
+  for (var scrolled = 0; scrolled < _slotScrollLimit; scrolled++) {
+    if (finder.evaluate().isNotEmpty) return;
+    await tester.dragFrom(from, const Offset(0, -320));
+    await tester.pump(tick);
+    await tester.pump(tick);
+  }
 }
 
 /// Ждёт [finder], а не дождавшись — падает, показав, что стоит на экране.
@@ -272,7 +315,7 @@ Future<void> waitForOrReport(
 }) async {
   final deadline = DateTime.now().add(timeout);
   while (DateTime.now().isBefore(deadline)) {
-    await tester.pump(_tick);
+    await tester.pump(tick);
     if (finder.evaluate().isNotEmpty) return;
   }
   fail('за ${timeout.inSeconds} с не появилось: $what; '
@@ -335,13 +378,13 @@ Future<void> pickFirstAvailable(WidgetTester tester) async {
     for (var index = 0; index < tiles.length; index++) {
       if (!tiles[index].enabled) continue;
       await tester.tap(rows.at(index));
-      await tester.pump(_tick);
-      await tester.pump(_tick);
+      await tester.pump(tick);
+      await tester.pump(tick);
       if (find.byType(DraggableScrollableSheet).evaluate().isEmpty) return;
     }
     await tester.drag(rows.first, const Offset(0, -400));
-    await tester.pump(_tick);
-    await tester.pump(_tick);
+    await tester.pump(tick);
+    await tester.pump(tick);
   }
   fail('в листе не нашлось ни одного игрока, которого можно взять');
 }
@@ -351,8 +394,8 @@ Future<void> closeSheet(WidgetTester tester) async {
   final sheet = find.byType(DraggableScrollableSheet);
   if (sheet.evaluate().isEmpty) return;
   await tester.tap(find.byIcon(Icons.close).last);
-  await tester.pump(_tick);
-  await tester.pump(_tick);
+  await tester.pump(tick);
+  await tester.pump(tick);
   if (sheet.evaluate().isEmpty) return;
   // Крестик не сработал — лист снимается роутером. Так прогон не встаёт из-за
   // того, что кнопку перекрыла всплывающая подсказка или уходящее меню: закрыть
@@ -389,8 +432,8 @@ Future<void> appointArmbands(WidgetTester tester, AppL10n l10n) async {
     await tester.tap(free.first);
     await waitFor(tester, find.text(label), what: 'панель выбранного игрока');
     await tester.tap(find.text(label));
-    await tester.pump(_tick);
-    await tester.pump(_tick);
+    await tester.pump(tick);
+    await tester.pump(tick);
   }
   expect(
     starters,
@@ -398,6 +441,16 @@ Future<void> appointArmbands(WidgetTester tester, AppL10n l10n) async {
     reason: 'после повязок старт опустел — состав собран неверно',
   );
 }
+
+/// Приложение всё ещё показывает экран СБОРА состава.
+///
+/// Признак конца сборки — не счётчик занятых мест, а сам экран: последний
+/// выбор подменяет сбор полем команды, и в этот кадр часть карточек ещё не
+/// построена, то есть «занято 15» наступает ПОЗЖЕ, чем сбор кончился. Прогон,
+/// считавший только места, шёл на шестнадцатый заход и искал свободное место
+/// там, где его уже нет (iOS-симулятор, этап 7 недели 9).
+bool isAssembling(WidgetTester tester) =>
+    find.byType(AssemblyField).evaluate().isNotEmpty;
 
 /// Сколько мест в составе занято.
 int filledSlots(WidgetTester tester) => tester

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qfl/core/config/config_provider.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
+import 'package:qfl/core/widgets/image_placeholder.dart';
 
 /// Фото игрока, а при его отсутствии — силуэт.
 ///
@@ -79,6 +80,9 @@ class PlayerAvatar extends ConsumerWidget {
           // иначе список состава дёргался бы на каждой загрузке.
           loadingBuilder: (context, child, progress) =>
               progress == null ? child : silhouette,
+          // И пока она разбирается — тоже силуэт: это отдельное состояние,
+          // которого `loadingBuilder` уже не касается (почему — в хелпере).
+          frameBuilder: placeholderUntilFirstFrame(silhouette),
           errorBuilder: (context, error, stackTrace) => silhouette,
         ),
       ),

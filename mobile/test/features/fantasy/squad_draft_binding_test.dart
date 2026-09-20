@@ -76,8 +76,11 @@ class _Repository implements MyTeamRepository {
   Future<MyTeam> createTeam(String name) => throw UnimplementedError();
 
   @override
-  Future<MyTeam> setEmblem(EmblemSymbolEnum symbol, EmblemColorEnum color) =>
-      throw UnimplementedError();
+  Future<MyTeam> setEmblem({
+    required String name,
+    required EmblemSymbolEnum symbol,
+    required EmblemColorEnum color,
+  }) => throw UnimplementedError();
 
   @override
   Future<SquadUpdated> setSquad(SquadWrite squad) => throw UnimplementedError();

@@ -55,16 +55,35 @@ class _Repository implements MyTeamRepository {
 
   MyTeam _team$ = _team();
 
-  @override
-  Future<MyTeam?> fetchMyTeam() async => _team$;
+  /// Имена, ушедшие вместе с эмблемой: без имени сервер отвечает 400.
+  final writtenNames = <String>[];
+
+  /// Отказ ПЕРВОГО чтения команды: так состояние провайдера остаётся без
+  /// значения — то самое положение, в котором правка эмблемы молча ничего не
+  /// делала (pro-review этапа 7).
+  ApiException? firstFetchFailure;
+
+  /// Команды в серии нет вовсе: чтение отвечает пустотой, а не отказом.
+  bool hasNoTeam = false;
 
   @override
-  Future<MyTeam> setEmblem(
-    EmblemSymbolEnum symbol,
-    EmblemColorEnum color,
-  ) async {
+  Future<MyTeam?> fetchMyTeam() async {
+    if (firstFetchFailure case final failure?) {
+      firstFetchFailure = null;
+      throw failure;
+    }
+    return hasNoTeam ? null : _team$;
+  }
+
+  @override
+  Future<MyTeam> setEmblem({
+    required String name,
+    required EmblemSymbolEnum symbol,
+    required EmblemColorEnum color,
+  }) async {
     if (failure case final failure?) throw failure;
     written.add((symbol, color));
+    writtenNames.add(name);
     return _team$ = _team(symbol: symbol, color: color);
   }
 
@@ -256,6 +275,13 @@ void main() {
       expect(repository.written, [
         (EmblemSymbolEnum.leopard, EmblemColorEnum.teal),
       ], reason: 'символ и цвет пишутся парой, а не двумя запросами');
+      expect(
+        repository.writtenNames,
+        ['Менің командам'],
+        reason:
+            'имя уезжает неизменным вместе с эмблемой: без него сервер '
+            'отвечает 400 (найдено прогоном на устройстве, этап 7)',
+      );
       expect(find.byIcon(Icons.pets), findsOneWidget);
       expect(_backgroundOf(tester), AppColors.emblemTeal);
     });
@@ -294,4 +320,67 @@ void main() {
       expect(find.byIcon(Icons.pets), findsWidgets);
     });
   });
+
+  group('правка эмблемы без прочитанной команды', () {
+    // Состояние без значения — не выдумка: обновление «Моей команды» могло
+    // осесть отказом, пока лист выбора открыт. Молчаливый выход в этом месте
+    // лист принимает за успех и показывает «эмблема сохранена», не сохранив
+    // ничего (pro-review этапа 7).
+    test('команда перечитывается, и эмблема всё равно уходит', () async {
+      final repository = _Repository()
+        ..firstFetchFailure = const ApiUnavailable();
+      final container = await _container(repository);
+      addTearDown(container.dispose);
+
+      // Первое чтение отказало — значения в состоянии нет.
+      await container
+          .read(myTeamProvider.future)
+          .catchError((Object _) => null);
+      expect(container.read(myTeamProvider).value, isNull);
+
+      await container
+          .read(myTeamProvider.notifier)
+          .setEmblem(EmblemSymbolEnum.leopard, EmblemColorEnum.teal);
+
+      expect(repository.written, [
+        (EmblemSymbolEnum.leopard, EmblemColorEnum.teal),
+      ]);
+      expect(repository.writtenNames, ['Менің командам']);
+    });
+
+    test('команды нет вовсе — отказ, а не тихий успех', () async {
+      final repository = _Repository()..hasNoTeam = true;
+      final container = await _container(repository);
+      addTearDown(container.dispose);
+      await container.read(myTeamProvider.future);
+
+      await expectLater(
+        container
+            .read(myTeamProvider.notifier)
+            .setEmblem(EmblemSymbolEnum.leopard, EmblemColorEnum.teal),
+        throwsA(isA<ApiNotFound>()),
+      );
+      expect(
+        repository.written,
+        isEmpty,
+        reason: 'писать эмблему некому: команды в серии нет',
+      );
+    });
+  });
+}
+
+/// Контейнер с вошедшим пользователем и подменённым репозиторием.
+Future<ProviderContainer> _container(_Repository repository) async {
+  FlutterSecureStorage.setMockInitialValues({
+    'auth.access': 'a1',
+    'auth.refresh': 'r1',
+  });
+  final store = await TokenStore.open();
+
+  return ProviderContainer(
+    overrides: [
+      tokenStoreProvider.overrideWithValue(store),
+      myTeamRepositoryProvider.overrideWithValue(repository),
+    ],
+  );
 }

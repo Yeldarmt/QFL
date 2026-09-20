@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qfl/core/config/config_provider.dart';
 import 'package:qfl/core/widgets/club_monogram.dart';
+import 'package:qfl/core/widgets/image_placeholder.dart';
 
 /// Логотип клуба, а при его отсутствии — монограмма.
 ///
@@ -83,6 +84,9 @@ class ClubLogo extends ConsumerWidget {
         // каждой загрузке.
         loadingBuilder: (context, child, progress) =>
             progress == null ? child : monogram,
+        // И пока она разбирается — тоже монограмма: это отдельное состояние,
+        // которого `loadingBuilder` уже не касается (почему — в хелпере).
+        frameBuilder: placeholderUntilFirstFrame(monogram),
         errorBuilder: (context, error, stackTrace) => monogram,
       ),
     );
