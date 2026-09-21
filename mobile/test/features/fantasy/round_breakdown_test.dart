@@ -18,6 +18,7 @@ PlayerShort _player(int id, {String position = 'MID'}) => PlayerShort(
   firstName: 'Игрок',
   lastName: '$id',
   position: PositionEnum.fromJson(position),
+  photoUrlAvatar: '',
 );
 
 SquadPlayer _row(
@@ -28,9 +29,11 @@ SquadPlayer _row(
   bool captain = false,
 }) => SquadPlayer(
   player: _player(id, position: position),
+  club: null,
   isStarter: starter,
   benchOrder: benchOrder,
   isCaptain: captain,
+  isViceCaptain: false,
 );
 
 PointsEntry _entry(
@@ -63,7 +66,12 @@ RoundPoints _round({
     deadlineAt: DateTime.utc(2026, 9, 1, 12),
     status: FantasyRoundStatusEnum.valueFinal,
   ),
-  team: const TeamRef(id: 7, name: 'Қыран'),
+  team: const TeamRef(
+    id: 7,
+    name: 'Қыран',
+    emblemSymbol: EmblemSymbolEnum.shield,
+    emblemColor: EmblemColorEnum.gold,
+  ),
   squad: Squad(rows: rows, isInherited: false),
   entries: entries,
   matches: const [],

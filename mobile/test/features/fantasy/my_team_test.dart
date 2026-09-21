@@ -34,6 +34,7 @@ Map<String, Object?> _player(
     'name': 'Игрок Номер$id',
     'first_name': 'Игрок',
     'last_name': 'Номер$id',
+    'photo_url_avatar': '',
     'position': position,
     'name_kk': '',
     'name_en': '',
@@ -58,6 +59,8 @@ Map<String, Object?> _myTeam({
   'series': 1,
   'budget_left': budgetLeft,
   'chips_used': <String, int>{},
+  'emblem_symbol': 'shield',
+  'emblem_color': 'gold',
   'round': withRound
       ? {
           'id': 78,

@@ -222,6 +222,18 @@
   "unsavedChangesBody": "Leaving now discards your changes.",
   "unsavedChangesLeave": "Leave",
   "unsavedChangesStay": "Stay",
+  "fantasySlotSemantics": "{name}, {position}",
+  "@fantasySlotSemantics": {
+    "description": "Скринридеру: карточка места на поле читается фамилией и амплуа. Амплуа звучит только здесь — подписей линий на газоне нет (решение 2 kickoff этапа 5 недели 9).",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "position": {
+        "type": "String"
+      }
+    }
+  },
   "fantasyBenchOrderSemantics": "Substitution order: {order}",
   "@fantasyBenchOrderSemantics": {
     "placeholders": {
@@ -405,6 +417,29 @@
       }
     }
   },
+  "fantasyEmblemTitle": "Team emblem",
+  "fantasyEmblemChange": "Change emblem",
+  "fantasyEmblemSymbolLabel": "Symbol",
+  "fantasyEmblemColorLabel": "Colour",
+  "fantasyEmblemSaved": "Emblem saved",
+  "emblemSymbolShield": "Shield",
+  "emblemSymbolBall": "Ball",
+  "emblemSymbolStar": "Star",
+  "emblemSymbolFlame": "Flame",
+  "emblemSymbolBolt": "Lightning",
+  "emblemSymbolMountain": "Mountain",
+  "emblemSymbolLeopard": "Leopard",
+  "emblemSymbolAnchor": "Anchor",
+  "emblemSymbolSun": "Sun",
+  "emblemSymbolDiamond": "Diamond",
+  "emblemColorGold": "Gold",
+  "emblemColorCrimson": "Crimson",
+  "emblemColorAzure": "Azure",
+  "emblemColorEmerald": "Emerald",
+  "emblemColorViolet": "Violet",
+  "emblemColorTeal": "Teal",
+  "emblemColorOrange": "Orange",
+  "emblemColorSteel": "Steel",
   "fantasyChipsTitle": "Chips",
   "@fantasyChipsTitle": {
     "description": "Фишки серии (§4.1): заголовок листа и подпись кнопки, которая его открывает."

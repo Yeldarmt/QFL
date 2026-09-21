@@ -1,9 +1,14 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:qfl/api/export.dart';
 import 'package:qfl/core/l10n/enum_labels.dart';
+import 'package:qfl/core/theme/app_colors.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
+import 'package:qfl/core/theme/hex_color.dart';
 import 'package:qfl/core/widgets/armband.dart';
 import 'package:qfl/core/widgets/notice_card.dart';
+import 'package:qfl/core/widgets/player_avatar.dart';
 import 'package:qfl/core/widgets/section_title.dart';
 import 'package:qfl/features/fantasy/data/squad_draft.dart';
 import 'package:qfl/features/fantasy/data/squad_layout.dart';
@@ -116,11 +121,15 @@ class SquadField extends StatelessWidget {
         if (layout.isEmpty)
           const _EmptySquad()
         else ...[
-          for (final (position, players) in layout.starters)
-            PositionRow(
-              position: position,
-              slots: [for (final player in players) _playerSlot(player)],
-            ),
+          _Pitch(
+            lines: [
+              for (final (_, players) in layout.starters)
+                [
+                  for (final player in players)
+                    (width) => _playerSlot(player, width: width),
+                ],
+            ],
+          ),
           const SizedBox(height: AppSpacing.lg),
           SectionTitle(title: l10n.fantasyBenchTitle),
           _BenchRow(players: layout.bench, slotOf: _playerSlot),
@@ -130,7 +139,11 @@ class SquadField extends StatelessWidget {
   }
 
   /// Карточка игрока: в режиме правки её можно тащить и на неё можно ронять.
-  Widget _playerSlot(SquadPlayer player, {int? benchOrder}) {
+  Widget _playerSlot(
+    SquadPlayer player, {
+    int? benchOrder,
+    double width = AppSizes.squadSlot,
+  }) {
     final editing = this.editing;
     final id = player.player.id;
     Widget slot(SlotHighlight highlight) => SquadSlot(
@@ -140,6 +153,7 @@ class SquadField extends StatelessWidget {
       benchOrder: benchOrder,
       highlight: highlight,
       onTap: editing == null ? null : () => editing.onTap(id),
+      width: width,
     );
 
     if (editing == null) return slot(SlotHighlight.none);
@@ -257,25 +271,161 @@ class _EmptySquad extends StatelessWidget {
           const SizedBox(height: AppSpacing.lg),
           // Места показываются по составу (2-5-5-3), а не по стартовой схеме:
           // схему выбирают вместе с игроками, а размер состава задан §4.1 и
-          // известен до первого выбора.
-          for (final (position, count) in squadScheme)
-            PositionRow(
-              position: position,
-              slots: [
-                for (var slot = 0; slot < count; slot++) const SquadSlot(),
-              ],
-            ),
+          // известен до первого выбора. Газон тот же, что у собранного
+          // состава: пустое поле показывает, ЧТО предстоит собрать, и другой
+          // фон превращал бы его в заглушку.
+          _Pitch(
+            lines: [
+              for (final (_, count) in squadScheme)
+                [
+                  for (var slot = 0; slot < count; slot++)
+                    (width) => SquadSlot(width: width),
+                ],
+            ],
+          ),
         ],
       ),
     );
   }
 }
 
-/// Линия поля: подпись амплуа и места этой линии в ряд.
+/// Ширина карточки в линии из [count] мест при доступных [maxWidth].
 ///
-/// Общая для трёх видов поля — собранного состава, пустого и собираемого
-/// (`AssemblyField`): линия и её подпись выглядят одинаково во всех трёх, а
-/// различаются только карточки, поэтому их строит вызывающий.
+/// Считается, а не берётся константой, потому что линия обязана оставаться
+/// ОДНОЙ строкой: пятеро защитников по 96 точек не встают ни в экран 360, ни в
+/// холст шеринга, а `Wrap` переносит лишнего молча — без исключения и без
+/// видимой разницы с границей между линиями. Раскладка FPL при этом врёт:
+/// человек читает схему по расположению, и разорванная линия показывает не ту
+/// схему, которой он играет (найдено pro-review этапа 5 недели 9).
+///
+/// [cap] — предел ширины: на поле это размер карточки, на холсте шеринга он
+/// свой и меньше (`squad_share_card.dart`).
+double slotWidthFor(
+  double maxWidth,
+  int count, {
+  double cap = AppSizes.squadSlot,
+  double gap = AppSpacing.sm,
+}) => count <= 0 ? cap : math.min(cap, (maxWidth - gap * (count - 1)) / count);
+
+/// Газон: линии состава на зелёном поле с разметкой (§8, раскладка FPL).
+///
+/// Подписей амплуа на нём нет (решение 2 kickoff этапа 5) — линии читаются
+/// расположением, как на настоящем поле. Амплуа при этом не потеряно: его
+/// произносит скринридеру каждая карточка (`_FilledSlot`), и это не украшение,
+/// а единственное место, где оно теперь звучит.
+class _Pitch extends StatelessWidget {
+  const _Pitch({required this.lines});
+
+  /// Линии от ворот к атаке; каждая — строители карточек по ширине места.
+  ///
+  /// Строителями, а не готовыми виджетами: ширину карточки знает только сама
+  /// линия — она считается от того, сколько места осталось на экране.
+  final List<List<Widget Function(double width)>> lines;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    margin: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+    decoration: BoxDecoration(
+      color: AppColors.pitch,
+      borderRadius: BorderRadius.circular(AppRadius.md),
+    ),
+    // Разметка рисуется ПОД карточками и обрезается по тому же радиусу:
+    // штрафная у верхнего края иначе вылезала бы за скруглённый угол.
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(AppRadius.md),
+      child: CustomPaint(
+        painter: const _PitchMarkings(),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+          child: Column(
+            children: [
+              for (final slots in lines)
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.sm,
+                    vertical: AppSpacing.sm,
+                  ),
+                  child: _Line(slots: slots),
+                ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Линия поля: карточки одного амплуа по центру, все в одну строку.
+class _Line extends StatelessWidget {
+  const _Line({required this.slots});
+
+  final List<Widget Function(double width)> slots;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final width = slotWidthFor(constraints.maxWidth, slots.length);
+
+      return Wrap(
+        alignment: WrapAlignment.center,
+        spacing: AppSpacing.sm,
+        runSpacing: AppSpacing.sm,
+        children: [for (final slot in slots) slot(width)],
+      );
+    },
+  );
+}
+
+/// Разметка поля: штрафная у ворот, круг и линия по центру.
+///
+/// Рисованием, а не картинкой: §11 запрещает лишние зависимости ради того,
+/// что решается двадцатью строками, а ассет пришлось бы держать под каждую
+/// плотность экрана.
+class _PitchMarkings extends CustomPainter {
+  const _PitchMarkings();
+
+  /// Толщина линии разметки: тоньше волоса не будет видно, толще — спорит с
+  /// карточками.
+  static const _lineWidth = 1.5;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final line = Paint()
+      ..color = AppColors.pitchLine
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = _lineWidth;
+
+    // Штрафная площадь у ворот — сверху, потому что поле развёрнуто от своих
+    // ворот к чужим: вратарь стоит первой линией.
+    final penaltyWidth = size.width * 0.5;
+    canvas.drawRect(
+      Rect.fromLTWH(
+        (size.width - penaltyWidth) / 2,
+        0,
+        penaltyWidth,
+        size.height * 0.12,
+      ),
+      line,
+    );
+    // Центральная линия и круг — на середине поля, а не состава: середина
+    // холста и середина схемы 2-5-5-3 не совпадают, и круг, привязанный к
+    // линиям, ездил бы вместе с ними.
+    final middle = size.height / 2;
+    canvas
+      ..drawLine(Offset(0, middle), Offset(size.width, middle), line)
+      ..drawCircle(Offset(size.width / 2, middle), size.width * 0.14, line);
+  }
+
+  @override
+  bool shouldRepaint(_PitchMarkings oldDelegate) => false;
+}
+
+/// Линия поля с подписью амплуа: экран СБОРА состава (`AssemblyField`).
+///
+/// На поле собранного состава подписей больше нет — там линии читаются
+/// расположением на газоне (решение 2 kickoff этапа 5 недели 9), и линию рисует
+/// приватный `_Line` выше. Здесь подпись остаётся: собираемый состав ещё не
+/// схема, места на линиях пустые, и без подписи непонятно, кого на них искать.
 class PositionRow extends StatelessWidget {
   /// Создаёт линию поля.
   const PositionRow({required this.position, required this.slots, super.key});
@@ -298,14 +448,20 @@ class PositionRow extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            position.label(AppL10n.of(context)),
-            // `labelMedium`, как подзаголовок амплуа в составах матча
-            // (`match_lineups.dart`, `_GroupTitle`): строка одна и та же
-            // (`position.label`) и роль одна и та же — размер обязан
-            // совпадать.
-            style: theme.textTheme.labelMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
+          // Подпись — только глазам: амплуа каждой карточки уже звучит в её
+          // собственной семантике (`_FilledSlot`), и без этого исключения
+          // скринридер произносил бы его дважды на каждую линию — сперва
+          // заголовком, потом в каждом месте (найдено pro-review этапа 5).
+          ExcludeSemantics(
+            child: Text(
+              position.label(AppL10n.of(context)),
+              // `labelMedium`, как подзаголовок амплуа в составах матча
+              // (`match_lineups.dart`, `_GroupTitle`): строка одна и та же
+              // (`position.label`) и роль одна и та же — размер обязан
+              // совпадать.
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
@@ -327,7 +483,8 @@ class _BenchRow extends StatelessWidget {
   final List<SquadPlayer> players;
 
   /// Как нарисовать карточку запасного: в режиме правки её можно тащить.
-  final Widget Function(SquadPlayer player, {int? benchOrder}) slotOf;
+  final Widget Function(SquadPlayer player, {int? benchOrder, double width})
+  slotOf;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -335,17 +492,26 @@ class _BenchRow extends StatelessWidget {
       horizontal: AppSpacing.lg,
       vertical: AppSpacing.sm,
     ),
-    child: Wrap(
-      spacing: AppSpacing.sm,
-      runSpacing: AppSpacing.sm,
-      children: [
-        for (final (index, player) in players.indexed)
-          slotOf(player, benchOrder: index + 1),
-        // Скамейка добирается пустыми местами до четырёх: неполный состав
-        // виден как неполный, а не как скамейка из двух человек.
-        for (var slot = players.length; slot < benchSize; slot++)
-          const SquadSlot(),
-      ],
+    // Скамейка считает ширину тем же правилом, что и линии поля: четыре
+    // карточки по 96 точек не встают в экран 360, и скамейка из четверых
+    // рвалась бы на 3+1 — читаясь как две разные скамейки.
+    child: LayoutBuilder(
+      builder: (context, constraints) {
+        final width = slotWidthFor(constraints.maxWidth, benchSize);
+
+        return Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.sm,
+          children: [
+            for (final (index, player) in players.indexed)
+              slotOf(player, benchOrder: index + 1, width: width),
+            // Скамейка добирается пустыми местами до четырёх: неполный состав
+            // виден как неполный, а не как скамейка из двух человек.
+            for (var slot = players.length; slot < benchSize; slot++)
+              SquadSlot(width: width),
+          ],
+        );
+      },
     ),
   );
 }
@@ -372,6 +538,9 @@ class SquadSlot extends StatelessWidget {
     this.benchOrder,
     this.highlight = SlotHighlight.none,
     this.onTap,
+    this.width = AppSizes.squadSlot,
+    this.isRasterized = false,
+    this.isCompact = false,
     super.key,
   });
 
@@ -397,6 +566,28 @@ class SquadSlot extends StatelessWidget {
   /// Тап по карточке; `null` — правка недоступна, карточка не нажимается.
   final VoidCallback? onTap;
 
+  /// Ширина карточки.
+  ///
+  /// Параметром, а не константой: на холсте шеринга линия из пяти защитников
+  /// в 312 точек не помещается карточками по 96, и ширина там считается от
+  /// холста (`squad_share_card.dart`). Способ показа при этом остаётся один и
+  /// тот же — тот же виджет, а не вторая вёрстка того же состава.
+  final double width;
+
+  /// Карточка попадёт в снимок для шеринга, а не только на экран.
+  ///
+  /// Прокидывается в фото: на web платформенный слой в растр не входит
+  /// (`PlayerAvatar.isRasterized`).
+  final bool isRasterized;
+
+  /// Карточка стоит на холсте фиксированной высоты, а не в прокручиваемом
+  /// поле: фамилия ужимается в одну строку, отступы — в минимальные.
+  ///
+  /// Высота холста шеринга — 450 точек на четыре линии и рамку (`ShareCard`),
+  /// и полноразмерная карточка в неё не входит. Способ показа при этом тот же:
+  /// заливка формой, фото, фамилия — меняются только поля и число строк.
+  final bool isCompact;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -404,70 +595,187 @@ class SquadSlot extends StatelessWidget {
     final player = this.player;
     final benchOrder = this.benchOrder;
     final radius = BorderRadius.circular(AppRadius.sm);
+    final club = player?.club;
+    // Заливка — цвет формы клуба, и он приходит непустым всегда: цепочку
+    // «форма → фирменный цвет → нейтральный» разрешает бэкенд (§4.1, этап 4).
+    // Свободное место клуба не имеет вовсе и остаётся на цвете темы.
+    final kit = parseHexColor(club?.kitPrimaryColor);
+    final trim = parseHexColor(club?.kitSecondaryColor);
 
     // `Material` + `InkWell`, а не `GestureDetector`, как во всех нажимаемых
     // местах приложения: отклик на касание, роль кнопки у скринридера и
     // системный звук нажатия приезжают вместе с ними, а голый жест не даёт
     // ничего из этого — и это главное касание экрана.
-    return Material(
-      color: player == null
-          ? theme.colorScheme.surfaceContainerHighest
-          : theme.colorScheme.surfaceContainer,
-      borderRadius: radius,
-      child: InkWell(
-        onTap: onTap,
+    // Одним узлом для скринридера: фамилия, амплуа, повязка и очередь замены
+    // читаются вместе, а не четырьмя касаниями. Слияние стоит НАД `Material`
+    // намеренно — под ним узел нажатия остаётся без подписи, и карточка
+    // звучит пустой кнопкой (найдено тестом семантики этого этапа).
+    return MergeSemantics(
+      child: Material(
+        color: player == null
+            ? theme.colorScheme.surfaceContainerHighest
+            : theme.colorScheme.surfaceContainer,
         borderRadius: radius,
-        child: Container(
-          width: 96,
-          padding: const EdgeInsets.all(AppSpacing.sm),
-          // Рамка рисуется ПОВЕРХ содержимого, а не под ним: карточка залита
-          // непрозрачным цветом тех же габаритов, и фоновая рамка оказалась бы
-          // под заливкой — то есть невидимой. Заодно она не ужимает содержимое,
-          // как сделала бы рамка в `decoration`.
-          foregroundDecoration: BoxDecoration(
-            borderRadius: radius,
-            border: switch (highlight) {
-              SlotHighlight.none when player == null => Border.all(
-                color: theme.colorScheme.outlineVariant,
-              ),
-              SlotHighlight.none => null,
-              SlotHighlight.selected || SlotHighlight.dropTarget => Border.all(
-                color: theme.colorScheme.primary,
-                width: 2,
-              ),
-            },
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: radius,
+          child: Container(
+            width: width,
+            // Рамка рисуется ПОВЕРХ содержимого, а не под ним: карточка
+            // залита непрозрачным цветом тех же габаритов, и фоновая рамка
+            // оказалась бы под заливкой — то есть невидимой. Заодно она не
+            // ужимает содержимое, как сделала бы рамка в `decoration`.
+            foregroundDecoration: BoxDecoration(
+              borderRadius: radius,
+              border: switch (highlight) {
+                SlotHighlight.none when player == null => Border.all(
+                  color: theme.colorScheme.outlineVariant,
+                ),
+                SlotHighlight.none => null,
+                SlotHighlight.selected ||
+                SlotHighlight.dropTarget => Border.all(
+                  color: theme.colorScheme.primary,
+                  width: 2,
+                ),
+              },
+            ),
+            // Обрезка по тому же радиусу: заливка формы и полоса отделки
+            // идут от края до края, и без неё углы были бы прямыми.
+            child: ClipRRect(
+              borderRadius: radius,
+              child: player == null
+                  ? Padding(
+                      padding: const EdgeInsets.all(AppSpacing.sm),
+                      child: Text(
+                        l10n.fantasySlotEmpty,
+                        textAlign: TextAlign.center,
+                        // Без перекраски: `labelSmall` уже покрашен
+                        // во вторичный цвет в типографике.
+                        style: theme.textTheme.labelSmall,
+                      ),
+                    )
+                  : _FilledSlot(
+                      player: player,
+                      kit: kit,
+                      trim: trim,
+                      isCaptain: isCaptain,
+                      isViceCaptain: isViceCaptain,
+                      benchOrder: benchOrder,
+                      isRasterized: isRasterized,
+                      isCompact: isCompact,
+                      width: width,
+                    ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Занятое место: фото и фамилия на цвете формы, повязка и очередь под ней.
+///
+/// Повязка и номер замены живут НИЖЕ полосы отделки, на цвете темы, а не на
+/// заливке: клубный цвет произволен, и бейдж поверх него пришлось бы красить
+/// от фона так же, как фамилию, — а повязка обязана читаться одинаково у всех
+/// пятнадцати карточек, иначе она перестаёт быть знаком.
+class _FilledSlot extends StatelessWidget {
+  const _FilledSlot({
+    required this.player,
+    required this.kit,
+    required this.trim,
+    required this.isCaptain,
+    required this.isViceCaptain,
+    required this.benchOrder,
+    required this.isRasterized,
+    required this.isCompact,
+    required this.width,
+  });
+
+  final SquadPlayer player;
+  final Color? kit;
+  final Color? trim;
+  final bool isCaptain;
+  final bool isViceCaptain;
+  final int? benchOrder;
+  final bool isRasterized;
+  final bool isCompact;
+  final double width;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final l10n = AppL10n.of(context);
+    final benchOrder = this.benchOrder;
+    final kit = this.kit ?? theme.colorScheme.surfaceContainerHighest;
+
+    // Амплуа звучит именно здесь: подписей линий на газоне больше нет
+    // (решение 2 kickoff этапа 5). Слияние узлов — на уровне `SquadSlot`.
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: double.infinity,
+          color: kit,
+          padding: EdgeInsets.symmetric(
+            horizontal: AppSpacing.xs,
+            vertical: isCompact ? AppSpacing.xs : AppSpacing.sm,
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (player == null)
-                Text(
-                  l10n.fantasySlotEmpty,
-                  textAlign: TextAlign.center,
-                  // Без перекраски: `labelSmall` уже покрашен во вторичный
-                  // цвет в типографике.
-                  style: theme.textTheme.labelSmall,
-                )
-              else ...[
-                Text(
-                  // Фамилия, а не полное имя: карточка узкая, а различает
-                  // игроков именно она (`PlayerShort.lastName`).
+              PlayerAvatar(
+                photoUrl: player.player.photoUrlAvatar,
+                // От ширины карточки, а не числом: на холсте шеринга место
+                // считается от холста и бывает уже 96 (пятеро защитников в
+                // 312 точек), и фиксированное фото вылезло бы за карточку.
+                size: width * AppSizes.squadSlotPhotoRatio,
+                isRasterized: isRasterized,
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Semantics(
+                label: l10n.fantasySlotSemantics(
                   player.player.lastName,
-                  textAlign: TextAlign.center,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelMedium,
+                  player.player.position.label(l10n),
                 ),
-                if (isCaptain)
-                  const Padding(
-                    padding: EdgeInsets.only(top: AppSpacing.xs),
-                    child: _CaptainArmband(),
-                  )
-                else if (isViceCaptain)
-                  const Padding(
-                    padding: EdgeInsets.only(top: AppSpacing.xs),
-                    child: _ViceCaptainArmband(),
+                child: ExcludeSemantics(
+                  child: Text(
+                    // Фамилия, а не полное имя: карточка узкая, а различает
+                    // игроков именно она (`PlayerShort.lastName`).
+                    player.player.lastName,
+                    textAlign: TextAlign.center,
+                    maxLines: isCompact ? 1 : 2,
+                    overflow: TextOverflow.ellipsis,
+                    // Цвет — от заливки, а не из темы: форма бывает и почти
+                    // чёрной, и белой (`readableOn`, тот же приём, что у
+                    // монограммы клуба).
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: readableOn(kit),
+                    ),
                   ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        // Полоса отделки: второй цвет формы. Он приходит отличным от первого
+        // — бэкенд разводит их сам, — поэтому полоса видна всегда.
+        Container(height: AppSizes.squadSlotTrim, color: trim ?? kit),
+        // Повязка и очередь замены показываются обе, а не одна вместо
+        // другой: в несохранённом составе повязка может оказаться на
+        // запасном (правка идёт до проверки схемы), и спрятать очередь
+        // значило бы скрыть, каким по счёту он выйдет.
+        if (isCaptain || isViceCaptain || benchOrder != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+            child: Wrap(
+              alignment: WrapAlignment.center,
+              spacing: AppSpacing.xs,
+              children: [
+                if (isCaptain)
+                  const _CaptainArmband()
+                else if (isViceCaptain)
+                  const _ViceCaptainArmband(),
                 if (benchOrder != null)
                   // Цифра на карточке, слово — скринридеру: «2» вслух не
                   // говорит ничего, а очередь автозамен — правило, а не
@@ -482,10 +790,9 @@ class SquadSlot extends StatelessWidget {
                     ),
                   ),
               ],
-            ],
+            ),
           ),
-        ),
-      ),
+      ],
     );
   }
 }

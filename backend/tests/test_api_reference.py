@@ -431,6 +431,45 @@ def test_logo_url_is_hidden_when_flag_is_off(seeded_api: Client, settings: Setti
 
 
 @pytest.mark.django_db
+def test_player_photos_are_hidden_when_flag_is_off(
+    seeded_api: Client, settings: SettingsWrapper
+) -> None:
+    """У фото тот же инвариант, что у логотипов: флаг убирает ссылку, а не прячет её.
+
+    Рубильник отдельный от логотипов намеренно: права на портрет человека и на эмблему
+    клуба разные, и гасить их может понадобиться порознь (§5.2, §12).
+    """
+    Player.objects.update(
+        photo_url_avatar="https://example.com/avatar.png",
+        photo_url_large="https://example.com/large.png",
+    )
+
+    settings.QFL_PLAYER_PHOTOS_ENABLED = True
+    shown = seeded_api.get("/api/v1/players/").json()["results"][0]
+    assert shown["photo_url_avatar"] and shown["photo_url_large"]
+
+    settings.QFL_PLAYER_PHOTOS_ENABLED = False
+    hidden = seeded_api.get("/api/v1/players/").json()["results"][0]
+    assert (hidden["photo_url_avatar"], hidden["photo_url_large"]) == ("", "")
+    assert seeded_api.get("/api/v1/config/").json()["player_photos_enabled"] is False
+
+
+@pytest.mark.django_db
+def test_player_without_photo_differs_from_photos_turned_off(seeded_api: Client) -> None:
+    """«Источник не дал фото» и «фото выключены» — разные события, различимые по /config/.
+
+    Оба дают пустое поле, и без флага в конфиге клиент не смог бы отличить игрока без
+    снимка от выключенного показа — а показывать он должен в обоих случаях силуэт, но
+    сообщать о разном (замер недели 9: фото нет у 6 % игроков).
+    """
+    Player.objects.update(photo_url_avatar="", photo_url_large="")
+
+    payload = seeded_api.get("/api/v1/players/").json()["results"][0]
+    assert (payload["photo_url_avatar"], payload["photo_url_large"]) == ("", "")
+    assert seeded_api.get("/api/v1/config/").json()["player_photos_enabled"] is True
+
+
+@pytest.mark.django_db
 def test_teams_sorted_by_requested_language(seeded_api: Client) -> None:
     """Список на казахском, отсортированный по чужому алфавиту, выглядит случайным.
 

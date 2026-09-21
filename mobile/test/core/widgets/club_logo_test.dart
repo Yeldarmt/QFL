@@ -58,10 +58,30 @@ void main() {
       expect(find.byType(Image), findsOneWidget);
     });
 
-    // Плейсхолдер на время загрузки (`loadingBuilder`) виджет-тестом не
+    // Плейсхолдер на время СКАЧИВАНИЯ (`loadingBuilder`) виджет-тестом не
     // проверяется: тестовая среда Flutter подменяет HTTP-клиент и отдаёт
     // картинку немедленно, то есть состояние загрузки в ней не наступает.
     // Проверяется живьём — `checks/stage-1-devtools-verify.md`.
+    testWidgets('пока картинка разбирается, на месте логотипа монограмма',
+        (tester) async {
+      // Второе состояние, и оно от загрузки отличается: байты уже пришли,
+      // `loadingBuilder` больше не зовут, а первого кадра ещё нет —
+      // декодирование асинхронно. Без `frameBuilder` `Image` в этом
+      // промежутке не рисует ничего, и в расписании стенда демо №1 у половины
+      // клубов стояла дырка вместо логотипа (этап 7 недели 9).
+      await tester.pumpWidget(
+        wrap(
+          logosEnabled: true,
+          child: const ClubLogo(
+            name: 'Қайрат',
+            logoUrl: 'https://example.test/kairat.png',
+          ),
+        ),
+      );
+
+      expect(find.byType(ClubMonogram), findsOneWidget);
+    });
+
     testWidgets('пустая ссылка — монограмма даже при включённом рубильнике',
         (tester) async {
       // Источник не дал логотипа: штатный случай, а не аварийный (§11).

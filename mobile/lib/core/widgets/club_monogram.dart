@@ -35,12 +35,7 @@ class ClubMonogram extends StatelessWidget {
     final theme = Theme.of(context);
     final background =
         parseHexColor(colorHex) ?? theme.colorScheme.surfaceContainerHighest;
-    // Клубный цвет произволен — от почти чёрного до жёлтого, поэтому цвет
-    // буквы считается от фона, а не берётся из темы.
-    final foreground =
-        ThemeData.estimateBrightnessForColor(background) == Brightness.dark
-            ? Colors.white
-            : Colors.black;
+    final foreground = readableOn(background);
 
     // Монограмма заменяет логотип, а не подписывает клуб: скринридер иначе
     // читал бы её букву отдельным словом («Қ Қайрат»).

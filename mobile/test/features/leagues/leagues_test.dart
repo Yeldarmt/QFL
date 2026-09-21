@@ -34,6 +34,8 @@ Map<String, Object?> _club(int id, String name) => {
   'logo_url': '',
   'short_name': name,
   'primary_color': null,
+  'kit_primary_color': '#5A6068',
+  'kit_secondary_color': '#FFFFFF',
 };
 
 /// Лига в списке «Мои лиги».
@@ -66,7 +68,12 @@ Map<String, Object?> _standing({
   int roundPoints = 10,
   int total = 40,
 }) => {
-  'team': {'id': teamId, 'name': 'Команда $teamId'},
+  'team': {
+    'id': teamId,
+    'name': 'Команда $teamId',
+    'emblem_symbol': 'shield',
+    'emblem_color': 'gold',
+  },
   'place': place,
   'place_change': placeChange,
   'round_points': roundPoints,

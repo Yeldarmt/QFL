@@ -143,6 +143,9 @@ class SquadAssembly {
     int? benchOrder,
   }) => SquadPlayer(
     player: pick.player,
+    // Клуб — тот же, что в строке прайс-листа: он уже заморожен серией, и по
+    // нему же считается лимит «три из одного клуба» (§4.1).
+    club: pick.club,
     isStarter: isStarter,
     benchOrder: benchOrder,
     // Повязок у собранного состава нет: кому удвоятся очки, выбирает человек,

@@ -234,6 +234,26 @@ def test_refresh_returns_a_new_pair_and_refuses_garbage(api: Client) -> None:
 
 
 @pytest.mark.django_db
+def test_refresh_of_a_deleted_user_is_refused_not_broken(api: Client) -> None:
+    """Пользователя за токеном больше нет — это 401, а не авария.
+
+    `simplejwt` читает пользователя из базы и падает `DoesNotExist`, то есть отдавал 500.
+    Разница не в коде: по 401 приложение гасит сессию и показывает вход, а на 500 остаётся
+    с мёртвым токеном и повторяет запрос по кругу. Ловится на удалении аккаунта, а найдено
+    прогоном на iOS-симуляторе (этап 7 недели 9): Keychain переживает переустановку
+    приложения, и токен от прежней базы стенда приехал на новую.
+    """
+    post(api, REQUEST_CODE, {"phone": PHONE})
+    tokens = post(api, VERIFY, {"phone": PHONE, "code": _issued_code(PHONE)}).json()
+    get_user_model().objects.filter(phone=PHONE).delete()
+
+    response = post(api, REFRESH, {"refresh": tokens["refresh"]})
+
+    assert response.status_code == 401
+    assert response.json()["code"] == "token_not_valid"
+
+
+@pytest.mark.django_db
 def test_reference_endpoints_still_work_without_a_token(seeded_api: Client) -> None:
     """Критерий приёмки: справочная часть отвечает 200 без аккаунта (§4.5).
 

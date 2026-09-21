@@ -6,7 +6,8 @@ import 'package:qfl/core/config/config_provider.dart';
 import 'package:qfl/core/theme/app_theme.dart';
 import 'package:qfl/core/widgets/club_logo.dart';
 import 'package:qfl/core/widgets/club_monogram.dart';
-import 'package:qfl/features/fantasy/data/price_catalog.dart';
+import 'package:qfl/core/widgets/player_avatar.dart';
+import 'package:qfl/core/widgets/team_emblem.dart';
 import 'package:qfl/features/fantasy/data/round_breakdown.dart';
 import 'package:qfl/features/fantasy/data/squad_layout.dart';
 import 'package:qfl/features/share/widgets/round_share_card.dart';
@@ -32,11 +33,25 @@ PlayerShort _player(int id) => PlayerShort(
   firstName: 'Ойыншы',
   lastName: 'Нөмір$id',
   position: PositionEnum.values.byName(_position(id).toLowerCase()),
+  photoUrlAvatar: '',
+);
+
+/// Клуб серии с цветами формы: с этапа 4 недели 9 он приезжает в самой строке
+/// состава, и холст берёт его оттуда же, откуда экран.
+const _kairat = TeamShort(
+  id: 1,
+  name: 'Қайрат',
+  nameRu: 'Кайрат',
+  logoUrl: 'https://example.test/kairat.png',
+  primaryColor: '#F5C04E',
+  kitPrimaryColor: '#F5C04E',
+  kitSecondaryColor: '#000000',
 );
 
 SquadPlayer _row(int id, {required bool starter, int? benchOrder}) =>
     SquadPlayer(
       player: _player(id),
+      club: _kairat,
       isStarter: starter,
       benchOrder: benchOrder,
       isCaptain: id == 11,
@@ -53,31 +68,6 @@ Squad _squad() => Squad(
   isInherited: false,
 );
 
-/// Прайс-лист серии: клуб игрока приходит только отсюда.
-PriceCatalog _catalog() => PriceCatalog.of([
-  for (var id = 1; id <= 15; id++)
-    PlayerPrice(
-      id: id,
-      player: _player(id),
-      club: const TeamShort(
-        id: 1,
-        name: 'Қайрат',
-        nameRu: 'Кайрат',
-        logoUrl: 'https://example.test/kairat.png',
-        primaryColor: '#F5C04E',
-      ),
-      price: '5.0',
-      position: _player(id).position,
-      // Карточка шеринга их не рисует — пусто, а не выдуманные числа.
-      seasonStats: null,
-      points: null,
-      form: const [],
-      formAverage: null,
-      ownership: null,
-      availability: null,
-    ),
-]);
-
 RoundPoints _points({int? total = 20, String? chip}) => RoundPoints(
   round: FantasyRoundShort(
     id: 78,
@@ -85,7 +75,12 @@ RoundPoints _points({int? total = 20, String? chip}) => RoundPoints(
     deadlineAt: DateTime.utc(2026, 9, 8, 12),
     status: FantasyRoundStatusEnum.valueFinal,
   ),
-  team: const TeamRef(id: 7, name: 'Менің командам'),
+  team: const TeamRef(
+    id: 7,
+    name: 'Менің командам',
+    emblemSymbol: EmblemSymbolEnum.leopard,
+    emblemColor: EmblemColorEnum.teal,
+  ),
   squad: _squad(),
   entries: [
     PointsEntry(
@@ -113,8 +108,10 @@ RoundPoints _points({int? total = 20, String? chip}) => RoundPoints(
 );
 
 /// Холст ровно того размера, которым карточка уходит в мессенджер.
-Widget _wrap(Widget card, {bool logosEnabled = true}) => ProviderScope(
-  overrides: [clubLogosEnabledProvider.overrideWithValue(logosEnabled)],
+Widget _wrap(Widget card, {bool photosEnabled = true}) => ProviderScope(
+  // Рубильник фото, а не логотипов: логотипов на холсте больше нет — клуб
+  // виден цветом формы (решение 3 kickoff этапа 5 недели 9).
+  overrides: [playerPhotosEnabledProvider.overrideWithValue(photosEnabled)],
   child: MaterialApp(
     theme: AppTheme.dark,
     locale: const Locale('kk'),
@@ -128,7 +125,8 @@ Widget _squadCard() => SquadShareCard(
   layout: SquadLayout.of(_squad()),
   round: 25,
   teamName: 'Менің командам',
-  catalog: _catalog(),
+  emblemSymbol: EmblemSymbolEnum.leopard,
+  emblemColor: EmblemColorEnum.teal,
 );
 
 void main() {
@@ -163,58 +161,87 @@ void main() {
       expect(find.text('Менің командам'), findsOneWidget);
     });
 
-    testWidgets('выключенный рубильник §5.2 оставляет на картинке монограммы', (
-      tester,
-    ) async {
-      // Критерий приёмки этапа: `club_logos_enabled=false` обязан гасить
-      // логотипы и на картинке, а не только на экранах (R7).
-      await tester.pumpWidget(_wrap(_squadCard(), logosEnabled: false));
+    testWidgets('эмблема команды стоит у названия', (tester) async {
+      // Критерий приёмки этапа 6 недели 9: эмблема видна и на карточке
+      // шеринга. Ждать её, в отличие от фото, не нужно — она рисуется двумя
+      // кодами, поэтому в растр входит всегда.
+      await tester.pumpWidget(_wrap(_squadCard()));
 
-      expect(find.byType(ClubMonogram), findsNWidgets(11));
-      expect(find.byType(Image), findsNothing);
+      expect(find.byType(TeamEmblem), findsOneWidget);
+      expect(find.byIcon(Icons.pets), findsOneWidget);
     });
 
-    testWidgets('логотипы на холсте помечены как снимаемые', (tester) async {
-      // Не косметика, а условие того, что клуб вообще попадёт в картинку: на
-      // web `ClubLogo` по умолчанию рисует логотип HTML-элементом, а
+    testWidgets('клуб виден цветом формы, а не логотипом', (tester) async {
+      // Логотип с холста ушёл вместе с соединением с прайс-листом (решение 3
+      // kickoff этапа 5 недели 9): клуб теперь читается заливкой карточки —
+      // тем же способом, что на экране команды.
+      await tester.pumpWidget(_wrap(_squadCard()));
+
+      expect(find.byType(ClubLogo), findsNothing);
+      expect(find.byType(ClubMonogram), findsNothing);
+      final fills = tester
+          .widgetList<Container>(find.byType(Container))
+          .where((box) => box.color == const Color(0xFFF5C04E));
+      expect(fills, hasLength(11), reason: 'по заливке на каждого стартового');
+    });
+
+    testWidgets('выключённые фото гаснут и на картинке', (tester) async {
+      // Тот же критерий, что был у логотипов §5.2 (R7): рубильник обязан
+      // действовать и на картинке, иначе выключенное на экранах фото ушло бы
+      // в мессенджер.
+      await tester.pumpWidget(_wrap(_squadCard(), photosEnabled: false));
+
+      expect(find.byType(Image), findsNothing);
+      expect(find.byIcon(Icons.person), findsNWidgets(11));
+    });
+
+    testWidgets('фото на холсте помечено как снимаемое', (tester) async {
+      // Не косметика, а условие того, что лицо вообще попадёт в картинку: на
+      // web `PlayerAvatar` по умолчанию рисует фото HTML-элементом, а
       // платформенный слой в растр не входит
       // (`PlatformViewLayer.supportsRasterization()` = false,
       // `rendering/layer.dart:1018`) — клетка вышла бы пустой, и даже не
-      // монограммой: виджет не отказывает, значит `errorBuilder` молчит.
+      // силуэтом: виджет не отказывает, значит `errorBuilder` молчит.
       await tester.pumpWidget(_wrap(_squadCard()));
 
-      final logos = tester.widgetList<ClubLogo>(find.byType(ClubLogo));
-      expect(logos, hasLength(11));
-      expect(logos.every((logo) => logo.isRasterized), isTrue);
+      final photos = tester.widgetList<PlayerAvatar>(find.byType(PlayerAvatar));
+      expect(photos, hasLength(11));
+      expect(photos.every((photo) => photo.isRasterized), isTrue);
     });
 
-    testWidgets('включённый рубильник ставит на картинку логотипы', (
+    testWidgets('игрок без клуба остаётся читаемым, а не пустым местом', (
       tester,
     ) async {
-      await tester.pumpWidget(_wrap(_squadCard()));
+      // Законный случай: клуб серии пуст у игрока, которого справочник оставил
+      // без клуба (`PlayerPrice.club` — `null`, этап 4).
+      final orphan = Squad(
+        rows: [
+          for (var id = 1; id <= 11; id++)
+            SquadPlayer(
+              player: _player(id),
+              club: null,
+              isStarter: true,
+              benchOrder: null,
+              isCaptain: false,
+              isViceCaptain: false,
+            ),
+        ],
+        isInherited: false,
+      );
 
-      expect(find.byType(Image), findsNWidgets(11));
-    });
-
-    testWidgets('без прайс-листа рисует фамилии, а не пустые квадраты', (
-      tester,
-    ) async {
-      // `SquadPlayer` клуба не несёт вовсе — он приходит соединением с
-      // прайс-листом. Пока тот не доехал, клуба на холсте нет, и место игрока
-      // обязано остаться читаемым.
       await tester.pumpWidget(
         _wrap(
           SquadShareCard(
-            layout: SquadLayout.of(_squad()),
+            layout: SquadLayout.of(orphan),
             round: 25,
             teamName: 'Менің командам',
-            catalog: PriceCatalog.empty,
+            emblemSymbol: EmblemSymbolEnum.leopard,
+            emblemColor: EmblemColorEnum.teal,
           ),
         ),
       );
 
       expect(find.text('Нөмір11'), findsOneWidget);
-      expect(find.byType(ClubMonogram), findsNothing);
       expect(tester.takeException(), isNull);
     });
   });
@@ -240,8 +267,13 @@ void main() {
                 <= 10 => PositionEnum.mid,
                 _ => PositionEnum.fwd,
               },
+              photoUrlAvatar: '',
             ),
+            club: null,
             isStarter: true,
+            benchOrder: null,
+            isCaptain: false,
+            isViceCaptain: false,
           ),
       ],
       isInherited: false,
@@ -253,7 +285,8 @@ void main() {
           layout: SquadLayout.of(wide),
           round: 25,
           teamName: 'Менің командам',
-          catalog: _catalog(),
+          emblemSymbol: EmblemSymbolEnum.leopard,
+          emblemColor: EmblemColorEnum.teal,
         ),
       ),
     );
@@ -271,6 +304,8 @@ void main() {
           RoundShareCard(
             breakdown: RoundBreakdown.of(_points()),
             teamName: 'Менің командам',
+            emblemSymbol: EmblemSymbolEnum.leopard,
+            emblemColor: EmblemColorEnum.teal,
           ),
         ),
       );
@@ -280,6 +315,9 @@ void main() {
       expect(find.text('Тур қорытындысы'), findsOneWidget);
       expect(find.text('Ойыншылар ұпайы'), findsOneWidget);
       expect(find.text('Капитан ×2'), findsOneWidget);
+      // Эмблема — на обеих карточках: рамка у них общая ровно ради
+      // узнаваемости, и знак команды на одной из двух разошёлся бы с другой.
+      expect(find.byType(TeamEmblem), findsOneWidget);
       expect(find.text('Капитан'), findsOneWidget);
       expect(find.text('Нөмір11'), findsOneWidget);
       expect(find.text('Трансферлер'), findsOneWidget);
@@ -294,6 +332,8 @@ void main() {
           RoundShareCard(
             breakdown: RoundBreakdown.of(_points(chip: 'tripleCaptain')),
             teamName: 'Менің командам',
+            emblemSymbol: EmblemSymbolEnum.leopard,
+            emblemColor: EmblemColorEnum.teal,
           ),
         ),
       );

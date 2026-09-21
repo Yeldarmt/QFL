@@ -21,12 +21,15 @@ PlayerPrice _price(
     firstName: 'Игрок',
     lastName: 'Номер$id',
     position: position,
+    photoUrlAvatar: '',
   ),
   club: TeamShort(
     id: club,
     name: 'Клуб $club',
     nameRu: 'Клуб $club',
     logoUrl: '',
+    kitPrimaryColor: '#5A6068',
+    kitSecondaryColor: '#FFFFFF',
   ),
   price: price,
   position: position,
@@ -203,7 +206,7 @@ void main() {
       // любого.
       expect(bench.last.player.position, PositionEnum.gk);
       // Повязок у собранного состава нет: капитана выбирает человек.
-      expect(rows.every((row) => row.isCaptain == false), isTrue);
+      expect(rows.every((row) => !row.isCaptain), isTrue);
     });
 
     test('убранный игрок освобождает место и деньги', () {

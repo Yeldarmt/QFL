@@ -16,6 +16,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from apps.catalog.models import Player, Team, Tournament
+from apps.fantasy.emblem import EmblemColor, EmblemSymbol, default_emblem
 from apps.fantasy.management.commands.setup_scoring_rules import (
     DEFAULT_RULES,
     starting_rules,
@@ -98,6 +99,38 @@ def test_one_team_per_user_in_series(team: FantasyTeam) -> None:
     """§6.2: одна команда на серию — иначе пользователь играет сам с собой."""
     with pytest.raises(IntegrityError):
         FantasyTeam.objects.create(user=team.user, series=team.series, name="Вторая команда")
+
+
+@pytest.mark.django_db
+def test_emblem_is_set_on_any_creation_path_and_survives_edits(team: FantasyTeam) -> None:
+    """Эмблема появляется у команды, заведённой напрямую моделью, — не только через API.
+
+    Так команду заводят стенд демо, `seed_fantasy_rivals` и тесты, и пустая эмблема у них
+    означала бы пустое место ровно на кадрах демо. Второе: выбранная эмблема не
+    перезаписывается следующим сохранением — `save()` заполняет её только при заведении.
+    """
+    assert team.emblem_symbol in EmblemSymbol.values
+    assert team.emblem_color in EmblemColor.values
+
+    team.emblem_symbol = EmblemSymbol.SUN
+    team.name = "Күн"
+    team.save()
+    team.refresh_from_db()
+
+    assert team.emblem_symbol == EmblemSymbol.SUN
+
+
+def test_default_emblem_is_stable_and_spreads_over_the_set() -> None:
+    """Дефолт детерминирован и не сваливает соседей по идентификатору в одну эмблему.
+
+    Детерминированность — ради стенда: команда, заведённая заново после сброса базы,
+    обязана выглядеть на кадрах так же. Разброс — ради экрана лиги: шестнадцать
+    подряд заведённых команд должны различаться, иначе поле не выполняет своей работы.
+    """
+    assert default_emblem(7, 3) == default_emblem(7, 3)
+
+    neighbours = {default_emblem(user_id, 1) for user_id in range(1, 17)}
+    assert len(neighbours) == 16
 
 
 @pytest.mark.django_db

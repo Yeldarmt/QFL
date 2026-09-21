@@ -1,4 +1,4 @@
-import 'dart:ui';
+import 'package:flutter/material.dart';
 
 /// Разбирает цвет вида `#RRGGBB`.
 ///
@@ -12,3 +12,14 @@ Color? parseHexColor(String? hex) {
   final parsed = int.tryParse(value, radix: 16);
   return parsed == null ? null : Color(0xFF000000 | parsed);
 }
+
+/// Цвет текста, читаемый поверх [background].
+///
+/// Клубный цвет произволен — от почти чёрного до жёлтого, — поэтому цвет букв
+/// считается от фона, а не берётся из темы. Здесь, а не в виджете, потому что
+/// мест стало два: монограмма клуба и карточка места на поле, где заливкой
+/// служит цвет формы.
+Color readableOn(Color background) =>
+    ThemeData.estimateBrightnessForColor(background) == Brightness.dark
+        ? Colors.white
+        : Colors.black;

@@ -44,6 +44,8 @@ Map<String, Object?> _shortTeam(int id, String name) => {
   'logo_url': '',
   'short_name': name,
   'primary_color': null,
+  'kit_primary_color': '#5A6068',
+  'kit_secondary_color': '#FFFFFF',
 };
 
 FakeBackend _backend() => FakeBackend({

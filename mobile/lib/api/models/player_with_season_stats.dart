@@ -41,6 +41,10 @@ abstract class PlayerWithSeasonStats with _$PlayerWithSeasonStats {
     required String countryName,
     @JsonKey(name: 'is_legionnaire')
     required bool isLegionnaire,
+    @JsonKey(name: 'photo_url_avatar')
+    required String photoUrlAvatar,
+    @JsonKey(name: 'photo_url_large')
+    required String photoUrlLarge,
     @JsonKey(name: 'season_stats')
     required List<PlayerSeasonStats> seasonStats,
     @JsonKey(name: 'name_kk')

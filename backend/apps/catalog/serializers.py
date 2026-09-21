@@ -15,6 +15,7 @@ from django.conf import settings
 from rest_framework import serializers
 
 from apps.catalog.countries import localized_country_name
+from apps.catalog.kits import resolve_kit
 from apps.catalog.models import Player, Stadium, Team, Tournament
 from apps.models_base import localized_name
 
@@ -82,7 +83,28 @@ class LogoUrlMixin(serializers.Serializer[Team]):
         return obj.logo_url if settings.QFL_CLUB_LOGOS_ENABLED else ""
 
 
-class TeamShortSerializer(LogoUrlMixin, serializers.ModelSerializer[Team]):
+class KitColorMixin(serializers.Serializer[Team]):
+    """Цвета формы клуба — уже разрешённые, а не как лежат в базе.
+
+    Рубильника у формы нет и не нужно: это наш факт, а не медиа КФФ, — §5.2 и правовой
+    вопрос §12 про чужие картинки сюда не распространяются.
+
+    Поля непустые всегда, и это обещание контракта, а не удобство: клиент, получивший
+    пустую строку, всё равно нарисовал бы что-то своё — и раскладка FPL в приложении
+    разошлась бы с карточкой шеринга и с лендингом (`catalog/kits.py`).
+    """
+
+    kit_primary_color = serializers.SerializerMethodField()
+    kit_secondary_color = serializers.SerializerMethodField()
+
+    def get_kit_primary_color(self, obj: Team) -> str:
+        return resolve_kit(obj).primary
+
+    def get_kit_secondary_color(self, obj: Team) -> str:
+        return resolve_kit(obj).secondary
+
+
+class TeamShortSerializer(LogoUrlMixin, KitColorMixin, serializers.ModelSerializer[Team]):
     """Клуб в списках матчей и таблице: минимум для карточки."""
 
     name = serializers.CharField(read_only=True)
@@ -98,10 +120,12 @@ class TeamShortSerializer(LogoUrlMixin, serializers.ModelSerializer[Team]):
             "short_name",
             "logo_url",
             "primary_color",
+            "kit_primary_color",
+            "kit_secondary_color",
         )
 
 
-class TeamSerializer(LogoUrlMixin, serializers.ModelSerializer[Team]):
+class TeamSerializer(LogoUrlMixin, KitColorMixin, serializers.ModelSerializer[Team]):
     name = serializers.CharField(read_only=True)
     # `allow_null` здесь не украшение схемы, а факт данных: источник не отдаёт стадион
     # в карточке клуба, и `stadium` приходит пустым у всех шестнадцати. Без этого схема
@@ -125,6 +149,8 @@ class TeamSerializer(LogoUrlMixin, serializers.ModelSerializer[Team]):
             "primary_color",
             "secondary_color",
             "accent_color",
+            "kit_primary_color",
+            "kit_secondary_color",
             "founded_year",
             "website",
             "stadium",
@@ -151,7 +177,44 @@ class PlayerNameMixin(serializers.Serializer[Player]):
         return localized_name(obj.name_kk, obj.full_name, obj.name_en)
 
 
-class PlayerShortSerializer(PlayerNameMixin, serializers.ModelSerializer[Player]):
+class PhotoAvatarUrlMixin(serializers.Serializer[Player]):
+    """Ссылка на аватар игрока, погашенная флагом — тем же приёмом, что логотипы клубов.
+
+    Флаг `player_photos_enabled` обязан УБИРАТЬ ссылку из ответа, а не советовать клиенту
+    её не показывать: иначе фото остались бы доступны любому, кто дёрнет API напрямую,
+    ровно как это было бы с логотипами (§5.2, `LogoUrlMixin`).
+
+    Аватар отдаётся везде, где отдаётся игрок: его показывают и карточка на поле, и шит
+    выбора, и заявка матча. Крупный вариант добавляет `PhotoUrlMixin` — там, где есть
+    экран, который его покажет.
+    """
+
+    photo_url_avatar = serializers.SerializerMethodField()
+
+    def get_photo_url_avatar(self, obj: Player) -> str:
+        return obj.photo_url_avatar if settings.QFL_PLAYER_PHOTOS_ENABLED else ""
+
+
+class PhotoUrlMixin(PhotoAvatarUrlMixin):
+    """Оба варианта фото — для профиля игрока целиком.
+
+    Второй вариант отдаётся сразу, а не дозапрашивается: достроить его из аватара нельзя
+    (у части файлов источника в имени хеш), а лишнего запроса на каждого игрока экран
+    не переживёт в офлайне (§3.4).
+
+    В заявке матча крупный вариант не отдаётся намеренно: заявок на матч под сорок, ни
+    один экран крупное фото оттуда не читает, а платит за него трафиком каждый клиент.
+    """
+
+    photo_url_large = serializers.SerializerMethodField()
+
+    def get_photo_url_large(self, obj: Player) -> str:
+        return obj.photo_url_large if settings.QFL_PLAYER_PHOTOS_ENABLED else ""
+
+
+class PlayerShortSerializer(
+    PlayerNameMixin, PhotoAvatarUrlMixin, serializers.ModelSerializer[Player]
+):
     """Игрок в составе и таймлайне матча.
 
     Экран матча (§2.1) подписывает события и заявки именами, а события ссылаются на игрока
@@ -171,10 +234,11 @@ class PlayerShortSerializer(PlayerNameMixin, serializers.ModelSerializer[Player]
             "first_name",
             "last_name",
             "position",
+            "photo_url_avatar",
         )
 
 
-class PlayerSerializer(PlayerNameMixin, serializers.ModelSerializer[Player]):
+class PlayerSerializer(PlayerNameMixin, PhotoUrlMixin, serializers.ModelSerializer[Player]):
     """Игрок: профиль целиком (карточка §2.3 и состав клуба)."""
 
     is_legionnaire = serializers.BooleanField(read_only=True)
@@ -211,4 +275,6 @@ class PlayerSerializer(PlayerNameMixin, serializers.ModelSerializer[Player]):
             "height_cm",
             "weight_kg",
             "is_legionnaire",
+            "photo_url_avatar",
+            "photo_url_large",
         )

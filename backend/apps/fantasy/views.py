@@ -44,6 +44,7 @@ from apps.fantasy.serializers import (
     SquadUpdatedSerializer,
     SquadWriteSerializer,
     TeamNameSerializer,
+    TeamProfileSerializer,
 )
 from apps.fantasy.transfers import cancel_chip, play_chip
 from apps.models_base import NAME_COLLATIONS, localized_name_field
@@ -217,7 +218,7 @@ class PlayerPriceListView(views.APIView):
 
 
 class MyTeamView(views.APIView):
-    """Моя команда в текущей серии: чтение, создание, переименование (§6.3).
+    """Моя команда в текущей серии: чтение, создание, правка имени и эмблемы (§6.3).
 
     Создание отдельным методом, а не побочным эффектом первой записи состава (решение
     kickoff этапа 4): §6.3 такого пути не называет, но без него команду не заводит никто —
@@ -248,12 +249,12 @@ class MyTeamView(views.APIView):
         )
 
     @extend_schema(
-        request=TeamNameSerializer,
+        request=TeamProfileSerializer,
         responses={200: MyTeamSerializer, 400: API_ERROR, 401: API_ERROR, 404: API_ERROR},
     )
     def patch(self, request: Request) -> Response:
         team = own_team(request)
-        payload = TeamNameSerializer(team, data=request.data, partial=True)
+        payload = TeamProfileSerializer(team, data=request.data, partial=True)
         payload.is_valid(raise_exception=True)
         payload.save()
         return Response(MyTeamSerializer(team_services.my_team(team)).data)

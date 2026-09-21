@@ -1,10 +1,14 @@
 """Вьюхи аккаунтов. Бизнес-логики здесь нет (§11) — разбор тела, вызов сервиса, код ответа."""
 
+import logging
+from typing import Any
+
 from drf_spectacular.utils import extend_schema
 from rest_framework import generics, status, views
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
+from rest_framework_simplejwt.exceptions import InvalidToken
 from rest_framework_simplejwt.views import TokenRefreshView as SimpleJwtTokenRefreshView
 
 from apps.accounts import services
@@ -18,6 +22,8 @@ from apps.accounts.serializers import (
     TokenRefreshRequestSerializer,
 )
 from config.exceptions import API_ERROR
+
+logger = logging.getLogger(__name__)
 
 
 class PhoneCodeRequestView(views.APIView):
@@ -89,6 +95,27 @@ class TokenRefreshView(SimpleJwtTokenRefreshView):
     моделью `TokenPair`, что и вход, иначе Dart-клиент получил бы под обновление токенов
     вторую структуру с теми же двумя полями.
     """
+
+    def post(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        try:
+            return super().post(request, *args, **kwargs)
+        except User.DoesNotExist:
+            # Токен с подписью в порядке, а пользователя за ним больше нет. `simplejwt`
+            # читает его из базы и падает `DoesNotExist` — то есть 500 там, где отказ
+            # штатный. Цена не в коде ответа: по 401 приложение гасит сессию и показывает
+            # вход, а на 500 остаётся с мёртвым токеном и повторяет запрос по кругу.
+            # Найдено прогоном на iOS-симуляторе (этап 7 недели 9): Keychain переживает
+            # переустановку приложения, и токен от прежней базы приезжает на новую. То же
+            # самое увидит любой, чей аккаунт удалили, пока приложение было закрыто.
+            #
+            # Перехват шире точки отказа — он накрывает весь вызов, — и это спорит с
+            # правилом `config/exceptions.py`: необработанное должно оставаться
+            # необработанным, чтобы Sentry видел трейсбек. Сузить нельзя: чтение
+            # пользователя спрятано внутри сериализатора библиотеки. Поэтому отказ не
+            # проглатывается молча, а записывается в лог — если сюда однажды попадёт
+            # ДРУГОЙ `User.DoesNotExist`, это будет видно, а не растворится в 401.
+            logger.warning("refresh: пользователя за токеном больше нет, отдаём 401", exc_info=True)
+            raise InvalidToken("Пользователя этого токена больше нет") from None
 
 
 class MeView(generics.RetrieveUpdateAPIView[User]):

@@ -33,7 +33,7 @@ class ProfileRepository {
   /// (`settings_store`), на сервер не уезжающая. Появится редактирование
   /// любого из двух — этот метод начнёт затирать чужую правку, и тогда
   /// правильный ход не «добавить поле сюда», а узкий контракт на одно поле по
-  /// образцу `TeamNameSerializer`/`PatchedTeamName` (найдено на pro-review
+  /// образцу `TeamNameSerializer`/`PatchedTeamProfile` (найдено на pro-review
   /// этапа 7).
   Future<Me> setFavoriteClub(Me current, int? teamId) => callApi(
     () => _api.v1.v1MePartialUpdate(

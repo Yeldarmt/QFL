@@ -16,7 +16,8 @@ from django.test import Client
 from django.utils import timezone
 from rest_framework_simplejwt.tokens import AccessToken
 
-from apps.catalog.models import Player
+from apps.catalog.models import Player, Team
+from apps.fantasy.emblem import EmblemColor, EmblemSymbol
 from apps.fantasy.models import (
     FantasyRound,
     FantasySeries,
@@ -144,6 +145,77 @@ def test_team_is_renamed_in_place(api: Client, active_series: FantasySeries) -> 
     assert renamed.status_code == 200
     assert renamed.json()["name"] == "Барыс"
     assert FantasyTeam.objects.get().name == "Барыс"
+
+
+@pytest.mark.django_db
+def test_new_team_has_an_emblem_and_owners_differ(
+    api: Client, active_series: FantasySeries
+) -> None:
+    """Критерий приёмки: у заведённой команды эмблема есть, и она не одна на всех.
+
+    Второе проверяется вместе с первым намеренно: поле, заполненное одинаковым значением у
+    всех, формально критерий «не пустое место» проходит, а на экране лиги остаётся тем же
+    пустым местом — узнать свою команду среди чужих по нему нельзя.
+    """
+    first = post(api, MY_TEAM, {"name": "Қыран"}, auth("fan1")).json()
+    second = post(api, MY_TEAM, {"name": "Барыс"}, auth("fan2")).json()
+
+    assert first["emblem_symbol"] in EmblemSymbol.values
+    assert first["emblem_color"] in EmblemColor.values
+    assert (first["emblem_symbol"], first["emblem_color"]) != (
+        second["emblem_symbol"],
+        second["emblem_color"],
+    )
+
+
+@pytest.mark.django_db
+def test_emblem_is_changed_in_place(api: Client, active_series: FantasySeries) -> None:
+    """Критерий приёмки: выбранная эмблема сохраняется и приезжает в ответе команды."""
+    headers = auth()
+    post(api, MY_TEAM, {"name": "Қыран"}, headers)
+
+    changed = api.patch(
+        MY_TEAM,
+        data={"emblem_symbol": EmblemSymbol.LEOPARD, "emblem_color": EmblemColor.TEAL},
+        content_type="application/json",
+        headers=headers,
+    )
+
+    assert changed.status_code == 200, changed.content
+    assert changed.json()["emblem_symbol"] == EmblemSymbol.LEOPARD
+    assert changed.json()["emblem_color"] == EmblemColor.TEAL
+    # Имя правкой эмблемы не задето: тело частичное, и поле, которого в нём нет, не трогается.
+    assert changed.json()["name"] == "Қыран"
+    assert api.get(MY_TEAM, headers=headers).json()["emblem_symbol"] == EmblemSymbol.LEOPARD
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"emblem_symbol": "dragon"},
+        {"emblem_symbol": ""},
+        {"emblem_color": "puce"},
+        {"emblem_color": ""},
+    ],
+)
+def test_emblem_outside_the_set_is_refused(
+    api: Client, active_series: FantasySeries, body: dict[str, str]
+) -> None:
+    """Символ и цвет — из набора контракта; пустая строка стёрла бы эмблему.
+
+    Набор клиент берёт из схемы, но проверяет его сервер: витрина выбора — удобство, а не
+    источник истины (§11).
+    """
+    headers = auth()
+    created = post(api, MY_TEAM, {"name": "Қыран"}, headers)
+
+    refused = api.patch(MY_TEAM, data=body, content_type="application/json", headers=headers)
+
+    assert refused.status_code == 400
+    kept = api.get(MY_TEAM, headers=headers).json()
+    assert kept["emblem_symbol"] == created.json()["emblem_symbol"]
+    assert kept["emblem_color"] == created.json()["emblem_color"]
 
 
 @pytest.mark.django_db
@@ -448,6 +520,61 @@ def test_squad_of_the_open_round_is_inherited_until_it_is_set(
     assert payload["round"]["round"] == 24
     assert payload["squad"]["is_inherited"] is True
     assert len(payload["squad"]["rows"]) == 15
+
+
+@pytest.mark.django_db
+def test_the_squad_row_shows_the_club_frozen_by_the_series(
+    api: Client, open_round: FantasyRound, series_roster: dict[str, list[Player]]
+) -> None:
+    """Критерий приёмки: в составе виден клуб СЕРИИ, а не текущий клуб справочника.
+
+    По нему карточка на поле красится в цвета формы (§4.1), и взять текущий значило бы
+    показать перешедшего игрока в новой форме в туре, который он сыграл за старый клуб. Тот
+    же снимок держит лимит «не больше трёх из одного клуба» — разойдись они, экран показывал
+    бы один состав, а движок проверял другой.
+    """
+    headers = auth()
+    post(api, MY_TEAM, {"name": "Қыран"}, headers)
+    put(api, SQUAD, squad_body(series_roster), headers)
+
+    keeper = series_roster[Player.Position.GOALKEEPER][0]
+    frozen_club = keeper.team
+    assert frozen_club is not None
+    new_club = Team.objects.create(name_kk="Жаңа", name_ru="Новый", city="Алматы")
+    keeper.team = new_club
+    keeper.save(update_fields=["team"])
+
+    rows = api.get(MY_TEAM, headers=headers).json()["squad"]["rows"]
+    row = next(row for row in rows if row["player"]["id"] == keeper.pk)
+
+    assert row["club"]["id"] == frozen_club.pk
+    assert row["club"]["id"] != new_club.pk
+    # Форма приезжает вместе с клубом: без неё карточке нечем краситься.
+    assert row["club"]["kit_primary_color"]
+
+
+@pytest.mark.django_db
+def test_a_player_without_a_price_keeps_his_place_in_the_squad(
+    api: Client, open_round: FantasyRound, series_roster: dict[str, list[Player]]
+) -> None:
+    """Снятая цена не роняет экран: клуб становится «не знаем», строка остаётся.
+
+    Цену игроку администратор вправе снять после того, как тот попал в состав, — и экран
+    «Моя команда» упал бы на разборе ответа у каждого, кто этого игрока держит.
+    """
+    headers = auth()
+    post(api, MY_TEAM, {"name": "Қыран"}, headers)
+    put(api, SQUAD, squad_body(series_roster), headers)
+
+    keeper = series_roster[Player.Position.GOALKEEPER][0]
+    PlayerPrice.objects.filter(series=open_round.series, player=keeper).delete()
+
+    response = api.get(MY_TEAM, headers=headers)
+    rows = response.json()["squad"]["rows"]
+    row = next(row for row in rows if row["player"]["id"] == keeper.pk)
+
+    assert response.status_code == 200
+    assert row["club"] is None
 
 
 def test_the_contract_repeats_the_engine_numbers() -> None:

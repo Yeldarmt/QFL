@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:qfl/api/export.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
+import 'package:qfl/core/widgets/team_emblem.dart';
 import 'package:qfl/l10n/app_l10n.dart';
 
 /// Холст карточки для шеринга: 360×450 логических точек.
@@ -21,6 +23,8 @@ class ShareCard extends StatelessWidget {
   const ShareCard({
     required this.round,
     required this.teamName,
+    required this.emblemSymbol,
+    required this.emblemColor,
     required this.child,
     super.key,
   });
@@ -30,6 +34,12 @@ class ShareCard extends StatelessWidget {
 
   /// Название команды в подвале.
   final String teamName;
+
+  /// Символ эмблемы команды — рядом с названием.
+  final EmblemSymbolEnum emblemSymbol;
+
+  /// Цвет эмблемы команды.
+  final EmblemColorEnum emblemColor;
 
   /// Содержимое карточки.
   final Widget child;
@@ -69,11 +79,26 @@ class ShareCard extends StatelessWidget {
             const SizedBox(height: AppSpacing.lg),
             Expanded(child: child),
             const SizedBox(height: AppSpacing.lg),
-            Text(
-              teamName,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.titleMedium,
+            // Эмблема в подвале, у названия команды: она и на экране стоит
+            // рядом с ним (`TeamHeader`), а картинку человек отправляет
+            // вместо рассказа о своей команде — знак на ней и есть подпись.
+            //
+            // Эмблема рисуется кодами, а не грузится картинкой, поэтому в
+            // растр она входит всегда: ждать перед снимком её не нужно, в
+            // отличие от фото игроков (`SquadShareCard.imageUrls`).
+            Row(
+              children: [
+                TeamEmblem(symbol: emblemSymbol, color: emblemColor),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Text(
+                    teamName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleMedium,
+                  ),
+                ),
+              ],
             ),
           ],
         ),

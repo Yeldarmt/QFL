@@ -346,6 +346,16 @@ def standings_from(payload: dict[str, Any]) -> list[StandingDTO]:
 
 
 def players_from_team(payload: list[dict[str, Any]], team_external_id: str) -> list[PlayerDTO]:
+    """Состав клуба — **единственное место, откуда берутся фото игроков**.
+
+    Источник кладёт в состав клуба четыре готовых размера фото структурными полями, а не
+    картинками в разметке, поэтому ресайз на нашей стороне не нужен. Берём два: аватар для
+    карточки на поле и крупный для карточки игрока (замер этапа 1 недели 9).
+
+    Из заявки на матч фото НЕ берётся, хотя поле `photo_url` там тоже есть: оно содержит
+    другой вариант картинки (`_leaderboard_<hash>.png` против `_main.webp` здесь), и два
+    пишущих пути перещёлкивали бы фото при каждом прогоне ingest.
+    """
     players: list[PlayerDTO] = []
     for item in payload:
         position = _text(item, "position")
@@ -359,6 +369,8 @@ def players_from_team(payload: list[dict[str, Any]], team_external_id: str) -> l
                 jersey_number=_int(item, "jersey_number"),
                 country_code=_text(item, "country_code"),
                 country_name=_text(item, "nationality"),
+                photo_url_avatar=_text(item, "photo_url_avatar"),
+                photo_url_large=_text(item, "photo_url_player_page"),
             )
         )
     return players

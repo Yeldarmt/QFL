@@ -7,9 +7,17 @@
 на фирменном цвете.
 """
 
+from django.core.validators import RegexValidator
 from django.db import models
 
 from apps.models_base import ExternalIdsModel, LocalizedNameModel, TimestampedModel
+
+# Цвет в контракте — только `#RRGGBB`. Клиент разбирает его `parseHexColor` и на мусоре
+# молча берёт цвет темы, то есть кривое значение доехало бы до экрана незамеченным.
+HEX_COLOR = RegexValidator(
+    regex=r"^#[0-9A-Fa-f]{6}$",
+    message="Цвет записывается как #RRGGBB",
+)
 
 
 class Tournament(LocalizedNameModel, ExternalIdsModel, TimestampedModel):
@@ -76,6 +84,25 @@ class Team(LocalizedNameModel, ExternalIdsModel, TimestampedModel):
     primary_color = models.CharField(max_length=7, blank=True)
     secondary_color = models.CharField(max_length=7, blank=True)
     accent_color = models.CharField(max_length=7, blank=True)
+    # Цвета игровой формы — то, чем клуб узнаётся на карточке состава (§4.1, раскладка FPL).
+    #
+    # Отдельно от трёх цветов выше, хотя соблазн переиспользовать `primary_color` велик.
+    # Причина в данных: источник отдаёт цвет клуба у всех шестнадцати, и ни у одного он не
+    # настоящий — девять раз `null` и семь раз `#000000` (замер kickoff этапа 4 недели 9 по
+    # кешу списка матчей). Фирменный цвет пришлось бы заполнять руками ровно так же, но в
+    # поле, которое ingest перезаписывает: `_apply_updates` не затирает известное ПУСТОТОЙ,
+    # а `#000000` пустотой не является — ежедневный `sync_catalog` вернул бы чёрный.
+    #
+    # Поэтому ПОЛЕ формы не пишет ни `DataProvider`, ни `ingest/mappers` — как и
+    # `name_kk_genitive` выше: его заполняет команда `setup_team_kits` и правит админка.
+    # Но ЗНАЧЕНИЕ у команды всё равно родом от источника — самый частый цвет комплекта из
+    # протоколов матчей, — поэтому формат проверяется здесь, а не принимается на веру:
+    # подменённый ответ источника иначе положил бы в контракт произвольную строку
+    # (находка финального security review недели 9).
+    # Пустое значение допустимо и означает «не знаем»: контракт тогда отдаёт фирменный цвет,
+    # а при его отсутствии — нейтральный (`catalog/kits.py`).
+    kit_primary_color = models.CharField(max_length=7, blank=True, validators=[HEX_COLOR])
+    kit_secondary_color = models.CharField(max_length=7, blank=True, validators=[HEX_COLOR])
     founded_year = models.PositiveSmallIntegerField(null=True, blank=True)
     website = models.URLField(blank=True)
     is_active = models.BooleanField(default=True)
@@ -117,6 +144,18 @@ class Player(ExternalIdsModel, TimestampedModel):
     # в карточке игрока, поэтому до недели 3 нужен локализованный справочник стран по
     # `country_code`, а не это значение.
     country_name = models.CharField(max_length=120, blank=True)
+    # Ссылки на фото у источника — файлы не скачиваются и не хранятся, как и логотипы
+    # клубов (§5.2, §11). Показ обеих гасится флагом `player_photos_enabled` в `/config/`.
+    #
+    # Полей два, а не одно, потому что URL вариантов НЕ выводятся друг из друга: у части
+    # файлов в имени хеш (`18243_avatar_551b94dd.png`), и достроить один вариант из
+    # другого строкой невозможно. Источник отдаёт четыре размера, экранам нужны два:
+    # аватар — карточка на поле шириной 96 пикселей и шит выбора, крупное — карточка
+    # игрока (§2.3). Остальные два (`photo_url` и `photo_url_leaderboard` источника) не
+    # берём: ни один экран их не просит, а неиспользуемое поле в контракте пришлось бы
+    # поддерживать при смене провайдера.
+    photo_url_avatar = models.URLField(blank=True)
+    photo_url_large = models.URLField(blank=True)
     birthday = models.DateField(null=True, blank=True)
     height_cm = models.PositiveSmallIntegerField(null=True, blank=True)
     weight_kg = models.PositiveSmallIntegerField(null=True, blank=True)

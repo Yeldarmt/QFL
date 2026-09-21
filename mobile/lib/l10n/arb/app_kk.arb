@@ -909,7 +909,7 @@
   },
   "fantasySave": "Сақтау",
   "@fantasySave": {
-    "description": "Кнопка сохранения состава в шапке экрана. Появляется только когда есть несохранённые правки."
+    "description": "Подпись кнопки сохранения: состав в шапке экрана (появляется только при несохранённых правках) и выбранная эмблема в листе эмблемы."
   },
   "fantasySaved": "Құрам сақталды",
   "@fantasySaved": {
@@ -978,6 +978,18 @@
   "unsavedChangesStay": "Қалу",
   "@unsavedChangesStay": {
     "description": "Остаться на экране и дописать начатое."
+  },
+  "fantasySlotSemantics": "{name}, {position}",
+  "@fantasySlotSemantics": {
+    "description": "Скринридеру: карточка места на поле читается фамилией и амплуа. Амплуа звучит только здесь — подписей линий на газоне нет (решение 2 kickoff этапа 5 недели 9).",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "position": {
+        "type": "String"
+      }
+    }
   },
   "fantasyBenchOrderSemantics": "Ауыстыру кезегі: {order}",
   "@fantasyBenchOrderSemantics": {
@@ -1163,6 +1175,98 @@
         "type": "int"
       }
     }
+  },
+  "fantasyEmblemTitle": "Команда эмблемасы",
+  "@fantasyEmblemTitle": {
+    "description": "Эмблема команды (§8): заголовок листа выбора и подпись области нажатия в шапке."
+  },
+  "fantasyEmblemChange": "Эмблеманы өзгерту",
+  "@fantasyEmblemChange": {
+    "description": "Подпись кнопки-эмблемы в шапке команды: по нажатию открывается выбор."
+  },
+  "fantasyEmblemSymbolLabel": "Таңба",
+  "@fantasyEmblemSymbolLabel": {
+    "description": "Заголовок группы в листе эмблемы: выбор символа."
+  },
+  "fantasyEmblemColorLabel": "Түс",
+  "@fantasyEmblemColorLabel": {
+    "description": "Заголовок группы в листе эмблемы: выбор цвета."
+  },
+  "fantasyEmblemSaved": "Эмблема сақталды",
+  "@fantasyEmblemSaved": {
+    "description": "Сообщение после смены эмблемы — она уже сохранена на сервере."
+  },
+  "emblemSymbolShield": "Қалқан",
+  "@emblemSymbolShield": {
+    "description": "Символ эмблемы `shield` контракта."
+  },
+  "emblemSymbolBall": "Доп",
+  "@emblemSymbolBall": {
+    "description": "Символ эмблемы `ball` контракта."
+  },
+  "emblemSymbolStar": "Жұлдыз",
+  "@emblemSymbolStar": {
+    "description": "Символ эмблемы `star` контракта."
+  },
+  "emblemSymbolFlame": "Жалын",
+  "@emblemSymbolFlame": {
+    "description": "Символ эмблемы `flame` контракта."
+  },
+  "emblemSymbolBolt": "Найзағай",
+  "@emblemSymbolBolt": {
+    "description": "Символ эмблемы `bolt` контракта."
+  },
+  "emblemSymbolMountain": "Тау",
+  "@emblemSymbolMountain": {
+    "description": "Символ эмблемы `mountain` контракта."
+  },
+  "emblemSymbolLeopard": "Барыс",
+  "@emblemSymbolLeopard": {
+    "description": "Символ эмблемы `leopard` контракта — снежный барс."
+  },
+  "emblemSymbolAnchor": "Зәкір",
+  "@emblemSymbolAnchor": {
+    "description": "Символ эмблемы `anchor` контракта."
+  },
+  "emblemSymbolSun": "Күн",
+  "@emblemSymbolSun": {
+    "description": "Символ эмблемы `sun` контракта."
+  },
+  "emblemSymbolDiamond": "Алмас",
+  "@emblemSymbolDiamond": {
+    "description": "Символ эмблемы `diamond` контракта."
+  },
+  "emblemColorGold": "Алтын",
+  "@emblemColorGold": {
+    "description": "Цвет эмблемы `gold` контракта."
+  },
+  "emblemColorCrimson": "Қызыл",
+  "@emblemColorCrimson": {
+    "description": "Цвет эмблемы `crimson` контракта."
+  },
+  "emblemColorAzure": "Көк",
+  "@emblemColorAzure": {
+    "description": "Цвет эмблемы `azure` контракта."
+  },
+  "emblemColorEmerald": "Жасыл",
+  "@emblemColorEmerald": {
+    "description": "Цвет эмблемы `emerald` контракта."
+  },
+  "emblemColorViolet": "Күлгін",
+  "@emblemColorViolet": {
+    "description": "Цвет эмблемы `violet` контракта."
+  },
+  "emblemColorTeal": "Көгілдір",
+  "@emblemColorTeal": {
+    "description": "Цвет эмблемы `teal` контракта."
+  },
+  "emblemColorOrange": "Қызғылт сары",
+  "@emblemColorOrange": {
+    "description": "Цвет эмблемы `orange` контракта."
+  },
+  "emblemColorSteel": "Болат",
+  "@emblemColorSteel": {
+    "description": "Цвет эмблемы `steel` контракта."
   },
   "fantasyChipsTitle": "Фишкалар",
   "@fantasyChipsTitle": {

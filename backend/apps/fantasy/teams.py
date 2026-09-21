@@ -15,6 +15,7 @@ from decimal import Decimal
 from django.db.models import QuerySet
 
 from apps.accounts.models import User
+from apps.catalog.models import Team
 from apps.fantasy import series as series_selectors
 from apps.fantasy.errors import FantasyError
 from apps.fantasy.models import (
@@ -24,6 +25,7 @@ from apps.fantasy.models import (
     FantasySeries,
     FantasySquad,
     FantasyTeam,
+    PlayerPrice,
 )
 from apps.fantasy.transfers import chip_of_round, free_transfers_for, last_squad_before
 from apps.matches.models import Match
@@ -64,6 +66,24 @@ def create_team(user: User, series: FantasySeries, name: str) -> FantasyTeam:
 
 
 @dataclass(frozen=True, slots=True)
+class SquadRow:
+    """Строка состава вместе с клубом, за который игрок числится в этой серии.
+
+    Клуб приходит не из справочника, а из цены серии (`PlayerPrice.club`) — тем же снимком,
+    по которому проверяется лимит «не больше трёх из одного клуба» (§4.1). Возьми его из
+    `Player.team` — и карточка на поле показала бы форму нового клуба в туре, который игрок
+    сыграл за старый: справочник парсер вправе поправить посреди серии, снимок не меняется.
+    Пустой клуб законен — им обладает игрок, которого справочник оставил без клуба.
+
+    Отдельной строкой, а не полем на `FantasySquad`: в базе этого клуба нет, он выводится
+    запросом на серию. Тем же приёмом собрана витрина выбора (`price_list.PriceRow`).
+    """
+
+    entry: FantasySquad
+    club: Team | None
+
+
+@dataclass(frozen=True, slots=True)
 class RoundSquad:
     """Состав команды на тур и то, откуда он взялся.
 
@@ -74,7 +94,7 @@ class RoundSquad:
     человек будет именно тем составом, который здесь показан.
     """
 
-    rows: list[FantasySquad]
+    rows: list[SquadRow]
     is_inherited: bool
 
 
@@ -90,17 +110,38 @@ def squad_of(team: FantasyTeam, fantasy_round: FantasyRound) -> RoundSquad:
     return RoundSquad(rows=_squad_rows(team, previous), is_inherited=True)
 
 
-def _squad_rows(team: FantasyTeam, fantasy_round: FantasyRound) -> list[FantasySquad]:
+def _squad_rows(team: FantasyTeam, fantasy_round: FantasyRound) -> list[SquadRow]:
     """Строки состава списком, а не `QuerySet`.
 
     Наличие строк проверяет вызывающий, и `exists()` рядом с последующей сериализацией
     означал бы два одинаковых запроса вместо одного.
+
+    Клуб серии добирается одним запросом на весь состав, а не по строке: в составе
+    пятнадцать игроков, и обращение за клубом на каждого дало бы пятнадцать запросов на
+    открытие экрана «Моя команда» — того самого, который §3.2 обещает на слабой сети.
     """
-    return list(
+    entries = list(
         FantasySquad.objects.filter(team=team, round=fantasy_round)
-        .select_related("player", "player__team")
+        # Без `player__team`: клуб состава приезжает снимком серии ниже, а справочный клуб
+        # игрока в этом ответе не читает никто — join остался бы подсказкой ровно на тот
+        # клуб, от которого этот код уходит.
+        .select_related("player")
         .order_by("-is_starter", "bench_order", "pk")
     )
+    if not entries:
+        return []
+
+    clubs = {
+        price.player_id: price.club
+        for price in PlayerPrice.objects.filter(
+            series_id=fantasy_round.series_id,
+            player_id__in=[entry.player_id for entry in entries],
+        ).select_related("club")
+    }
+    # `clubs.get`, а не индекс: цену игроку могли снять из серии после того, как он попал в
+    # состав. Строка состава при этом остаётся — и остаётся клубом «не знаем», а не падением
+    # экрана на `KeyError`.
+    return [SquadRow(entry=entry, club=clubs.get(entry.player_id)) for entry in entries]
 
 
 @dataclass(frozen=True, slots=True)

@@ -35,6 +35,10 @@ abstract class Player with _$Player {
     required String countryName,
     @JsonKey(name: 'is_legionnaire')
     required bool isLegionnaire,
+    @JsonKey(name: 'photo_url_avatar')
+    required String photoUrlAvatar,
+    @JsonKey(name: 'photo_url_large')
+    required String photoUrlLarge,
     @JsonKey(name: 'name_kk')
     String? nameKk,
     @JsonKey(name: 'name_en')

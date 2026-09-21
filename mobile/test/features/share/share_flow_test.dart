@@ -37,6 +37,7 @@ Map<String, Object?> _player(int id) => {
   'name': 'Ойыншы Нөмір$id',
   'first_name': 'Ойыншы',
   'last_name': 'Нөмір$id',
+  'photo_url_avatar': 'https://example.test/player.png',
   'position': _position(id),
 };
 
@@ -69,6 +70,8 @@ List<Map<String, Object?>> _prices() => [
         'name_ru': 'Кайрат',
         'logo_url': 'https://example.test/kairat.png',
         'primary_color': '#F5C04E',
+        'kit_primary_color': '#F5C04E',
+        'kit_secondary_color': '#000000',
       },
       'price': '5.0',
       'position': _position(id),
@@ -82,6 +85,8 @@ Map<String, Object?> _myTeam({bool withSquad = true}) => {
   'series': 1,
   'budget_left': '2.0',
   'chips_used': <String, int>{},
+  'emblem_symbol': 'shield',
+  'emblem_color': 'gold',
   'round': {
     'id': 78,
     'round': 25,
@@ -122,7 +127,12 @@ Map<String, Object?> _points({Object? reckoning = _reckoning}) => {
     'deadline_at': '2026-09-08T12:00:00.000Z',
     'status': 'final',
   },
-  'team': {'id': 7, 'name': 'Менің командам'},
+  'team': {
+    'id': 7,
+    'name': 'Менің командам',
+    'emblem_symbol': 'shield',
+    'emblem_color': 'gold',
+  },
   'squad': _squad(),
   'entries': [
     {
@@ -215,9 +225,10 @@ void main() {
     expect(analytics.parametersOf('invite_shared'), {'surface': 'squad'});
   });
 
-  testWidgets('логотипы состава ждут загрузки до снимка', (tester) async {
-    // Логотип приходит `Image.network`: не дождавшись его, снимок положил бы
-    // на холст пустоту вместо клуба (решение 6 kickoff).
+  testWidgets('фото состава ждут загрузки до снимка', (tester) async {
+    // Фото приходит `Image.network`: не дождавшись его, снимок положил бы на
+    // холст пустоту вместо лица — и даже не силуэт (решение 6 kickoff недели 7,
+    // логотипы заменены фото на этапе 5 недели 9).
     final renderer = FakeCardRenderer();
     await _openFantasy(
       tester,
@@ -229,7 +240,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(renderer.images, hasLength(11));
-    expect(renderer.images.first, 'https://example.test/kairat.png');
+    expect(renderer.images.first, 'https://example.test/player.png');
   });
 
   testWidgets('без собранного состава кнопки шеринга нет', (tester) async {

@@ -5,12 +5,17 @@
 второго знает только факт удаления, но не решение КДК (решение kickoff этапа 4 недели 8).
 
 Сам справочник (клубы, игроки, стадионы) сюда не выведен намеренно: его наполняет ingest, и
-ручная правка разошлась бы со следующей синхронизацией молча.
+ручная правка разошлась бы со следующей синхронизацией молча. Исключение — цвета формы клуба
+ниже: ingest их не пишет вовсе, и без админки их было бы негде поправить (§4.1).
 """
 
-from django.contrib import admin
+from typing import Any
 
-from apps.catalog.models import PlayerAvailability
+from django.contrib import admin
+from django.db.models import QuerySet
+from django.http import HttpRequest
+
+from apps.catalog.models import PlayerAvailability, Team
 
 
 # Параметр типа у `ModelAdmin` опущен по той же причине, что и в админке фэнтези: в рантайме
@@ -32,3 +37,38 @@ class PlayerAvailabilityAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
         "manual_note",
         ("source_status", "source_note", "source_synced_at"),
     )
+
+
+@admin.register(Team)
+class TeamAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
+    """Клуб — только ради цветов формы (§4.1).
+
+    Единственная часть справочника, которую человек вправе править: источник цвет формы не
+    отдаёт, `setup_team_kits` даёт лишь заготовку из протоколов, а ingest сюда не заглядывает
+    (`catalog/models.py`, `kit_primary_color`). Всё остальное показано и заперто — клуб на
+    экране правки нужен, чтобы понять, какому клубу красишь футболку, но правка названия или
+    логотипа была бы затёрта следующей синхронизацией молча, ровно как предупреждает докстрока
+    модуля.
+
+    Клубы не создаются и не удаляются руками по той же причине: их заводит ingest по
+    идентификатору источника (§5.3), а клуб, созданный в обход, остался бы без `external_ids`
+    и следующая синхронизация завела бы его второй раз.
+    """
+
+    list_display = ("name_ru", "name_kk", "kit_primary_color", "kit_secondary_color")
+    search_fields = ("name_ru", "name_kk", "name_en", "short_name")
+    readonly_fields = ("name_ru", "name_kk", "primary_color", "secondary_color")
+    fields = (
+        ("name_ru", "name_kk"),
+        ("kit_primary_color", "kit_secondary_color"),
+        ("primary_color", "secondary_color"),
+    )
+
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        return False
+
+    def has_delete_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        return False
+
+    def get_queryset(self, request: HttpRequest) -> QuerySet[Team]:
+        return super().get_queryset(request).order_by("name_ru")

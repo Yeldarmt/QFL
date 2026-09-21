@@ -5,6 +5,7 @@ import 'package:qfl/core/football/positions.dart';
 import 'package:qfl/core/l10n/enum_labels.dart';
 import 'package:qfl/core/router/app_routes.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
+import 'package:qfl/core/widgets/player_avatar.dart';
 import 'package:qfl/l10n/app_l10n.dart';
 
 /// Состав клуба, сгруппированный по амплуа (§2.3).
@@ -77,30 +78,35 @@ class _SquadRow extends StatelessWidget {
     final number = player.jerseyNumber;
 
     return ListTile(
-      // Номер занимает фиксированную ширину, иначе имена в списке не
-      // выстраиваются в колонку: у одного игрока номер 7, у другого 77.
-      leading: SizedBox(
-        width: AppSpacing.xxl,
-        child: Text(
-          number == null ? l10n.valueMissing : '$number',
-          textAlign: TextAlign.center,
-          style: theme.textTheme.titleMedium
-              ?.copyWith(color: theme.colorScheme.primary),
-        ),
-      ),
+      // Лицо в знаке строки, номер — справа (решение 2 kickoff этапа 3).
+      // Имена по-прежнему выстраиваются в колонку: их держит постоянная
+      // сторона круга, как раньше держала фиксированная ширина под номером.
+      leading: PlayerAvatar(photoUrl: player.photoUrlAvatar),
       title: Text(player.name),
-      // Признак легионера стоит в списке, а не только в карточке: §3.3 делает
-      // лимит на легионеров фактором при выборе, и ради него не должно
-      // приходиться открывать каждого игрока.
-      trailing: player.isLegionnaire
-          ? Icon(
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: AppSpacing.sm,
+        children: [
+          // Признак легионера стоит в списке, а не только в карточке: §3.3
+          // делает лимит на легионеров фактором при выборе, и ради него не
+          // должно приходиться открывать каждого игрока.
+          if (player.isLegionnaire)
+            Icon(
               Icons.flight_takeoff,
               size: AppSpacing.lg,
               // Значок один, и без подписи он ничего не сообщает скринридеру.
               semanticLabel: l10n.playerLegionnaire,
               color: theme.colorScheme.onSurfaceVariant,
-            )
-          : null,
+            ),
+          // Номер последним: он у всех, а значок легионера — нет, и в обратном
+          // порядке колонка номеров ездила бы по строкам.
+          Text(
+            number == null ? l10n.valueMissing : '$number',
+            style: theme.textTheme.titleMedium
+                ?.copyWith(color: theme.colorScheme.primary),
+          ),
+        ],
+      ),
       onTap: () => context.push(AppRoutes.player(player.id)),
     );
   }

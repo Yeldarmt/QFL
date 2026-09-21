@@ -36,6 +36,7 @@ Map<String, Object?> _row(int id, {required bool starter, int? benchOrder}) => {
     'name': 'Игрок Номер$id',
     'first_name': 'Игрок',
     'last_name': 'Номер$id',
+    'photo_url_avatar': '',
     'position': _position(id),
     'name_kk': '',
     'name_en': '',
@@ -53,6 +54,8 @@ Map<String, Object?> _myTeam({DateTime? deadline}) => {
   'series': 1,
   'budget_left': '12.5',
   'chips_used': <String, int>{},
+  'emblem_symbol': 'shield',
+  'emblem_color': 'gold',
   'round': {
     'id': 78,
     'round': 25,

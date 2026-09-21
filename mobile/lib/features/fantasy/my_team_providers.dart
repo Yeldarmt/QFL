@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qfl/api/export.dart';
 import 'package:qfl/core/analytics/analytics_event.dart';
 import 'package:qfl/core/analytics/analytics_providers.dart';
+import 'package:qfl/core/api/api_exception.dart';
 import 'package:qfl/core/api/api_providers.dart';
 import 'package:qfl/core/api/retry_policy.dart';
 import 'package:qfl/core/auth/session_providers.dart';
@@ -55,6 +56,35 @@ class MyTeamController extends AsyncNotifier<MyTeam?> {
     // конца. Событие уходит после ответа сервера, а не по нажатию кнопки:
     // имя команды он может и отклонить.
     ref.read(analyticsProvider).send(AnalyticsEvent.squadCreated());
+    if (ref.mounted) state = AsyncData(team);
+  }
+
+  /// Меняет эмблему команды на [symbol] и [color].
+  ///
+  /// Ответ кладётся в состояние, как у фишки: `PATCH` возвращает ту же «Мою
+  /// команду», что и `GET`, — перечитывать её вторым запросом нечем.
+  ///
+  /// Отказ не глотает: лист выбора остаётся открытым и показывает причину
+  /// рядом с набором, а `AsyncError` подменил бы сообщением весь экран вместе
+  /// с составом.
+  Future<void> setEmblem(EmblemSymbolEnum symbol, EmblemColorEnum color) async {
+    // Тело правки несёт и имя команды (почему — в репозитории), поэтому
+    // команда обязана быть прочитана. Обычно она уже в состоянии; если
+    // состояния нет — например, обновление осело отказом, пока лист открыт, —
+    // читаем заново, а НЕ выходим молча: молчаливый выход лист принимает за
+    // успех и показывает «эмблема сохранена», ничего не сохранив.
+    final current =
+        state.value ?? await ref.read(myTeamRepositoryProvider).fetchMyTeam();
+    if (current == null) {
+      // Команды в этой серии нет вовсе — ровно то, чем отвечает сервер на
+      // правку несуществующей команды. Отказ уходит листу, который умеет
+      // показать его подписью, а не тонет тихим `return`.
+      throw const ApiNotFound();
+    }
+
+    final team = await ref
+        .read(myTeamRepositoryProvider)
+        .setEmblem(name: current.name, symbol: symbol, color: color);
     if (ref.mounted) state = AsyncData(team);
   }
 

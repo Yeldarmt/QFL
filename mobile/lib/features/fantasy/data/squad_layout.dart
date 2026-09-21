@@ -61,8 +61,8 @@ class SquadLayout {
       ),
       bench: benchInOrder(rows),
       isInherited: squad?.isInherited ?? false,
-      captainId: playerIdWhere(rows, (row) => row.isCaptain ?? false),
-      viceCaptainId: playerIdWhere(rows, (row) => row.isViceCaptain ?? false),
+      captainId: playerIdWhere(rows, (row) => row.isCaptain),
+      viceCaptainId: playerIdWhere(rows, (row) => row.isViceCaptain),
     );
   }
 

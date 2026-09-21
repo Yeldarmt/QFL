@@ -130,7 +130,12 @@ const Map<String, Object?> _standingsPage = {
   'count': 1,
   'results': [
     {
-      'team': {'id': 7, 'name': 'Команда 7'},
+      'team': {
+        'id': 7,
+        'name': 'Команда 7',
+        'emblem_symbol': 'shield',
+        'emblem_color': 'gold',
+      },
       'place': 1,
       'place_change': null,
       'round_points': 10,
@@ -150,7 +155,12 @@ const Map<String, Object?> _pointsBody = {
     'deadline_at': '2026-09-08T12:00:00.000Z',
     'status': 'final',
   },
-  'team': {'id': 7, 'name': 'Менің командам'},
+  'team': {
+    'id': 7,
+    'name': 'Менің командам',
+    'emblem_symbol': 'shield',
+    'emblem_color': 'gold',
+  },
   'squad': {'rows': <Object?>[], 'is_inherited': false},
   'entries': <Object?>[],
   'matches': <Object?>[],

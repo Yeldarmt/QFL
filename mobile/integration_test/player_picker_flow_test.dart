@@ -1,6 +1,12 @@
-// Рантайм-прогон на устройстве: DoD недели 8 (§10), сценарий со связью.
+// Рантайм-прогон на устройстве: DoD недель 8 и 9 (§10), сценарий со связью.
 //
-// Зачем он есть. Критерий недели — «сценарий «открыть выбор игрока →
+// Неделя 9 достроила сценарий с конца: собранный состав теперь смотрят на
+// поле, меняют команде эмблему и делятся картинкой — это её критерий приёмки
+// («собрать состав → посмотреть команду → сменить эмблему → поделиться»), и
+// ровно эти три шага показываются на демо №1. Шаги недели 9 лежат в
+// `support/team_flow.dart`, путь до шита выбора — там же, где был.
+//
+// Зачем он есть. Критерий недели 8 — «сценарий «открыть выбор игрока →
 // отсортировать → собрать состав» проходит на Android-эмуляторе и
 // iOS-симуляторе без падений». Виджет-тесты этого не показывают: они не знают
 // ни живого бэкенда, ни настоящих шрифтов, ни платформенных каналов
@@ -21,9 +27,13 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:qfl/core/widgets/club_logo.dart';
+import 'package:qfl/core/widgets/club_monogram.dart';
+import 'package:qfl/features/fantasy/widgets/squad_field.dart';
 import 'package:qfl/l10n/app_l10n.dart';
 
 import 'support/picker_flow.dart';
+import 'support/team_flow.dart';
 
 /// Предел попыток на сборку состава.
 ///
@@ -37,9 +47,9 @@ void main() {
 
   setUp(prepareKazakhLaunch);
 
-  testWidgets('выбор игрока: открыть, отсортировать, собрать состав', (
-    tester,
-  ) async {
+  testWidgets(
+      'состав: открыть выбор, собрать, посмотреть команду, сменить эмблему, '
+      'поделиться', (tester) async {
     await startApp(tester);
     final l10n = l10nOf(tester);
 
@@ -101,13 +111,102 @@ void main() {
       what: 'подтверждение «состав сохранён» от бэкенда',
     );
     await screenshot(binding, tester, '05-squad-saved-kk');
+    // Плашка ждётся не только появившейся, но и ушедшей: она висит над нижним
+    // краем экрана и перекрывает кнопку в листе выбора эмблемы — прогон тапал
+    // в неё и не понимал, почему эмблема не сохраняется. Человек упирается в
+    // то же самое, только пережидает эти несколько секунд не задумываясь.
+    await waitGone(
+      tester,
+      find.text(l10n.fantasySaved),
+      what: 'ушедшая плашка «состав сохранён»',
+    );
+
+    // --- Посмотреть команду ----------------------------------------------
+    // Сохранённый состав — это уже не сбор, а поле команды: экран подменяет
+    // `AssemblyField` на `SquadField` сам, и ждать надо именно его. Кадр
+    // отсюда — главный кадр демо: на нём видны фото, форма клубов и эмблема.
+    await waitFor(
+      tester,
+      find.byType(SquadField),
+      what: 'поле собранного состава вместо экрана сбора',
+    );
+    await screenshot(binding, tester, '06-squad-field-kk');
+
+    // --- Сменить эмблему --------------------------------------------------
+    // Первый вызов `PATCH /my-team/` из приложения за всю его жизнь: точка
+    // живёт с недели 5, а экрана правки команды не было вовсе (kickoff
+    // этапа 6). Виджет-тесты её закрывают, но платформенных каналов не знают.
+    final chosen = await changeEmblem(tester, l10n);
+    await screenshot(binding, tester, '07-emblem-changed-kk');
+    expect(
+      currentEmblem(tester).symbol,
+      chosen.symbol,
+      reason: 'шапка команды осталась со старым символом эмблемы',
+    );
+    expect(
+      currentEmblem(tester).color,
+      chosen.color,
+      reason: 'шапка команды осталась со старым цветом эмблемы',
+    );
+
+    // --- Поделиться -------------------------------------------------------
+    final shared = await captureShare(
+      tester,
+      () => tester.tap(find.byTooltip(l10n.shareAction)),
+    );
+
+    expect(
+      find.text(l10n.shareFailed),
+      findsNothing,
+      reason: 'приложение не смогло собрать карточку шеринга',
+    );
+    expect(shared, isNotNull, reason: 'системный лист шеринга не открывался');
+    expect(shared!.mimeType, 'image/png');
+    expect(
+      shared.path,
+      endsWith('.png'),
+      reason: 'принимающее приложение подписывает вложение именем файла',
+    );
+    // Пустой или обрезанный PNG на экране выглядит так же, как несобранная
+    // карточка, — поэтому проверяется размер, а не факт вызова канала.
+    expect(
+      shared.bytes,
+      greaterThan(1024),
+      reason: 'в лист ушёл PNG размером ${shared.bytes} байт — это не карточка',
+    );
+    await screenshot(binding, tester, '08-shared-kk');
+
+    // --- Логотипы клубов --------------------------------------------------
+    // На поле их нет по решению этапа 5: клуб виден цветом формы, а логотип
+    // остался там, где клуб называют, — в расписании и таблице. Критерий
+    // недели требует, чтобы на стенде логотип было ВИДНО, поэтому прогон
+    // доходит до экрана, где он есть, и убеждается, что это картинка, а не
+    // монограмма: монограмма означает разом «логотипа нет», «логотипы
+    // выключены» и «картинка не загрузилась».
+    await openTab(tester, l10n.navMatches);
+    await waitFor(
+      tester,
+      find.byType(ClubLogo),
+      what: 'клубы в расписании матчей',
+    );
+    await waitGone(
+      tester,
+      find.descendant(
+        of: find.byType(ClubLogo),
+        matching: find.byType(ClubMonogram),
+      ),
+      what:
+          'монограммы вместо логотипов: на стенде логотип есть у всех 16 '
+          'клубов, значит ни один не загрузился',
+    );
+    await screenshot(binding, tester, '09-matches-logos-kk');
   });
 }
 
 /// Собирает состав пятнадцатью выборами подряд.
 Future<void> assembleSquad(WidgetTester tester, AppL10n l10n) async {
   var attempts = 0;
-  while (filledSlots(tester) < squadSize) {
+  while (isAssembling(tester) && filledSlots(tester) < squadSize) {
     expect(
       attempts++,
       lessThan(_attemptLimit),

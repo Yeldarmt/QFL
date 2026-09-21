@@ -15,10 +15,13 @@ SquadPlayer _row({
     firstName: 'Игрок',
     lastName: 'Номер$id',
     position: position,
+    photoUrlAvatar: '',
   ),
+  club: null,
   isStarter: starter,
   benchOrder: benchOrder,
   isCaptain: captain,
+  isViceCaptain: false,
 );
 
 void main() {

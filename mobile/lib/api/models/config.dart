@@ -21,6 +21,8 @@ abstract class Config with _$Config {
     required String storeUrlAndroid,
     @JsonKey(name: 'club_logos_enabled')
     required bool clubLogosEnabled,
+    @JsonKey(name: 'player_photos_enabled')
+    required bool playerPhotosEnabled,
     required List<String> languages,
     @JsonKey(name: 'default_language')
     required String defaultLanguage,

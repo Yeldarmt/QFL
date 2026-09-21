@@ -268,6 +268,52 @@ def test_players_from_team_keep_citizenship() -> None:
     assert players[0].team_external_id == "92"
 
 
+def test_players_from_team_takes_two_photo_variants() -> None:
+    """Источник отдаёт четыре размера — берём аватар и крупный, остальные не наши.
+
+    `photo_url` источника здесь НЕ берётся намеренно: под этим именем состав клуба отдаёт
+    `_main.webp`, а заявка матча — `_leaderboard`, и поле с одним именем означало бы в
+    контракте разные картинки. Крупный вариант приезжает из `photo_url_player_page`.
+    """
+    players = parsers.players_from_team(
+        [
+            {
+                "player_id": 2648,
+                "first_name": "Максим",
+                "last_name": "Плотников",
+                "position": "GK",
+                "photo_url": "https://kffleague.kz/storage/qfl-files/player_photos/18251_main.webp",
+                "photo_url_avatar": (
+                    "https://kffleague.kz/storage/qfl-files/player_photos/18251_avatar.png"
+                ),
+                "photo_url_leaderboard": (
+                    "https://kffleague.kz/storage/qfl-files/player_photos/18251_leaderboard.png"
+                ),
+                "photo_url_player_page": (
+                    "https://kffleague.kz/storage/qfl-files/player_photos/"
+                    "18251_player_page_6bd33445.png"
+                ),
+            }
+        ],
+        team_external_id="92",
+    )
+
+    assert players[0].photo_url_avatar.endswith("18251_avatar.png")
+    assert players[0].photo_url_large.endswith("18251_player_page_6bd33445.png")
+
+
+def test_players_from_team_without_photo_leaves_fields_empty() -> None:
+    """Фото есть не у всех: замер недели 9 нашёл 32 игрока из 502 без него.
+
+    Пустое поле — штатный случай, из-за которого клиент показывает силуэт, а не ошибку.
+    """
+    players = parsers.players_from_team(
+        [{"player_id": 1, "first_name": "И", "last_name": "И", "position": "DEF"}], "92"
+    )
+
+    assert (players[0].photo_url_avatar, players[0].photo_url_large) == ("", "")
+
+
 def test_unknown_position_falls_back_to_midfielder() -> None:
     players = parsers.players_from_team(
         [{"player_id": 1, "first_name": "И", "last_name": "И", "position": "СТРАЙКЕР"}], "92"

@@ -26,6 +26,9 @@ superuser: ## Создать администратора
 seed-mock: ## Загрузить фикстуры сезона-2026 (16 клубов, туры)
 	$(BACKEND) python manage.py seed_mock
 
+seed-mock-media: ## Нарисовать фото игроков для стенда (нужен QFL_MOCK_MEDIA_BASE_URL); дальше seed-mock
+	$(BACKEND) python manage.py seed_mock_media
+
 schedule: ## Создать/обновить расписание задач ingest в БД (§6.4), идемпотентно
 	$(BACKEND) python manage.py setup_ingest_schedule
 
@@ -77,4 +80,4 @@ gen-api-only: ## Перегенерировать Dart-клиент из docs/op
 landing-dev: ## Dev-сервер лендинга
 	cd landing && yarn dev
 
-.PHONY: help up down logs migrate makemigrations superuser seed-mock schedule zones backfill ingest-once shell lint fmt type test schema gen-api gen-api-only gen-l10n landing-dev
+.PHONY: help up down logs migrate makemigrations superuser seed-mock seed-mock-media schedule zones backfill ingest-once shell lint fmt type test schema gen-api gen-api-only gen-l10n landing-dev
