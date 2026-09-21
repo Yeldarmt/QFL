@@ -25,11 +25,21 @@
 from collections import Counter
 from typing import Any
 
+from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand
 from django.db.models import Max
 
-from apps.catalog.models import Team
+from apps.catalog.models import HEX_COLOR, Team
 from apps.matches.models import Match
+
+
+def _is_hex(color: str) -> bool:
+    """Цвет записан как `#RRGGBB` — тем же правилом, что проверяет модель."""
+    try:
+        HEX_COLOR(color)
+    except ValidationError:
+        return False
+    return True
 
 
 def _most_common(colors: list[str]) -> str:
@@ -38,7 +48,10 @@ def _most_common(colors: list[str]) -> str:
     Разрыв ничьей нужен не ради красоты: без него два прогона на одних данных давали бы разные
     цвета, и «идемпотентно» держалось бы на порядке строк в выдаче базы.
     """
-    counted = Counter(color for color in colors if color)
+    # Цвет приходит из протокола матча, то есть от источника, и формат ему никто не
+    # гарантировал. Негодное отбрасывается здесь, а не падает валидатором модели на
+    # `save()`: одна кривая строка в протоколе не повод оставить всю лигу без цветов.
+    counted = Counter(color for color in colors if color and _is_hex(color))
     if not counted:
         return ""
     top = max(count for _, count in counted.items())

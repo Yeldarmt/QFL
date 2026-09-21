@@ -15,6 +15,7 @@ from datetime import UTC, datetime
 from io import StringIO
 
 import pytest
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.management import call_command
 from django.test import Client
 
@@ -153,6 +154,44 @@ def test_the_draft_takes_the_most_frequent_kit_of_the_club(
     kairat.refresh_from_db()
     assert kairat.kit_primary_color == "#FFD500"
     assert kairat.kit_secondary_color == "#DDDCE1"
+
+
+@pytest.mark.django_db
+def test_the_draft_skips_a_color_the_source_mangled(
+    league: tuple[Tournament, Team, Team],
+) -> None:
+    """Негодная строка из протокола не доезжает до контракта.
+
+    Поле формы заполняет наша команда, но ЗНАЧЕНИЕ у неё родом от источника: самый частый
+    цвет комплекта из протоколов. Формат ему никто не гарантировал, а клиент разбирает цвет
+    молча и на мусоре берёт цвет темы — кривое значение доехало бы до экрана незамеченным
+    (находка финального security review недели 9).
+    """
+    tournament, kairat, astana = league
+    # Строка помещается в поле матча (семь символов), но цветом не является — ровно то,
+    # что придёт, если источник однажды отдаст форму словом или обрежет код.
+    _match(tournament, kairat, astana, round_=1, home_kit="красный", away_kit="#FFFFFF")
+    _match(tournament, kairat, astana, round_=2, home_kit="#12345", away_kit="#FFFFFF")
+    _match(tournament, kairat, astana, round_=3, home_kit="#FFD500", away_kit="#FFFFFF")
+
+    call_command("setup_team_kits", stdout=StringIO(), stderr=StringIO())
+
+    kairat.refresh_from_db()
+    assert kairat.kit_primary_color == "#FFD500", (
+        "негодные значения встречались чаще, но взять их нельзя"
+    )
+
+
+@pytest.mark.django_db
+def test_the_kit_field_refuses_a_value_that_is_not_a_color(
+    league: tuple[Tournament, Team, Team],
+) -> None:
+    """Проверка формата стоит на самом поле, а не только в команде."""
+    _, kairat, _ = league
+    kairat.kit_primary_color = "не цвет"
+
+    with pytest.raises(DjangoValidationError, match="#RRGGBB"):
+        kairat.full_clean()
 
 
 @pytest.mark.django_db

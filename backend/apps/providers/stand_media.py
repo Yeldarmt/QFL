@@ -15,6 +15,8 @@
 них ссылки, — поэтому правило лежит отдельно от обоих.
 """
 
+import re
+
 # Стороны квадрата в пикселях. Крупное втрое больше строчного, как и на экранах: 96 против 32
 # (`AppSizes.playerPhotoLarge` / `playerAvatarRow`), только с запасом под плотность экрана.
 AVATAR_SIZE = 96
@@ -30,14 +32,32 @@ PLAYERS_SUBDIR = "mock/players"
 TEAMS_SUBDIR = "mock/teams"
 
 
+# Из чего состоит идентификатор, которому мы готовы построить путь. Проверка стоит здесь,
+# а не у вызывающих: сегодня идентификаторы приходят из фикстуры репозитория и безопасны, но
+# подпись функции приглашает передать сюда значение из сети — а `Path("a") / "../../etc"`
+# сегмент `..` не запрещает, и файл уехал бы мимо `MEDIA_ROOT`.
+_SAFE_EXTERNAL_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+
+
+def _checked(external_id: str) -> str:
+    """Идентификатор, годный для имени файла; иначе — отказ."""
+    if not _SAFE_EXTERNAL_ID.match(external_id):
+        raise ValueError(
+            f"идентификатор {external_id!r} не годится для имени файла: "
+            "разрешены латиница, цифры, дефис и подчёркивание, до 64 символов"
+        )
+    return external_id
+
+
 def photo_paths(external_id: str) -> tuple[str, str]:
     """Пути аватара и крупного фото игрока относительно `MEDIA_ROOT`."""
+    safe = _checked(external_id)
     return (
-        f"{PLAYERS_SUBDIR}/{external_id}_avatar.png",
-        f"{PLAYERS_SUBDIR}/{external_id}_large.png",
+        f"{PLAYERS_SUBDIR}/{safe}_avatar.png",
+        f"{PLAYERS_SUBDIR}/{safe}_large.png",
     )
 
 
 def logo_path(external_id: str) -> str:
     """Путь логотипа клуба относительно `MEDIA_ROOT`."""
-    return f"{TEAMS_SUBDIR}/{external_id}.png"
+    return f"{TEAMS_SUBDIR}/{_checked(external_id)}.png"

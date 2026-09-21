@@ -117,6 +117,23 @@ def test_command_draws_both_variants_for_every_player(
         assert (tmp_path / large).exists()
 
 
+@pytest.mark.parametrize(
+    "external_id",
+    ["../../../etc/passwd", "12/34", "", "a" * 65, "id with space"],
+)
+def test_path_rule_refuses_identifiers_unfit_for_a_file_name(external_id: str) -> None:
+    """Путь строится только из безопасного идентификатора.
+
+    Сегодня они приходят из фикстуры репозитория и опасности не несут, но подпись функции
+    приглашает передать сюда значение из сети, а `Path` сегмент `..` не запрещает — файл
+    уехал бы мимо `MEDIA_ROOT` (находка финального security review недели).
+    """
+    with pytest.raises(ValueError, match="не годится для имени файла"):
+        stand_media.photo_paths(external_id)
+    with pytest.raises(ValueError, match="не годится для имени файла"):
+        stand_media.logo_path(external_id)
+
+
 def test_drawn_file_is_a_png_of_the_declared_size() -> None:
     """Битый PNG на экране выглядит силуэтом — то есть ровно тем, что стенд и должен опровергнуть.
 

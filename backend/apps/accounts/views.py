@@ -1,5 +1,6 @@
 """Вьюхи аккаунтов. Бизнес-логики здесь нет (§11) — разбор тела, вызов сервиса, код ответа."""
 
+import logging
 from typing import Any
 
 from drf_spectacular.utils import extend_schema
@@ -21,6 +22,8 @@ from apps.accounts.serializers import (
     TokenRefreshRequestSerializer,
 )
 from config.exceptions import API_ERROR
+
+logger = logging.getLogger(__name__)
 
 
 class PhoneCodeRequestView(views.APIView):
@@ -104,6 +107,14 @@ class TokenRefreshView(SimpleJwtTokenRefreshView):
             # Найдено прогоном на iOS-симуляторе (этап 7 недели 9): Keychain переживает
             # переустановку приложения, и токен от прежней базы приезжает на новую. То же
             # самое увидит любой, чей аккаунт удалили, пока приложение было закрыто.
+            #
+            # Перехват шире точки отказа — он накрывает весь вызов, — и это спорит с
+            # правилом `config/exceptions.py`: необработанное должно оставаться
+            # необработанным, чтобы Sentry видел трейсбек. Сузить нельзя: чтение
+            # пользователя спрятано внутри сериализатора библиотеки. Поэтому отказ не
+            # проглатывается молча, а записывается в лог — если сюда однажды попадёт
+            # ДРУГОЙ `User.DoesNotExist`, это будет видно, а не растворится в 401.
+            logger.warning("refresh: пользователя за токеном больше нет, отдаём 401", exc_info=True)
             raise InvalidToken("Пользователя этого токена больше нет") from None
 
 

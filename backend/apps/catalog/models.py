@@ -7,9 +7,17 @@
 на фирменном цвете.
 """
 
+from django.core.validators import RegexValidator
 from django.db import models
 
 from apps.models_base import ExternalIdsModel, LocalizedNameModel, TimestampedModel
+
+# Цвет в контракте — только `#RRGGBB`. Клиент разбирает его `parseHexColor` и на мусоре
+# молча берёт цвет темы, то есть кривое значение доехало бы до экрана незамеченным.
+HEX_COLOR = RegexValidator(
+    regex=r"^#[0-9A-Fa-f]{6}$",
+    message="Цвет записывается как #RRGGBB",
+)
 
 
 class Tournament(LocalizedNameModel, ExternalIdsModel, TimestampedModel):
@@ -85,12 +93,16 @@ class Team(LocalizedNameModel, ExternalIdsModel, TimestampedModel):
     # поле, которое ingest перезаписывает: `_apply_updates` не затирает известное ПУСТОТОЙ,
     # а `#000000` пустотой не является — ежедневный `sync_catalog` вернул бы чёрный.
     #
-    # Поэтому форма НЕ проходит через `DataProvider` и `ingest/mappers` — как и
-    # `name_kk_genitive` выше: заполняется командой `setup_team_kits`, правится админкой.
+    # Поэтому ПОЛЕ формы не пишет ни `DataProvider`, ни `ingest/mappers` — как и
+    # `name_kk_genitive` выше: его заполняет команда `setup_team_kits` и правит админка.
+    # Но ЗНАЧЕНИЕ у команды всё равно родом от источника — самый частый цвет комплекта из
+    # протоколов матчей, — поэтому формат проверяется здесь, а не принимается на веру:
+    # подменённый ответ источника иначе положил бы в контракт произвольную строку
+    # (находка финального security review недели 9).
     # Пустое значение допустимо и означает «не знаем»: контракт тогда отдаёт фирменный цвет,
     # а при его отсутствии — нейтральный (`catalog/kits.py`).
-    kit_primary_color = models.CharField(max_length=7, blank=True)
-    kit_secondary_color = models.CharField(max_length=7, blank=True)
+    kit_primary_color = models.CharField(max_length=7, blank=True, validators=[HEX_COLOR])
+    kit_secondary_color = models.CharField(max_length=7, blank=True, validators=[HEX_COLOR])
     founded_year = models.PositiveSmallIntegerField(null=True, blank=True)
     website = models.URLField(blank=True)
     is_active = models.BooleanField(default=True)
