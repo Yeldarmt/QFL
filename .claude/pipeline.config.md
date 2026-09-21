@@ -18,9 +18,9 @@
 
 - dev: make up                 # web(8000) + worker + beat + postgres + redis; логи — make logs
 - build: docker compose build   # для landing: cd landing && yarn build
-- lint: docker compose exec -T web sh -c "ruff check . && ruff format --check ."   # baseline: 0, 210 файлов
-- type_check: docker compose exec -T web mypy .   # baseline: 0 (замерено 2026-09-17 на main, strict, 210 файлов)
-- test: docker compose exec -T web pytest         # baseline: 877 passed (замерено 2026-09-17 на main, ~2,5 мин)
+- lint: docker compose exec -T web sh -c "ruff check . && ruff format --check ."   # baseline: 0, 218 файлов
+- type_check: docker compose exec -T web mypy .   # baseline: 0 (замерено 2026-09-21 на main, strict, 218 файлов)
+- test: docker compose exec -T web pytest         # baseline: 928 passed (замерено 2026-09-21 на main, ~4 мин)
 - migrations_check: docker compose exec -T web python manage.py makemigrations --check --dry-run
 - schema: make schema          # OpenAPI → docs/openapi.yaml, источник правды контракта
 - gen_api: make gen-api        # Dart-клиент из OpenAPI; менял сериализатор — перегенерируй в том же PR (§11)
@@ -28,9 +28,15 @@
 Per-context:
 | Контекст | lint | type_check | test | build |
 |---|---|---|---|---|
-| backend | `ruff check . && ruff format --check .` | `mypy .` (strict, baseline 0, 210 файлов) | `pytest` (baseline 877) | `docker compose build` |
+| backend | `ruff check . && ruff format --check .` | `mypy .` (strict, baseline 0, 218 файлов) | `pytest` (baseline 928) | `docker compose build` |
 | landing | — (eslint в проекте нет) | `cd landing && yarn typecheck` (`vue-tsc`, baseline 0; заодно проверяет полноту трёх локалей) | — | `cd landing && yarn generate` |
-| mobile | `flutter analyze` (very_good_analysis, baseline 0 issues) | входит в analyze | `flutter test` (baseline 542 passed, 1 skipped, замерено 2026-09-17 на main) | `flutter build` |
+| mobile | `flutter analyze` (very_good_analysis, baseline 0 issues) | входит в analyze | `flutter test` (baseline 571 passed, 1 skipped, замерено 2026-09-21 на main) | `flutter build` |
+
+Размер сборки — тоже базлайн, и он меряется руками:
+`cd mobile && flutter build apk --target-platform android-arm64 --analyze-size` →
+**27 651 416 байт (26,4 МБ)** на `main` после недели 9. Сравнивать после недель, добавляющих
+картинки или шрифты, имеет смысл разделы `assets` и `res`: медиа приезжает ссылками и в APK
+попадать не должно (§11).
 
 ⚠ Монорепо полиглотное: единого скрипта, покрывающего все контексты, НЕТ — прогоняй команды того контекста, который менял этап. Молчаливый пропуск здесь возможен не через топологический порядок, а через «проверил backend, а менял landing».
 
@@ -97,6 +103,7 @@ Per-context:
 
 ## Гейты задачи (из ТЗ)
 Снятые гейты не перечисляются — только то, что ещё может остановить работу.
-- 🔴 **Внешний источник отвечает 403 на `QFL-bot/0.1`** (появилось между 2026-08-28 и 2026-09-15; тот же путь обычным `curl` отдаёт 200 — фильтр по User-Agent). Подмену идентификатора не делаем: это обход защиты чужого ресурса, а продукт идёт на показ его владельцу. Разблокировка — письмо в КФФ, текст в `.claude/tasks/QFL-W8/checks/stage-1-feed-audit.md` §5, отправляет заказчик. **Боевой ingest недели 11 без этого встанет.**
+- 🔴 **Внешний источник отвечает 403 на `QFL-bot/0.1`** (появилось между 2026-08-28 и 2026-09-15; тот же путь обычным `curl` отдаёт 200 — фильтр по User-Agent). Замер недели 9 добавил: `/storage/` с картинками отвечает 403 ВСЕМ — и парсеру, и приложению. Подмену идентификатора не делаем: это обход защиты чужого ресурса, а продукт идёт на показ его владельцу. Разблокировка — письмо в КФФ, текст в `.claude/tasks/QFL-W8/checks/stage-1-feed-audit.md` §5, отправляет заказчик. **Боевой ingest недели 13 без этого встанет.**
+- 🔴 **Медиа стенда собрано локально и к публикации не готово.** Логотипы 16 клубов и фото 345 игроков из 382 лежат в `backend/media/mock/` (git их игнорирует), цвета формы сняты с рендеров, переданных заказчиком. Права на публикацию не получены: до релиза всё это заменяется материалами КФФ. Подробности и рецепт повторной раскладки — `.claude/tasks/QFL-W9/TEST-PLAN.md` и память проекта.
 - **Фэнтези без сети не работает by design:** у «Моей команды» нет кеша (решение W6), поэтому до витрины выбора игрока без сети не добраться. Кеш справочной части при этом есть. Развилка «дать кеш или переформулировать критерий» вынесена заказчику — `.claude/tasks/QFL-W8/checks/stage-7-dod.md` §4.
 - Открытые вопросы §12 — юрист по РК (до публичного релиза), носитель казахского для двух терминов-заимствований («Форма», «Дисквалификация»).
