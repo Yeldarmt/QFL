@@ -20,6 +20,7 @@ const _kairat = TeamShort(
   logoUrl: '',
   kitPrimaryColor: '#F5C04E',
   kitSecondaryColor: '#000000',
+  kitImageUrl: '',
 );
 
 PlayerShort _player(int id, PositionEnum position) => PlayerShort(

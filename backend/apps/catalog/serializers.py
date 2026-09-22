@@ -104,7 +104,28 @@ class KitColorMixin(serializers.Serializer[Team]):
         return resolve_kit(obj).secondary
 
 
-class TeamShortSerializer(LogoUrlMixin, KitColorMixin, serializers.ModelSerializer[Team]):
+class KitImageUrlMixin(serializers.Serializer[Team]):
+    """Ссылка на картинку формы, погашенная флагом — тем же приёмом, что логотипы и фото.
+
+    Флаг `club_kit_images_enabled` обязан УБИРАТЬ ссылку из ответа, а не советовать клиенту
+    её не показывать: иначе рендеры остались бы доступны любому, кто дёрнет API напрямую,
+    ровно как это было бы с логотипами (§5.2, `LogoUrlMixin`).
+
+    Отдельно от `KitColorMixin`, хотя оба про форму одного клуба: цвета обещаны непустыми
+    ВСЕГДА, и это обещание контракта (`catalog/kits.py`), а картинка законно пуста — у нового
+    клуба, на неразложенном стенде, при выключенном флаге. Смешать их в одном месте значило бы
+    связать два разных обещания, и первый же клуб без рендера потянул бы за собой цвета.
+    """
+
+    kit_image_url = serializers.SerializerMethodField()
+
+    def get_kit_image_url(self, obj: Team) -> str:
+        return obj.kit_image_url if settings.QFL_CLUB_KIT_IMAGES_ENABLED else ""
+
+
+class TeamShortSerializer(
+    LogoUrlMixin, KitColorMixin, KitImageUrlMixin, serializers.ModelSerializer[Team]
+):
     """Клуб в списках матчей и таблице: минимум для карточки."""
 
     name = serializers.CharField(read_only=True)
@@ -122,10 +143,13 @@ class TeamShortSerializer(LogoUrlMixin, KitColorMixin, serializers.ModelSerializ
             "primary_color",
             "kit_primary_color",
             "kit_secondary_color",
+            "kit_image_url",
         )
 
 
-class TeamSerializer(LogoUrlMixin, KitColorMixin, serializers.ModelSerializer[Team]):
+class TeamSerializer(
+    LogoUrlMixin, KitColorMixin, KitImageUrlMixin, serializers.ModelSerializer[Team]
+):
     name = serializers.CharField(read_only=True)
     # `allow_null` здесь не украшение схемы, а факт данных: источник не отдаёт стадион
     # в карточке клуба, и `stadium` приходит пустым у всех шестнадцати. Без этого схема
@@ -151,6 +175,7 @@ class TeamSerializer(LogoUrlMixin, KitColorMixin, serializers.ModelSerializer[Te
             "accent_color",
             "kit_primary_color",
             "kit_secondary_color",
+            "kit_image_url",
             "founded_year",
             "website",
             "stadium",

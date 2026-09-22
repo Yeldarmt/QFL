@@ -36,6 +36,7 @@ Map<String, Object?> _club(int id, String name) => {
   'primary_color': null,
   'kit_primary_color': '#5A6068',
   'kit_secondary_color': '#FFFFFF',
+  'kit_image_url': '',
 };
 
 /// Лига в списке «Мои лиги».

@@ -46,6 +46,7 @@ const _kairat = TeamShort(
   primaryColor: '#F5C04E',
   kitPrimaryColor: '#F5C04E',
   kitSecondaryColor: '#000000',
+  kitImageUrl: '',
 );
 
 SquadPlayer _row(int id, {required bool starter, int? benchOrder}) =>

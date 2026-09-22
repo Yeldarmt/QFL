@@ -1242,6 +1242,8 @@ components:
           type: boolean
         player_photos_enabled:
           type: boolean
+        club_kit_images_enabled:
+          type: boolean
         languages:
           type: array
           items:
@@ -1271,6 +1273,7 @@ components:
           items:
             $ref: '#/components/schemas/StandingZone'
       required:
+      - club_kit_images_enabled
       - club_logos_enabled
       - current_round
       - current_season
@@ -3339,6 +3342,9 @@ components:
         kit_secondary_color:
           type: string
           readOnly: true
+        kit_image_url:
+          type: string
+          readOnly: true
         founded_year:
           type:
           - integer
@@ -3357,6 +3363,7 @@ components:
       required:
       - city
       - id
+      - kit_image_url
       - kit_primary_color
       - kit_secondary_color
       - logo_url
@@ -3440,8 +3447,12 @@ components:
         kit_secondary_color:
           type: string
           readOnly: true
+        kit_image_url:
+          type: string
+          readOnly: true
       required:
       - id
+      - kit_image_url
       - kit_primary_color
       - kit_secondary_color
       - logo_url

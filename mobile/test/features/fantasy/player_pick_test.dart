@@ -48,6 +48,7 @@ Map<String, Object?> _price(
     'logo_url': '',
     'kit_primary_color': '#5A6068',
     'kit_secondary_color': '#FFFFFF',
+    'kit_image_url': '',
   },
   'price': price,
   'position': position,

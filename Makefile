@@ -1,6 +1,7 @@
 .DEFAULT_GOAL := help
 COMPOSE := docker compose
 BACKEND := $(COMPOSE) run --rm web
+KIT_SOURCE ?= media/kits-source
 
 help: ## Список команд
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
@@ -28,6 +29,12 @@ seed-mock: ## Загрузить фикстуры сезона-2026 (16 клуб
 
 seed-mock-media: ## Нарисовать фото игроков для стенда (нужен QFL_MOCK_MEDIA_BASE_URL); дальше seed-mock
 	$(BACKEND) python manage.py seed_mock_media
+
+# Формы не рисуются, а раскладываются из готовых PNG: это настоящие рендеры заказчика.
+# KIT_SOURCE — каталог ВНУТРИ backend/ (только он виден контейнеру), файлы названы
+# идентификаторами источника. Конвертация рендеров в PNG с прозрачностью — TEST-PLAN.md.
+seed-kit-images: ## Разложить формы клубов для стенда из готовых PNG (KIT_SOURCE=media/kits-source)
+	$(BACKEND) python manage.py seed_team_kit_images --source $(KIT_SOURCE)
 
 schedule: ## Создать/обновить расписание задач ingest в БД (§6.4), идемпотентно
 	$(BACKEND) python manage.py setup_ingest_schedule
@@ -80,4 +87,4 @@ gen-api-only: ## Перегенерировать Dart-клиент из docs/op
 landing-dev: ## Dev-сервер лендинга
 	cd landing && yarn dev
 
-.PHONY: help up down logs migrate makemigrations superuser seed-mock seed-mock-media schedule zones backfill ingest-once shell lint fmt type test schema gen-api gen-api-only gen-l10n landing-dev
+.PHONY: help up down logs migrate makemigrations superuser seed-mock seed-mock-media seed-kit-images schedule zones backfill ingest-once shell lint fmt type test schema gen-api gen-api-only gen-l10n landing-dev

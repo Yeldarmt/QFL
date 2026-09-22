@@ -23,6 +23,8 @@ abstract class Config with _$Config {
     required bool clubLogosEnabled,
     @JsonKey(name: 'player_photos_enabled')
     required bool playerPhotosEnabled,
+    @JsonKey(name: 'club_kit_images_enabled')
+    required bool clubKitImagesEnabled,
     required List<String> languages,
     @JsonKey(name: 'default_language')
     required String defaultLanguage,

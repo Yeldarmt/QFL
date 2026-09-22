@@ -30,6 +30,7 @@ PlayerPrice _price(
     logoUrl: '',
     kitPrimaryColor: '#5A6068',
     kitSecondaryColor: '#FFFFFF',
+    kitImageUrl: '',
   ),
   price: price,
   position: position,

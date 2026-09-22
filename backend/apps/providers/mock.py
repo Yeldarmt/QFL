@@ -7,8 +7,6 @@
 
 from dataclasses import replace
 
-from django.conf import settings
-
 from apps.providers import stand_media
 from apps.providers.base import (
     PREMIER_LEAGUE_SLUG,
@@ -108,21 +106,6 @@ class MockProvider(DataProvider):
         return sorted(int(match.external_id) for match in self._matches)
 
 
-def _stand_media_base() -> str:
-    """Начало ссылки на медиа стенда или пусто, если стенд выключен.
-
-    Пустая настройка (бой, тесты, обычная разработка) означает «ссылок не подставлять»:
-    выдуманные ссылки в контракте боя были бы ложью, а не удобством.
-    """
-    base = settings.QFL_MOCK_MEDIA_BASE_URL.rstrip("/")
-    if not base:
-        return ""
-    # Косые черты срезаются с обеих сторон, а не берутся как есть: Django приводит `MEDIA_URL`
-    # к виду `/media/` независимо от того, как настройка написана в `base.py`, и наивная
-    # склейка давала `host//media/...`.
-    return f"{base}/{settings.MEDIA_URL.strip('/')}"
-
-
 def _with_stand_photos(player: PlayerDTO) -> PlayerDTO:
     """Подставляет игроку фото стенда, если стенд включён настройкой.
 
@@ -130,7 +113,7 @@ def _with_stand_photos(player: PlayerDTO) -> PlayerDTO:
     (решение 3 kickoff этапа 2 недели 9) — иначе одно и то же поле перещёлкивалось бы между
     вариантами картинки на каждом прогоне ingest.
     """
-    base = _stand_media_base()
+    base = stand_media.media_base_url()
     if not base:
         return player
     avatar, large = stand_media.photo_paths(player.external_id)
@@ -148,7 +131,7 @@ def _with_stand_logo(team: TeamDTO) -> TeamDTO:
     хосте, отвечающем 403 (гейт 1 недели 9), — то есть без стенда экран показывает монограмму
     всегда, и «логотип доехал» проверить негде.
     """
-    base = _stand_media_base()
+    base = stand_media.media_base_url()
     if not base:
         return team
     return replace(team, logo_url=f"{base}/{stand_media.logo_path(team.external_id)}")

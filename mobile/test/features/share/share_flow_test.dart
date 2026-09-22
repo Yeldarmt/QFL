@@ -72,6 +72,7 @@ List<Map<String, Object?>> _prices() => [
         'primary_color': '#F5C04E',
         'kit_primary_color': '#F5C04E',
         'kit_secondary_color': '#000000',
+        'kit_image_url': '',
       },
       'price': '5.0',
       'position': _position(id),

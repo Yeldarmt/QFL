@@ -15,6 +15,7 @@ Map<String, Object?> team(int id, String name) => {
       // «форма → фирменный цвет → нейтральный» сам (§4.1).
       'kit_primary_color': '#5A6068',
       'kit_secondary_color': '#FFFFFF',
+      'kit_image_url': '',
     };
 
 /// Матч списка. Значения по умолчанию — «матч не начинался».
@@ -77,6 +78,7 @@ Map<String, Object?> config({
   int? currentRound = 2,
   List<Map<String, Object?>> zones = const [],
   bool clubLogosEnabled = false,
+  bool clubKitImagesEnabled = false,
   bool playerPhotosEnabled = false,
   String minAppVersion = '1.0.0',
   String storeUrlIos = '',
@@ -89,6 +91,7 @@ Map<String, Object?> config({
       'store_url_ios': storeUrlIos,
       'store_url_android': storeUrlAndroid,
       'club_logos_enabled': clubLogosEnabled,
+      'club_kit_images_enabled': clubKitImagesEnabled,
       'player_photos_enabled': playerPhotosEnabled,
       'languages': ['kk', 'ru', 'en'],
       'default_language': 'kk',
@@ -178,6 +181,7 @@ Map<String, Object?> fullTeam(
       'accent_color': '',
       'kit_primary_color': '#5A6068',
       'kit_secondary_color': '#FFFFFF',
+      'kit_image_url': '',
       'founded_year': foundedYear,
       'website': '',
       'stadium': null,

@@ -1,4 +1,4 @@
-"""Медиа стенда: фото игроков и логотипы клубов, которые лежат у нас, пока источник отвечает 403.
+"""Медиа стенда: фото, логотипы и формы клубов, которые лежат у нас, пока источник отвечает 403.
 
 Проверяется то, ради чего стенд заведён: что путь «картинка загрузилась» вообще отличим от
 заглушки. Сломанный PNG, не доехавшая до модели ссылка и выключенный стенд дают на экране
@@ -132,6 +132,8 @@ def test_path_rule_refuses_identifiers_unfit_for_a_file_name(external_id: str) -
         stand_media.photo_paths(external_id)
     with pytest.raises(ValueError, match="не годится для имени файла"):
         stand_media.logo_path(external_id)
+    with pytest.raises(ValueError, match="не годится для имени файла"):
+        stand_media.kit_path(external_id)
 
 
 def test_drawn_file_is_a_png_of_the_declared_size() -> None:
@@ -270,3 +272,186 @@ def _pixel_at(png: bytes, x: int, y: int) -> tuple[int, int, int]:
             return (raw[start], raw[start + 1], raw[start + 2])
         offset += 12 + length
     raise AssertionError("в PNG нет блока IDAT")
+
+
+# --- Формы клубов -------------------------------------------------------------------------
+#
+# Отличаются от фото и логотипов тем, что их не нарисовать: это настоящие рендеры заказчика,
+# они раскладываются из каталога (`seed_team_kit_images`), а ссылку команда пишет сама —
+# поле заведено мимо ingest, иначе синхронизация затирала бы его (`catalog/models.py`).
+
+
+@pytest.mark.django_db
+def test_kit_command_refuses_to_copy_files_nobody_will_link(
+    settings: SettingsWrapper, tmp_path: Path
+) -> None:
+    """Без настройки скопированные файлы остались бы мусором — тот же отказ, что у фото."""
+    settings.QFL_MOCK_MEDIA_BASE_URL = ""
+    settings.MEDIA_ROOT = tmp_path / "media"
+    source = _kit_source(tmp_path, {"13": _rgba_png()})
+
+    with pytest.raises(CommandError, match="QFL_MOCK_MEDIA_BASE_URL"):
+        call_command("seed_team_kit_images", source=str(source))
+
+    assert not (tmp_path / "media").exists()
+
+
+@pytest.mark.django_db
+def test_kit_command_lays_out_files_and_writes_links(
+    settings: SettingsWrapper, tmp_path: Path
+) -> None:
+    """Файл доезжает до MEDIA_ROOT, ссылка — до клуба, повторный прогон ничего не ломает."""
+    settings.QFL_MOCK_MEDIA_BASE_URL = STAND_HOST
+    settings.MEDIA_ROOT = tmp_path / "media"
+    call_command("seed_mock")
+    source = _kit_source(tmp_path, {"13": _rgba_png(), "91": _rgba_png()})
+
+    call_command("seed_team_kit_images", source=str(source))
+    # Идемпотентность — как у соседей: стенд раскладывают повторно после каждого seed_mock.
+    call_command("seed_team_kit_images", source=str(source))
+
+    assert (tmp_path / "media" / stand_media.kit_path("13")).exists()
+    kairat = Team.objects.get(external_ids__mock="13")
+    assert kairat.kit_image_url == f"{STAND_HOST}/media/mock/kits/13.png"
+    assert Team.objects.exclude(kit_image_url="").count() == 2
+
+
+@pytest.mark.django_db
+def test_kit_command_refuses_a_file_that_matches_no_club(
+    settings: SettingsWrapper, tmp_path: Path
+) -> None:
+    """Опечатка в имени — отказ, а не пропуск: молча пропущенный клуб остался бы без формы.
+
+    Имена файлов — идентификаторы источника, а не латиница клуба: у пяти клубов из
+    шестнадцати рендер назван не так, как `name_en` (`kit-zhetysu` против `Jetisu`), и
+    сопоставление по имени однажды надело бы форму «Жетысу» на «Женис».
+    """
+    settings.QFL_MOCK_MEDIA_BASE_URL = STAND_HOST
+    settings.MEDIA_ROOT = tmp_path / "media"
+    call_command("seed_mock")
+    source = _kit_source(tmp_path, {"kit-kairat": _rgba_png()})
+
+    with pytest.raises(CommandError, match="kit-kairat"):
+        call_command("seed_team_kit_images", source=str(source))
+
+    assert not Team.objects.exclude(kit_image_url="").exists()
+
+
+@pytest.mark.django_db
+def test_kit_command_refuses_a_picture_without_transparency(
+    settings: SettingsWrapper, tmp_path: Path
+) -> None:
+    """Рендеры приходят JPEG на белом фоне, и непрозрачный файл — главная ошибка раскладки.
+
+    На плитке поверх газона (снимок FPL `17.14.40.jpg`) он даёт белый прямоугольник вместо
+    футболки — то есть ровно тот вид, ради которого картинка и заводилась.
+    """
+    settings.QFL_MOCK_MEDIA_BASE_URL = STAND_HOST
+    settings.MEDIA_ROOT = tmp_path / "media"
+    call_command("seed_mock")
+    opaque = _kit_source(tmp_path / "opaque", {"13": _png(8, (255, 255, 255))})
+    # Начало настоящего JPEG: SOI и APP0 — то, чем начинается переименованный рендер.
+    renamed = _kit_source(tmp_path / "renamed", {"13": b"\xff\xd8\xff\xe0\x00\x10JFIF"})
+
+    with pytest.raises(CommandError, match="без альфа-канала"):
+        call_command("seed_team_kit_images", source=str(opaque))
+    with pytest.raises(CommandError, match="не PNG"):
+        call_command("seed_team_kit_images", source=str(renamed))
+
+    assert not Team.objects.exclude(kit_image_url="").exists()
+
+
+@pytest.mark.django_db
+def test_kit_command_names_clubs_left_without_a_kit(
+    settings: SettingsWrapper, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Клуб без рендера — предупреждение со списком, а не отказ.
+
+    Клуб появляется в лиге раньше своего рендера, и карточка у него честно красится цветами
+    формы; но пропажа пятнадцати форм из шестнадцати обязана быть видна в выводе команды.
+    """
+    settings.QFL_MOCK_MEDIA_BASE_URL = STAND_HOST
+    settings.MEDIA_ROOT = tmp_path / "media"
+    call_command("seed_mock")
+    source = _kit_source(tmp_path, {"13": _rgba_png()})
+
+    call_command("seed_team_kit_images", source=str(source))
+
+    warning = capsys.readouterr().out
+    assert "Без картинки формы остались 15" in warning
+    assert "Астана" in warning
+
+
+@pytest.mark.django_db
+def test_drawing_stand_placeholders_does_not_wipe_out_the_kits(
+    settings: SettingsWrapper, tmp_path: Path
+) -> None:
+    """`seed_mock_media` не трогает формы — грабля недели 9 в обратную сторону.
+
+    Заглушки рисуются поверх содержимого своих папок, а формы собраны заказчиком вручную и
+    восстановлению одной командой не подлежат. Лежи они вместе с логотипами, первый же
+    прогон стенда затёр бы шестнадцать рендеров квадратами.
+    """
+    settings.QFL_MOCK_MEDIA_BASE_URL = STAND_HOST
+    settings.MEDIA_ROOT = tmp_path / "media"
+    call_command("seed_mock")
+    source = _kit_source(tmp_path, {"13": _rgba_png()})
+    call_command("seed_team_kit_images", source=str(source))
+    kit = tmp_path / "media" / stand_media.kit_path("13")
+    before = kit.read_bytes()
+
+    call_command("seed_mock_media")
+
+    assert kit.read_bytes() == before
+
+
+@pytest.mark.django_db
+def test_sync_does_not_wipe_the_kit_image(settings: SettingsWrapper, tmp_path: Path) -> None:
+    """Ежедневная синхронизация не трогает картинку формы — иначе админка была бы бесполезна.
+
+    Поле заведено мимо `DataProvider` и `ingest/mappers` по тому же доводу, что цвета формы
+    (`catalog/models.py`): источник картинку не отдаёт, а `_apply_updates` не затирает
+    известное пустотой — но проверять это надо на живом прогоне, а не на чтении кода.
+    """
+    settings.QFL_MOCK_MEDIA_BASE_URL = STAND_HOST
+    settings.MEDIA_ROOT = tmp_path / "media"
+    call_command("seed_mock")
+    call_command("seed_team_kit_images", source=str(_kit_source(tmp_path, {"13": _rgba_png()})))
+
+    call_command("seed_mock")
+
+    kairat = Team.objects.get(external_ids__mock="13")
+    assert kairat.kit_image_url == f"{STAND_HOST}/media/mock/kits/13.png"
+
+
+def _kit_source(directory: Path, files: dict[str, bytes]) -> Path:
+    """Каталог с файлами форм: имя — идентификатор источника, как ждёт команда."""
+    directory.mkdir(parents=True, exist_ok=True)
+    for name, data in files.items():
+        (directory / f"{name}.png").write_bytes(data)
+    return directory
+
+
+def _rgba_png(side: int = 8) -> bytes:
+    """Крошечный PNG с альфа-каналом — тем же кодировщиком в двадцать строк, что у заглушек.
+
+    Пиксели прозрачные: команда читает только заголовок, а тесту важно, что тип цвета в нём
+    именно с альфой — за это отвечает четвёртый канал, а не их значения.
+    """
+    header = struct.pack(">IIBBBBB", side, side, 8, 6, 0, 0, 0)
+    row = b"\x00" + bytes([0, 0, 0, 0]) * side
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + _chunk(b"IHDR", header)
+        + _chunk(b"IDAT", zlib.compress(row * side))
+        + _chunk(b"IEND", b"")
+    )
+
+
+def _chunk(tag: bytes, payload: bytes) -> bytes:
+    return (
+        struct.pack(">I", len(payload))
+        + tag
+        + payload
+        + struct.pack(">I", zlib.crc32(tag + payload) & 0xFFFFFFFF)
+    )
