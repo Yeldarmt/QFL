@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qfl/api/export.dart';
 import 'package:qfl/core/config/config_provider.dart';
+import 'package:qfl/core/theme/app_spacing.dart';
 import 'package:qfl/core/theme/app_theme.dart';
 import 'package:qfl/core/widgets/armband.dart';
 import 'package:qfl/core/widgets/club_kit.dart';
@@ -783,4 +784,40 @@ void main() {
     await tester.pumpAndSettle();
     expect(offset(), greaterThan(0));
   });
+
+  testWidgets(
+    'пустой состав держит верхнее поле сам: переключателя над ним нет',
+    (tester) async {
+      await _phone(tester);
+
+      // Над собранным составом экран рисует переключатель Поле/Список со
+      // своим полем, и список отдаёт ему половину шага. Над пустым
+      // переключателя нет (`fantasy_screen.dart` рисует его при
+      // `!layout.isEmpty`), и отступ под шапкой обязан остаться полным —
+      // иначе плашка закрытого тура встаёт к шапке вплотную.
+      EdgeInsets topPadding() {
+        final list = tester.widget<ListView>(
+          find
+              .descendant(
+                of: find.byType(SquadField),
+                matching: find.byType(ListView),
+              )
+              .first,
+        );
+        return list.padding! as EdgeInsets;
+      }
+
+      await tester.pumpWidget(
+        _wrap(SquadField(layout: SquadLayout.of(null), isLocked: true)),
+      );
+      await tester.pumpAndSettle();
+      expect(topPadding().top, AppSpacing.lg);
+
+      await tester.pumpWidget(
+        _wrap(SquadField(layout: SquadLayout.of(_squad()), isLocked: false)),
+      );
+      await tester.pumpAndSettle();
+      expect(topPadding().top, AppSpacing.sm);
+    },
+  );
 }

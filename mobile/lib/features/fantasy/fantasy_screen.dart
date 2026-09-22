@@ -471,9 +471,14 @@ class _ViewModeSwitch extends StatelessWidget {
     final l10n = AppL10n.of(context);
 
     return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.lg,
-        vertical: AppSpacing.sm,
+      // Снизу отступа нет: под переключателем начинается прокрутка состава,
+      // и своё верхнее поле она держит сама. Симметричные поля складывались с
+      // ним и отрывали переключатель от того, что он переключает, на 24 точки.
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.sm,
+        AppSpacing.lg,
+        0,
       ),
       // По центру, а не во всю ширину: `Column` шапки растягивает своих детей,
       // и сегменты разъехались бы по краям экрана, оторвавшись друг от друга.
