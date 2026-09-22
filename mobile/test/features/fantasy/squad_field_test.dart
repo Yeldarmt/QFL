@@ -633,6 +633,10 @@ void main() {
       }
       // Газона в списке нет вовсе: карточки места — это другое представление.
       expect(find.byType(SquadSlot), findsNothing);
+      // Свой клуб строка не называет — его несёт форма слева, как на карточке
+      // поля: два названия клубов подряд читались перечислением, и кто из них
+      // чей, говорила только буква в скобке (найдено прогоном на эмуляторе).
+      expect(find.text('Қайрат'), findsNothing);
       expect(find.text('Қақпашы'), findsOneWidget);
       expect(find.text('Шабуылшы'), findsOneWidget);
     },
@@ -740,5 +744,43 @@ void main() {
     );
     expect(bench.label, contains('Нөмір12'));
     expect('Жартылай қорғаушы'.allMatches(bench.label), hasLength(1));
+  });
+
+  testWidgets('переключение представления не наследует прокрутку поля', (
+    tester,
+  ) async {
+    // Найдено прогоном на эмуляторе: поле и список — один и тот же `ListView`,
+    // и без ключа они делят одну позицию прокрутки. Высота содержимого у них
+    // разная, поэтому поле, прокрученное к скамейке, открывало список с
+    // середины — на обрезанной строке и без заголовка.
+    await _phone(tester);
+    Widget field(SquadViewMode mode) => _wrap(
+      SizedBox(
+        height: 400,
+        child: SquadField(
+          layout: SquadLayout.of(_squad()),
+          isLocked: false,
+          mode: mode,
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(field(SquadViewMode.pitch));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(SquadField), const Offset(0, -300));
+    await tester.pumpAndSettle();
+
+    double offset() =>
+        tester.state<ScrollableState>(find.byType(Scrollable)).position.pixels;
+    expect(offset(), greaterThan(0));
+
+    await tester.pumpWidget(field(SquadViewMode.list));
+    await tester.pumpAndSettle();
+    expect(offset(), 0);
+
+    // Своя позиция у каждого, а не сброс обоих: поле помнит, где его оставили.
+    await tester.pumpWidget(field(SquadViewMode.pitch));
+    await tester.pumpAndSettle();
+    expect(offset(), greaterThan(0));
   });
 }
