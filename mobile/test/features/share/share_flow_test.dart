@@ -41,13 +41,33 @@ Map<String, Object?> _player(int id) => {
   'position': _position(id),
 };
 
-Map<String, Object?> _row(int id, {required bool starter, int? benchOrder}) => {
-  'player': _player(id),
-  'is_starter': starter,
-  'bench_order': benchOrder,
-  'is_captain': id == 11,
-  'is_vice_captain': id == 1,
-};
+/// Клуб строки состава: три клуба по кругу, у каждого своя форма.
+///
+/// Трое, а не один: §4.1 разрешает взять из клуба не больше трёх, и состав из
+/// пятнадцати одноклубников не бывает. Заодно видно, что ждать формы холст
+/// будет по одной на клуб, а не по одной на игрока.
+Map<String, Object?> _club(int id) {
+  final club = 1 + id % 3;
+  return team(
+    club,
+    'Клуб $club',
+    shortName: 'КЛ$club',
+    logoUrl: 'https://example.test/club$club.png',
+    kitImageUrl: 'https://example.test/kit$club.png',
+  );
+}
+
+Map<String, Object?> _row(int id, {required bool starter, int? benchOrder}) =>
+    squadRow(
+      id,
+      position: _position(id),
+      starter: starter,
+      club: _club(id),
+      benchOrder: benchOrder,
+      captain: id == 11,
+      viceCaptain: id == 1,
+      photoUrlAvatar: 'https://example.test/player.png',
+    );
 
 Map<String, Object?> _squad() => {
   'rows': [
@@ -88,13 +108,10 @@ Map<String, Object?> _myTeam({bool withSquad = true}) => {
   'chips_used': <String, int>{},
   'emblem_symbol': 'shield',
   'emblem_color': 'gold',
-  'round': {
-    'id': 78,
-    'round': 25,
-    'deadline_at': '2026-09-22T12:00:00.000Z',
-    'status': 'upcoming',
-    'fixtures': const <Map<String, Object?>>[],
-  },
+  'round': fantasyRound(
+    deadlineAt: '2026-09-22T12:00:00.000Z',
+    status: 'upcoming',
+  ),
   'squad': withSquad ? _squad() : null,
   'free_transfers': 1,
   'transfer_baseline': <int>[],
@@ -112,25 +129,11 @@ Map<String, Object?> _series() => {
   'wildcard_available': false,
   'injuries_supported': false,
   'current_round': null,
-  'rounds': [
-    {
-      'id': 78,
-      'round': 25,
-      'deadline_at': '2026-09-08T12:00:00.000Z',
-      'status': 'final',
-      'fixtures': const <Map<String, Object?>>[],
-    },
-  ],
+  'rounds': [fantasyRound()],
 };
 
 Map<String, Object?> _points({Object? reckoning = _reckoning}) => {
-  'round': {
-    'id': 78,
-    'round': 25,
-    'deadline_at': '2026-09-08T12:00:00.000Z',
-    'status': 'final',
-    'fixtures': const <Map<String, Object?>>[],
-  },
+  'round': fantasyRound(),
   'team': {
     'id': 7,
     'name': 'Менің командам',
@@ -229,10 +232,11 @@ void main() {
     expect(analytics.parametersOf('invite_shared'), {'surface': 'squad'});
   });
 
-  testWidgets('фото состава ждут загрузки до снимка', (tester) async {
-    // Фото приходит `Image.network`: не дождавшись его, снимок положил бы на
-    // холст пустоту вместо лица — и даже не силуэт (решение 6 kickoff недели 7,
-    // логотипы заменены фото на этапе 5 недели 9).
+  testWidgets('формы состава ждут загрузки до снимка', (tester) async {
+    // Форма приходит `Image.network`: не дождавшись её, снимок положил бы на
+    // холст пустоту вместо футболки — и даже не заливку цветом формы
+    // (решение 6 kickoff недели 7). Ждут теперь именно формы: фотографии с
+    // карточки ушли, их место заняла футболка (этап 3 недели 10).
     final renderer = FakeCardRenderer();
     await _openFantasy(
       tester,
@@ -243,8 +247,13 @@ void main() {
     await tester.tap(find.byTooltip('Бөлісу'));
     await tester.pumpAndSettle();
 
-    expect(renderer.images, hasLength(11));
-    expect(renderer.images.first, 'https://example.test/player.png');
+    // По ссылке на клуб, а не на игрока: форма у одноклубников одна и та же,
+    // и ждать её трижды значило бы трижды её и грузить.
+    expect(renderer.images.toSet(), {
+      'https://example.test/kit1.png',
+      'https://example.test/kit2.png',
+      'https://example.test/kit3.png',
+    });
   });
 
   testWidgets('без собранного состава кнопки шеринга нет', (tester) async {

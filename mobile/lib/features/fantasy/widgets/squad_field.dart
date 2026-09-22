@@ -7,9 +7,11 @@ import 'package:qfl/core/theme/app_colors.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
 import 'package:qfl/core/theme/hex_color.dart';
 import 'package:qfl/core/widgets/armband.dart';
+import 'package:qfl/core/widgets/club_kit.dart';
 import 'package:qfl/core/widgets/notice_card.dart';
-import 'package:qfl/core/widgets/player_avatar.dart';
 import 'package:qfl/core/widgets/section_title.dart';
+import 'package:qfl/features/fantasy/data/round_opponent_label.dart';
+import 'package:qfl/features/fantasy/data/round_opponents.dart';
 import 'package:qfl/features/fantasy/data/squad_draft.dart';
 import 'package:qfl/features/fantasy/data/squad_layout.dart';
 import 'package:qfl/features/fantasy/data/squad_problem_label.dart';
@@ -54,6 +56,7 @@ class SquadField extends StatelessWidget {
   const SquadField({
     required this.layout,
     required this.isLocked,
+    this.opponents = RoundOpponents.empty,
     this.editing,
     this.problem,
     this.isSaveRefused = false,
@@ -62,6 +65,15 @@ class SquadField extends StatelessWidget {
 
   /// Раскладка состава.
   final SquadLayout layout;
+
+  /// Соперники клубов в этом туре — подпись под фамилией на карточке.
+  ///
+  /// Полем поля, а не строкой состава: соперник — факт ТУРА, а не игрока
+  /// (контракт этапа 1 недели 10), и пятнадцать карточек читают один и тот же
+  /// разбор пар. По умолчанию соперников нет: справочник клубов у нового
+  /// пользователя доезжает не мгновенно, и до него карточка обходится без
+  /// строки, а не показывает пустую скобку.
+  final RoundOpponents opponents;
 
   /// Дедлайн тура прошёл: состав уже зафиксирован.
   final bool isLocked;
@@ -148,6 +160,7 @@ class SquadField extends StatelessWidget {
     final id = player.player.id;
     Widget slot(SlotHighlight highlight) => SquadSlot(
       player: player,
+      opponents: opponents.of(player.club?.id),
       isCaptain: layout.captainId == id,
       isViceCaptain: layout.viceCaptainId == id,
       benchOrder: benchOrder,
@@ -533,6 +546,7 @@ class SquadSlot extends StatelessWidget {
   /// Создаёт место; без [player] — пустое.
   const SquadSlot({
     this.player,
+    this.opponents = const [],
     this.isCaptain = false,
     this.isViceCaptain = false,
     this.benchOrder,
@@ -546,6 +560,14 @@ class SquadSlot extends StatelessWidget {
 
   /// Игрок на этом месте; `null` — место свободно.
   final SquadPlayer? player;
+
+  /// С кем играет клуб игрока в этом туре; пусто — строки соперника нет.
+  ///
+  /// Списком, а не одним соперником: в сдвоенном туре клуб играет дважды, и
+  /// показать один из двух матчей значило бы соврать о туре (контракт этапа 1
+  /// недели 10). Пустой список — и «матча нет», и «справочник ещё не доехал»:
+  /// в обоих случаях подписывать нечем.
+  final List<Opponent> opponents;
 
   /// На игроке повязка капитана.
   ///
@@ -576,8 +598,8 @@ class SquadSlot extends StatelessWidget {
 
   /// Карточка попадёт в снимок для шеринга, а не только на экран.
   ///
-  /// Прокидывается в фото: на web платформенный слой в растр не входит
-  /// (`PlayerAvatar.isRasterized`).
+  /// Прокидывается в картинку формы: на web платформенный слой в растр не
+  /// входит (`ClubKit.isRasterized`).
   final bool isRasterized;
 
   /// Карточка стоит на холсте фиксированной высоты, а не в прокручиваемом
@@ -585,7 +607,8 @@ class SquadSlot extends StatelessWidget {
   ///
   /// Высота холста шеринга — 450 точек на четыре линии и рамку (`ShareCard`),
   /// и полноразмерная карточка в неё не входит. Способ показа при этом тот же:
-  /// заливка формой, фото, фамилия — меняются только поля и число строк.
+  /// форма, фамилия, соперник — меняются только поля, число строк и доля,
+  /// которую занимает футболка (`AppSizes.squadSlotKitRatioCompact`).
   final bool isCompact;
 
   @override
@@ -656,6 +679,7 @@ class SquadSlot extends StatelessWidget {
                     )
                   : _FilledSlot(
                       player: player,
+                      opponents: opponents,
                       kit: kit,
                       trim: trim,
                       isCaptain: isCaptain,
@@ -673,7 +697,14 @@ class SquadSlot extends StatelessWidget {
   }
 }
 
-/// Занятое место: фото и фамилия на цвете формы, повязка и очередь под ней.
+/// Занятое место: форма клуба, фамилия на цвете формы, соперник и бейджи.
+///
+/// Раскладка идёт сверху вниз четырьмя полосами, как на снимке FPL
+/// (`17.14.40.jpg`): футболка, фамилия, отделка, соперник. Фотографии игрока
+/// на карточке НЕТ — форма встала на её место (решение 1 kickoff этапа 3
+/// недели 10), и именно поэтому вторая строка текста поместилась в ту же
+/// высоту: она заняла место, освободившееся от фото. Лицо игрока при этом не
+/// потеряно — его показывает панель игрока, куда ведёт тап по карточке.
 ///
 /// Повязка и номер замены живут НИЖЕ полосы отделки, на цвете темы, а не на
 /// заливке: клубный цвет произволен, и бейдж поверх него пришлось бы красить
@@ -682,6 +713,7 @@ class SquadSlot extends StatelessWidget {
 class _FilledSlot extends StatelessWidget {
   const _FilledSlot({
     required this.player,
+    required this.opponents,
     required this.kit,
     required this.trim,
     required this.isCaptain,
@@ -693,6 +725,7 @@ class _FilledSlot extends StatelessWidget {
   });
 
   final SquadPlayer player;
+  final List<Opponent> opponents;
   final Color? kit;
   final Color? trim;
   final bool isCaptain;
@@ -710,10 +743,28 @@ class _FilledSlot extends StatelessWidget {
     final kit = this.kit ?? theme.colorScheme.surfaceContainerHighest;
 
     // Амплуа звучит именно здесь: подписей линий на газоне больше нет
-    // (решение 2 kickoff этапа 5). Слияние узлов — на уровне `SquadSlot`.
+    // (решение 2 kickoff этапа 5 недели 9). Слияние узлов — на уровне
+    // `SquadSlot`, поэтому фамилия, амплуа, соперник, повязка и очередь
+    // замены читаются одним касанием, а не пятью.
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
+        ClubKit(
+          // Клуб замороженный, серии: карточка красится формой того клуба, за
+          // который игрок заявлен в этом составе, а не текущего из
+          // справочника (`SquadPlayer.club`).
+          imageUrl: player.club?.kitImageUrl ?? '',
+          color: kit,
+          // От ширины карточки, а не числом: на холсте шеринга место
+          // считается от холста и бывает уже 96 (пятеро защитников в
+          // 312 точек), и фиксированная футболка вылезла бы за карточку.
+          height:
+              width *
+              (isCompact
+                  ? AppSizes.squadSlotKitRatioCompact
+                  : AppSizes.squadSlotKitRatio),
+          isRasterized: isRasterized,
+        ),
         Container(
           width: double.infinity,
           color: kit,
@@ -721,46 +772,75 @@ class _FilledSlot extends StatelessWidget {
             horizontal: AppSpacing.xs,
             vertical: isCompact ? AppSpacing.xs : AppSpacing.sm,
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              PlayerAvatar(
-                photoUrl: player.player.photoUrlAvatar,
-                // От ширины карточки, а не числом: на холсте шеринга место
-                // считается от холста и бывает уже 96 (пятеро защитников в
-                // 312 точек), и фиксированное фото вылезло бы за карточку.
-                size: width * AppSizes.squadSlotPhotoRatio,
-                isRasterized: isRasterized,
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              Semantics(
-                label: l10n.fantasySlotSemantics(
-                  player.player.lastName,
-                  player.player.position.label(l10n),
-                ),
-                child: ExcludeSemantics(
-                  child: Text(
-                    // Фамилия, а не полное имя: карточка узкая, а различает
-                    // игроков именно она (`PlayerShort.lastName`).
-                    player.player.lastName,
-                    textAlign: TextAlign.center,
-                    maxLines: isCompact ? 1 : 2,
-                    overflow: TextOverflow.ellipsis,
-                    // Цвет — от заливки, а не из темы: форма бывает и почти
-                    // чёрной, и белой (`readableOn`, тот же приём, что у
-                    // монограммы клуба).
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: readableOn(kit),
-                    ),
-                  ),
+          child: Semantics(
+            label: l10n.fantasySlotSemantics(
+              player.player.lastName,
+              player.player.position.label(l10n),
+            ),
+            child: ExcludeSemantics(
+              child: Text(
+                // Фамилия, а не полное имя: карточка узкая, а различает
+                // игроков именно она (`PlayerShort.lastName`).
+                player.player.lastName,
+                textAlign: TextAlign.center,
+                maxLines: isCompact ? 1 : 2,
+                overflow: TextOverflow.ellipsis,
+                // Цвет — от заливки, а не из темы: форма бывает и почти
+                // чёрной, и белой (`readableOn`, тот же приём, что у
+                // монограммы клуба).
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: readableOn(kit),
                 ),
               ),
-            ],
+            ),
           ),
         ),
         // Полоса отделки: второй цвет формы. Он приходит отличным от первого
         // — бэкенд разводит их сам, — поэтому полоса видна всегда.
         Container(height: AppSizes.squadSlotTrim, color: trim ?? kit),
+        // Соперник — под отделкой, на цвете темы, а не на заливке: это факт
+        // тура, а не клуба, и на произвольном клубном цвете его пришлось бы
+        // красить от фона, как фамилию. Пустого списка здесь не бывает по
+        // недосмотру: и «матча в туре нет», и «справочник не доехал» — это
+        // отсутствие строки, а не скобка без названия.
+        //
+        // На холсте шеринга строки соперника НЕТ, и это замер, а не вкус: она
+        // переполняла холст на 48 точек (450 на четыре линии были впритык ещё
+        // до второй строки текста, тест «соперник не ломает холст»). Ужать её
+        // было чем, но тогда сдвоенный тур, где соперников двое, ломал бы
+        // картинку снова — уже у пользователя. Решение 4 kickoff этапа 3
+        // недели 10 такой исход предусматривало.
+        if (!isCompact && opponents.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.xs,
+              vertical: AppSpacing.xs,
+            ),
+            // `Wrap`, а не `Text`: в сдвоенном туре соперников двое, и второй
+            // переносится под первого сам — на 96 точках два матча в строку
+            // не встают.
+            child: Wrap(
+              alignment: WrapAlignment.center,
+              spacing: AppSpacing.xs,
+              children: [
+                for (final opponent in opponents)
+                  Semantics(
+                    label: opponent.semanticsLabel(l10n),
+                    child: ExcludeSemantics(
+                      child: Text(
+                        opponent.label(l10n),
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        // Без перекраски: `labelSmall` уже покрашен во
+                        // вторичный цвет в типографике.
+                        style: theme.textTheme.labelSmall,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
         // Повязка и очередь замены показываются обе, а не одна вместо
         // другой: в несохранённом составе повязка может оказаться на
         // запасном (правка идёт до проверки схемы), и спрятать очередь

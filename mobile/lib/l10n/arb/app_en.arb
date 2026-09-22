@@ -234,6 +234,42 @@
       }
     }
   },
+  "fantasySlotOpponentHome": "{club} (H)",
+  "@fantasySlotOpponentHome": {
+    "description": "Соперник под фамилией на карточке места: клуб и сторона поля, когда матч дома. Буква в скобках — знак для глаза («үйде» / «дома» / «home»), вслух его заменяет fantasySlotOpponentHomeSemantics.",
+    "placeholders": {
+      "club": {
+        "type": "String"
+      }
+    }
+  },
+  "fantasySlotOpponentAway": "{club} (A)",
+  "@fantasySlotOpponentAway": {
+    "description": "То же для матча в гостях. Клуб подписывается коротким именем, если оно у него есть, иначе названием целиком: карточка узкая, а трёхбуквенных кодов клубов КПЛ в данных нет.",
+    "placeholders": {
+      "club": {
+        "type": "String"
+      }
+    }
+  },
+  "fantasySlotOpponentHomeSemantics": "home to {club}",
+  "@fantasySlotOpponentHomeSemantics": {
+    "description": "Скринридеру: соперник на карточке места, матч дома. Название клуба целиком и слова вместо буквы в скобках — «Д» вслух не говорит ничего.",
+    "placeholders": {
+      "club": {
+        "type": "String"
+      }
+    }
+  },
+  "fantasySlotOpponentAwaySemantics": "away to {club}",
+  "@fantasySlotOpponentAwaySemantics": {
+    "description": "Скринридеру: соперник на карточке места, матч в гостях.",
+    "placeholders": {
+      "club": {
+        "type": "String"
+      }
+    }
+  },
   "fantasyBenchOrderSemantics": "Substitution order: {order}",
   "@fantasyBenchOrderSemantics": {
     "placeholders": {

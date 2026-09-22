@@ -85,13 +85,10 @@ Map<String, Object?> _series({bool wildcard = false, bool injuries = false}) =>
       // Здесь один — экран очков эти тесты не открывают, а разбор ответа
       // требует поля.
       'rounds': [
-        {
-          'id': 78,
-          'round': 25,
-          'deadline_at': '2026-09-04T12:00:00.000Z',
-          'status': 'upcoming',
-          'fixtures': const <Map<String, Object?>>[],
-        },
+        fantasyRound(
+          deadlineAt: '2026-09-04T12:00:00.000Z',
+          status: 'upcoming',
+        ),
       ],
     };
 
@@ -104,13 +101,10 @@ Map<String, Object?> _myTeam() => {
   'chips_used': <String, int>{},
   'emblem_symbol': 'shield',
   'emblem_color': 'gold',
-  'round': {
-    'id': 78,
-    'round': 25,
-    'deadline_at': _now.add(const Duration(days: 3)).toIso8601String(),
-    'status': 'upcoming',
-    'fixtures': const <Map<String, Object?>>[],
-  },
+  'round': fantasyRound(
+    deadlineAt: _now.add(const Duration(days: 3)).toIso8601String(),
+    status: 'upcoming',
+  ),
   'squad': null,
   'free_transfers': 1,
   'transfer_baseline': <int>[],

@@ -9,6 +9,7 @@ import 'package:qfl/features/fantasy/widgets/squad_selection_bar.dart';
 import '../../support/app_harness.dart';
 import '../../support/fake_analytics.dart';
 import '../../support/fake_backend.dart';
+import '../../support/fixtures.dart';
 
 const _myTeamPath = '/api/v1/fantasy/my-team/';
 const _squadPath = '/api/v1/fantasy/my-team/squad/';
@@ -30,22 +31,17 @@ String _position(int id) => switch (id) {
   _ => 'FWD',
 };
 
-Map<String, Object?> _row(int id, {required bool starter, int? benchOrder}) => {
-  'player': {
-    'id': id,
-    'name': 'Игрок Номер$id',
-    'first_name': 'Игрок',
-    'last_name': 'Номер$id',
-    'photo_url_avatar': '',
-    'position': _position(id),
-    'name_kk': '',
-    'name_en': '',
-  },
-  'is_starter': starter,
-  'bench_order': benchOrder,
-  'is_captain': starter && id == _captain,
-  'is_vice_captain': starter && id == _vice,
-};
+Map<String, Object?> _row(int id, {required bool starter, int? benchOrder}) =>
+    squadRow(
+      id,
+      position: _position(id),
+      starter: starter,
+      benchOrder: benchOrder,
+      captain: starter && id == _captain,
+      viceCaptain: starter && id == _vice,
+      firstName: 'Игрок',
+      lastName: 'Номер',
+    );
 
 /// Ответ `GET /my-team/` с собранным составом из пятнадцати.
 Map<String, Object?> _myTeam({DateTime? deadline}) => {
@@ -56,14 +52,11 @@ Map<String, Object?> _myTeam({DateTime? deadline}) => {
   'chips_used': <String, int>{},
   'emblem_symbol': 'shield',
   'emblem_color': 'gold',
-  'round': {
-    'id': 78,
-    'round': 25,
-    'deadline_at': (deadline ?? _now.add(const Duration(days: 3)))
+  'round': fantasyRound(
+    deadlineAt: (deadline ?? _now.add(const Duration(days: 3)))
         .toIso8601String(),
-    'status': 'upcoming',
-    'fixtures': const <Map<String, Object?>>[],
-  },
+    status: 'upcoming',
+  ),
   'squad': {
     'rows': [
       for (final id in _starters) _row(id, starter: true),

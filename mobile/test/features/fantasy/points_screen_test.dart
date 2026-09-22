@@ -5,6 +5,7 @@ import 'package:qfl/api/models/token_pair.dart';
 import '../../support/app_harness.dart';
 import '../../support/fake_analytics.dart';
 import '../../support/fake_backend.dart';
+import '../../support/fixtures.dart';
 
 /// Экран очков с расшифровкой по игроку (§4.3, DoD недели 6).
 ///
@@ -39,15 +40,19 @@ String _position(int id) => switch (id) {
   _ => 'FWD',
 };
 
-Map<String, Object?> _row(int id, {required bool starter, int? benchOrder}) => {
-  'player': _player(id, _position(id)),
-  'is_starter': starter,
-  'bench_order': benchOrder,
-  // Капитан — стартовый: повязка на запасном не удваивает ничего, и
-  // строка бонуса в таком туре не появляется по существу.
-  'is_captain': id == 11,
-  'is_vice_captain': id == 1,
-};
+Map<String, Object?> _row(int id, {required bool starter, int? benchOrder}) =>
+    squadRow(
+      id,
+      position: _position(id),
+      starter: starter,
+      benchOrder: benchOrder,
+      // Капитан — стартовый: повязка на запасном не удваивает ничего, и
+      // строка бонуса в таком туре не появляется по существу.
+      captain: id == 11,
+      viceCaptain: id == 1,
+      firstName: 'Игрок',
+      lastName: 'Номер',
+    );
 
 Map<String, Object?> _entry(
   int id, {
@@ -77,20 +82,13 @@ Map<String, Object?> _series() => {
   'injuries_supported': false,
   'current_round': null,
   'rounds': [
-    {
-      'id': 78,
-      'round': 25,
-      'deadline_at': '2026-09-08T12:00:00.000Z',
-      'status': 'final',
-      'fixtures': const <Map<String, Object?>>[],
-    },
-    {
-      'id': 79,
-      'round': 26,
-      'deadline_at': '2026-09-22T12:00:00.000Z',
-      'status': 'upcoming',
-      'fixtures': const <Map<String, Object?>>[],
-    },
+    fantasyRound(),
+    fantasyRound(
+      id: 79,
+      round: 26,
+      deadlineAt: '2026-09-22T12:00:00.000Z',
+      status: 'upcoming',
+    ),
   ],
 };
 
@@ -115,13 +113,7 @@ Map<String, Object?> _points({
   Object? reckoning = _defaultReckoning,
   int? total = 20,
 }) => {
-  'round': {
-    'id': 78,
-    'round': 25,
-    'deadline_at': '2026-09-08T12:00:00.000Z',
-    'status': status,
-    'fixtures': const <Map<String, Object?>>[],
-  },
+  'round': fantasyRound(status: status),
   'team': {
     'id': 7,
     'name': 'Менің командам',

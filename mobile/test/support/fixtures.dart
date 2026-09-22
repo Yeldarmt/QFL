@@ -2,20 +2,34 @@
 library;
 
 /// Клуб в сокращённом виде, как его отдаёт список матчей.
-Map<String, Object?> team(int id, String name) => {
+///
+/// Он же годится справочнику клубов (`/api/v1/teams/`): город и стадион —
+/// поля полного `Team`, а сокращённый `TeamShort` их просто не читает. Один
+/// строитель на оба места намеренно — иначе фикстура клуба заводится в каждом
+/// файле заново (находка чекеров этапа 3 недели 10).
+Map<String, Object?> team(
+  int id,
+  String name, {
+  String shortName = '',
+  String logoUrl = '',
+  String kitImageUrl = '',
+}) =>
+    {
       'id': id,
       'name': name,
       'name_ru': name,
       'name_kk': name,
       'name_en': name,
-      'short_name': '',
-      'logo_url': '',
+      'short_name': shortName,
+      'city': '',
+      'stadium': null,
+      'logo_url': logoUrl,
       'primary_color': '',
       // Цвета формы бэкенд отдаёт всегда непустыми: он разрешает цепочку
       // «форма → фирменный цвет → нейтральный» сам (§4.1).
       'kit_primary_color': '#5A6068',
       'kit_secondary_color': '#FFFFFF',
-      'kit_image_url': '',
+      'kit_image_url': kitImageUrl,
     };
 
 /// Матч списка. Значения по умолчанию — «матч не начинался».
@@ -417,4 +431,71 @@ const Map<String, Object?> emptyPriceShowcase = {
   'form_average': null,
   'ownership': null,
   'availability': null,
+};
+
+/// Тур фэнтези-серии — форма, в которой его отдают «Моя команда», серия и очки.
+///
+/// Общим строителем, а не копией в каждом файле тестов: за неделю 10 в тур
+/// добавились пары клубов, и до этого строителя два поля контракта стоили
+/// девятнадцати правок в восьми файлах (находка этапов 1 и 2). Следующее поле
+/// тура правится здесь и больше нигде.
+///
+/// Значения по умолчанию — «подведённый тур без матчей»: именно он нужен
+/// тестам, которые тур не проверяют вовсе, а без него не разбирают ответ.
+Map<String, Object?> fantasyRound({
+  int id = 78,
+  int round = 25,
+  String deadlineAt = '2026-09-08T12:00:00.000Z',
+  String status = 'final',
+  List<Map<String, Object?>> fixtures = const [],
+}) => {
+  'id': id,
+  'round': round,
+  'deadline_at': deadlineAt,
+  'status': status,
+  'fixtures': fixtures,
+};
+
+/// Пара клубов в туре: кто дома, кто в гостях.
+///
+/// Клубы идентификаторами, как их и отдаёт бэкенд (решение kickoff этапа 1
+/// недели 10): названия клиент берёт из справочника, а не из тура.
+Map<String, Object?> roundFixture({
+  required int id,
+  required int home,
+  required int away,
+}) => {'id': id, 'home': home, 'away': away};
+
+/// Строка состава: игрок, его место и повязка.
+///
+/// `club` по умолчанию `null` — «справочник оставил игрока без клуба»: это
+/// законное состояние контракта, и тестам, которые о клубе не спрашивают,
+/// довольно его.
+Map<String, Object?> squadRow(
+  int id, {
+  required String position,
+  required bool starter,
+  Map<String, Object?>? club,
+  int? benchOrder,
+  bool captain = false,
+  bool viceCaptain = false,
+  String firstName = 'Ойыншы',
+  String lastName = 'Нөмір',
+  String photoUrlAvatar = '',
+}) => {
+  'player': {
+    'id': id,
+    'name': '$firstName $lastName$id',
+    'first_name': firstName,
+    'last_name': '$lastName$id',
+    'photo_url_avatar': photoUrlAvatar,
+    'position': position,
+    'name_kk': '',
+    'name_en': '',
+  },
+  'club': club,
+  'is_starter': starter,
+  'bench_order': benchOrder,
+  'is_captain': captain,
+  'is_vice_captain': viceCaptain,
 };

@@ -12,6 +12,7 @@ import '../../support/app_harness.dart';
 import '../../support/fake_analytics.dart';
 import '../../support/fake_backend.dart';
 import '../../support/fake_share.dart';
+import '../../support/fixtures.dart';
 
 const _leaguesPath = '/api/v1/fantasy/leagues/';
 const _joinPath = '/api/v1/fantasy/leagues/join/';
@@ -108,15 +109,7 @@ Map<String, Object?> _series() => {
   'wildcard_available': false,
   'injuries_supported': false,
   'current_round': null,
-  'rounds': [
-    {
-      'id': 78,
-      'round': 25,
-      'deadline_at': '2026-09-08T12:00:00.000Z',
-      'status': 'final',
-      'fixtures': const <Map<String, Object?>>[],
-    },
-  ],
+  'rounds': [fantasyRound()],
 };
 
 Map<String, Object?> _me({int? favoriteTeam}) => {

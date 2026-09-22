@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qfl/api/export.dart';
 import 'package:qfl/core/config/config_provider.dart';
 import 'package:qfl/core/theme/app_theme.dart';
+import 'package:qfl/core/widgets/club_kit.dart';
+import 'package:qfl/features/fantasy/data/round_opponents.dart';
 import 'package:qfl/features/fantasy/data/squad_layout.dart';
 import 'package:qfl/features/fantasy/widgets/squad_field.dart';
 import 'package:qfl/l10n/app_l10n.dart';
@@ -20,8 +22,51 @@ const _kairat = TeamShort(
   logoUrl: '',
   kitPrimaryColor: '#F5C04E',
   kitSecondaryColor: '#000000',
-  kitImageUrl: '',
+  kitImageUrl: 'https://example.test/kit-kairat.png',
 );
+
+/// Соперник из справочника: название на карточку берётся оттуда, а тур отдаёт
+/// только пары идентификаторов (контракт этапа 1 недели 10).
+const _astana = Team(
+  id: 2,
+  name: 'Астана',
+  nameRu: 'Астана',
+  city: 'Астана',
+  logoUrl: '',
+  kitPrimaryColor: '#0EA5E9',
+  kitSecondaryColor: '#FFFFFF',
+  kitImageUrl: '',
+  stadium: null,
+  shortName: 'АСТ',
+);
+
+/// Клуб без короткого имени: `short_name` не заполняет ни провайдер, ни
+/// seed-команда, и на стенде он пуст у всех шестнадцати.
+const _ordabasy = Team(
+  id: 3,
+  name: 'Ордабасы',
+  nameRu: 'Ордабасы',
+  city: 'Шымкент',
+  logoUrl: '',
+  kitPrimaryColor: '#16A34A',
+  kitSecondaryColor: '#FFFFFF',
+  kitImageUrl: '',
+  stadium: null,
+);
+
+/// Тур, где «Кайрат» играет [isAway] у [rival].
+RoundOpponents _round(Team rival, {bool isAway = true, Team? second}) =>
+    RoundOpponents.of(
+      fixtures: [
+        if (isAway)
+          RoundFixture(id: 1, home: rival.id, away: _kairat.id)
+        else
+          RoundFixture(id: 1, home: _kairat.id, away: rival.id),
+        if (second != null)
+          RoundFixture(id: 2, home: _kairat.id, away: second.id),
+      ],
+      clubs: [rival, ?second],
+    );
 
 PlayerShort _player(int id, PositionEnum position) => PlayerShort(
   id: id,
@@ -83,8 +128,11 @@ Squad _squad({TeamShort? club = _kairat}) {
   );
 }
 
-Widget _wrap(Widget field) => ProviderScope(
-  overrides: [playerPhotosEnabledProvider.overrideWithValue(true)],
+Widget _wrap(Widget field, {bool kitsEnabled = true}) => ProviderScope(
+  overrides: [
+    playerPhotosEnabledProvider.overrideWithValue(true),
+    clubKitImagesEnabledProvider.overrideWithValue(kitsEnabled),
+  ],
   child: MaterialApp(
     theme: AppTheme.dark,
     locale: const Locale('kk'),
@@ -131,6 +179,50 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(topsOf(tester, [2, 3, 4, 5]).toSet(), hasLength(1));
+  });
+
+  testWidgets('линия из пяти защитников с соперниками — одна строка на 360', (
+    tester,
+  ) async {
+    // Критерий приёмки этапа и самое узкое место недели: в карточку 96 точек
+    // добавились картинка формы и вторая строка текста, а пятеро защитников —
+    // предел линии. `Wrap` переносит лишнего молча, без исключения, поэтому
+    // проверяется верх карточек, а не `takeException`.
+    await _phone(tester);
+    final wide = Squad(
+      rows: [
+        _row(1, PositionEnum.gk, starter: true),
+        for (var id = 2; id <= 6; id++)
+          _row(id, PositionEnum.def, starter: true),
+        for (var id = 7; id <= 10; id++)
+          _row(id, PositionEnum.mid, starter: true),
+        _row(11, PositionEnum.fwd, starter: true),
+        for (var bench = 0; bench < 4; bench++)
+          _row(
+            12 + bench,
+            PositionEnum.mid,
+            starter: false,
+            benchOrder: bench + 1,
+          ),
+      ],
+      isInherited: false,
+    );
+
+    await tester.pumpWidget(
+      _wrap(
+        SquadField(
+          layout: SquadLayout.of(wide),
+          isLocked: false,
+          // Клуб без короткого имени: подпись длиннее трёх букв — тот случай,
+          // в котором строка соперника и стала бы шире карточки.
+          opponents: _round(_ordabasy),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(topsOf(tester, [2, 3, 4, 5, 6]).toSet(), hasLength(1));
+    expect(find.text('Ордабасы (Қ)'), findsNWidgets(15));
   });
 
   testWidgets('скамейка из четверых тоже остаётся одной строкой', (
@@ -222,6 +314,185 @@ void main() {
       hasLength(15),
       reason: 'по заливке на каждого игрока состава',
     );
+  });
+
+  testWidgets('форма клуба приезжает картинкой, а не только цветом', (
+    tester,
+  ) async {
+    // Главное этого этапа: на месте фото теперь футболка (решение 1 kickoff).
+    // Цвет формы при этом с карточки не ушёл — на нём стоит фамилия.
+    await _phone(tester);
+    await tester.pumpWidget(
+      _wrap(SquadField(layout: SquadLayout.of(_squad()), isLocked: false)),
+    );
+    await tester.pumpAndSettle();
+
+    final kits = tester.widgetList<ClubKit>(find.byType(ClubKit));
+    expect(kits, hasLength(15), reason: 'по форме на каждого из пятнадцати');
+    expect(
+      kits.every((kit) => kit.imageUrl == 'https://example.test/kit-kairat.png'),
+      isTrue,
+    );
+  });
+
+  testWidgets('выключенный рубильник оставляет заливку цветом формы', (
+    tester,
+  ) async {
+    // Рубильник §5.2: на рендерах видны спонсоры, включая букмекера, и гасить
+    // их может понадобиться без релиза. Карточка при этом не пустеет —
+    // заливка цветом формы не запасной путь, а её основа (этап 2).
+    await _phone(tester);
+    await tester.pumpWidget(
+      _wrap(
+        SquadField(layout: SquadLayout.of(_squad()), isLocked: false),
+        kitsEnabled: false,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(Image), findsNothing);
+    expect(find.byType(ClubKit), findsNWidgets(15));
+    expect(find.text('Нөмір1'), findsOneWidget);
+  });
+
+  testWidgets('вратарь выходит в той же форме, что и полевые', (tester) async {
+    // Решение 2 разбивки недели: вратарской формы у нас нет ни одной, и
+    // заводить её неделя не стала. Линия ворот отличается от прочих местом на
+    // поле, а не цветом, — в отличие от FPL, и это принято явно.
+    await _phone(tester);
+    await tester.pumpWidget(
+      _wrap(SquadField(layout: SquadLayout.of(_squad()), isLocked: false)),
+    );
+    await tester.pumpAndSettle();
+
+    ClubKit kitOf(int id) => tester.widget<ClubKit>(
+      find.descendant(
+        of: find.ancestor(
+          of: find.text('Нөмір$id'),
+          matching: find.byType(SquadSlot),
+        ),
+        matching: find.byType(ClubKit),
+      ),
+    );
+
+    expect(kitOf(1).imageUrl, kitOf(2).imageUrl);
+  });
+
+  testWidgets('соперник и сторона поля стоят под фамилией', (tester) async {
+    await _phone(tester);
+    await tester.pumpWidget(
+      _wrap(
+        SquadField(
+          layout: SquadLayout.of(_squad()),
+          isLocked: false,
+          opponents: _round(_astana),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Коротким именем клуба: карточка шириной 96 точек, и название целиком
+    // ужалось бы многоточием.
+    expect(find.text('АСТ (Қ)'), findsNWidgets(15));
+  });
+
+  testWidgets('дома и в гостях различаются знаком, а не порядком слов', (
+    tester,
+  ) async {
+    await _phone(tester);
+    await tester.pumpWidget(
+      _wrap(
+        SquadField(
+          layout: SquadLayout.of(_squad()),
+          isLocked: false,
+          opponents: _round(_astana, isAway: false),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('АСТ (Ү)'), findsNWidgets(15));
+  });
+
+  testWidgets('клуб без короткого имени подписывается названием целиком', (
+    tester,
+  ) async {
+    // `short_name` на стенде пуст у всех шестнадцати клубов: его не пишет ни
+    // провайдер, ни seed-команда (решение 3 kickoff). Выдумывать код из
+    // названия нельзя — «Жетісу» и «Жеңіс» дали бы один и тот же.
+    await _phone(tester);
+    await tester.pumpWidget(
+      _wrap(
+        SquadField(
+          layout: SquadLayout.of(_squad()),
+          isLocked: false,
+          opponents: _round(_ordabasy),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Ордабасы (Қ)'), findsNWidgets(15));
+  });
+
+  testWidgets('без матча в туре строки соперника нет вовсе', (tester) async {
+    // Не пустая скобка и не прочерк: у клуба может не быть матча в туре, и
+    // «(Қ)» без названия читалось бы как потерянные данные.
+    await _phone(tester);
+    await tester.pumpWidget(
+      _wrap(SquadField(layout: SquadLayout.of(_squad()), isLocked: false)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('('), findsNothing);
+  });
+
+  testWidgets('сдвоенный тур показывает обоих соперников', (tester) async {
+    // Сдвоенный тур выражен самим списком пар (контракт этапа 1), и показать
+    // один матч из двух значило бы соврать о туре.
+    await _phone(tester);
+    await tester.pumpWidget(
+      _wrap(
+        SquadField(
+          layout: SquadLayout.of(_squad()),
+          isLocked: false,
+          opponents: _round(_astana, second: _ordabasy),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('АСТ (Қ)'), findsNWidgets(15));
+    expect(find.text('Ордабасы (Ү)'), findsNWidgets(15));
+  });
+
+  testWidgets('соперник звучит скринридеру словами, а не буквой в скобке', (
+    tester,
+  ) async {
+    // «(Қ)» вслух не говорит ничего, а сокращение клуба читается по буквам:
+    // карточка обязана произносить и то и другое словами — и одним узлом
+    // вместе с фамилией, амплуа и повязкой.
+    await _phone(tester);
+    await tester.pumpWidget(
+      _wrap(
+        SquadField(
+          layout: SquadLayout.of(_squad()),
+          isLocked: false,
+          opponents: _round(_astana),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final captain = tester.getSemantics(
+      find.ancestor(
+        of: find.text('Нөмір11'),
+        matching: find.byType(SquadSlot),
+      ),
+    );
+
+    expect(captain.label, contains('Нөмір11'));
+    expect(captain.label, contains('Астана командасымен қонақта'));
   });
 
   testWidgets('игрок без клуба остаётся на цвете темы, а не пропадает', (

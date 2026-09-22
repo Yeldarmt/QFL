@@ -31,22 +31,17 @@ String _position(int id) => switch (id) {
 const _starters = [1, 3, 4, 5, 6, 8, 9, 10, 11, 13, 14];
 const _bench = [2, 7, 12, 15];
 
-Map<String, Object?> _row(int id, {required bool starter, int? benchOrder}) => {
-  'player': {
-    'id': id,
-    'name': 'Игрок Номер$id',
-    'first_name': 'Игрок',
-    'last_name': 'Номер$id',
-    'photo_url_avatar': '',
-    'position': _position(id),
-    'name_kk': '',
-    'name_en': '',
-  },
-  'is_starter': starter,
-  'bench_order': benchOrder,
-  'is_captain': starter && id == 8,
-  'is_vice_captain': starter && id == 13,
-};
+Map<String, Object?> _row(int id, {required bool starter, int? benchOrder}) =>
+    squadRow(
+      id,
+      position: _position(id),
+      starter: starter,
+      benchOrder: benchOrder,
+      captain: starter && id == 8,
+      viceCaptain: starter && id == 13,
+      firstName: 'Игрок',
+      lastName: 'Номер',
+    );
 
 Map<String, Object?> _price(int id) => {
   'id': id,
@@ -86,13 +81,10 @@ Map<String, Object?> _myTeam({
   'chips_used': chipsUsed,
   'emblem_symbol': 'shield',
   'emblem_color': 'gold',
-  'round': {
-    'id': 78,
-    'round': 25,
-    'deadline_at': _now.add(const Duration(days: 3)).toIso8601String(),
-    'status': 'upcoming',
-    'fixtures': const <Map<String, Object?>>[],
-  },
+  'round': fantasyRound(
+    deadlineAt: _now.add(const Duration(days: 3)).toIso8601String(),
+    status: 'upcoming',
+  ),
   'squad': {
     'rows': [
       for (final id in _starters) _row(id, starter: true),
@@ -122,13 +114,7 @@ Map<String, Object?> _series({bool wildcard = false}) => {
   // Здесь один — экран очков эти тесты не открывают, а разбор ответа
   // требует поля.
   'rounds': [
-    {
-      'id': 78,
-      'round': 25,
-      'deadline_at': '2026-09-04T12:00:00.000Z',
-      'status': 'upcoming',
-      'fixtures': const <Map<String, Object?>>[],
-    },
+    fantasyRound(deadlineAt: '2026-09-04T12:00:00.000Z', status: 'upcoming'),
   ],
 };
 

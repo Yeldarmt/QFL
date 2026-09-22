@@ -6,7 +6,9 @@ import 'package:qfl/core/api/api_exception.dart';
 import 'package:qfl/core/api/api_providers.dart';
 import 'package:qfl/core/api/retry_policy.dart';
 import 'package:qfl/core/auth/session_providers.dart';
+import 'package:qfl/features/catalog/catalog_providers.dart';
 import 'package:qfl/features/fantasy/data/my_team_repository.dart';
+import 'package:qfl/features/fantasy/data/round_opponents.dart';
 
 /// Репозиторий моей команды.
 final myTeamRepositoryProvider = Provider<MyTeamRepository>(
@@ -22,6 +24,27 @@ final myTeamProvider = AsyncNotifierProvider<MyTeamController, MyTeam?>(
   MyTeamController.new,
   retry: noAutomaticRetry,
 );
+
+/// Соперники клубов в открытом туре моей команды.
+///
+/// Провайдером, а не разбором в двух виджетах: соперник нужен и полю на
+/// экране, и карточке шеринга — она рисуется тем же `SquadSlot`, — и второй
+/// разбор тех же пар разошёлся бы с первым ровно в сдвоенном туре, то есть
+/// там, где ошибку заметят.
+///
+/// Справочник клубов здесь единственный источник названий: пары тура приходят
+/// идентификаторами (контракт этапа 1 недели 10). Пока справочник едет,
+/// соперников нет ни у кого — и карточка обходится без строки, а не показывает
+/// пустую скобку. Подписка на `teamsProvider` его же и запускает: до этой
+/// недели список клубов на «Моей команде» никто не спрашивал.
+final roundOpponentsProvider = Provider<RoundOpponents>((ref) {
+  final fixtures = ref.watch(myTeamProvider).value?.round?.fixtures;
+  if (fixtures == null) return RoundOpponents.empty;
+  return RoundOpponents.of(
+    fixtures: fixtures,
+    clubs: ref.watch(teamsProvider).value?.value ?? const <Team>[],
+  );
+});
 
 /// Загрузка и заведение команды. Логика здесь, а не в виджете (§11).
 class MyTeamController extends AsyncNotifier<MyTeam?> {

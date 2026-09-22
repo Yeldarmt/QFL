@@ -15,6 +15,7 @@ import 'package:qfl/features/leagues/leagues_providers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/fake_backend.dart';
+import '../../support/fixtures.dart';
 
 /// Что личные данные не переживают выход из аккаунта.
 ///
@@ -148,14 +149,8 @@ const Map<String, Object?> _standingsPage = {
 
 /// Расшифровка очков одного тура — минимальная форма, какую принимает модель
 /// контракта. Содержимое неважно: тест проверяет наличие данных, а не их вид.
-const Map<String, Object?> _pointsBody = {
-  'round': {
-    'id': 78,
-    'round': 25,
-    'deadline_at': '2026-09-08T12:00:00.000Z',
-    'status': 'final',
-    'fixtures': <Map<String, Object?>>[],
-  },
+final Map<String, Object?> _pointsBody = {
+  'round': fantasyRound(),
   'team': {
     'id': 7,
     'name': 'Менің командам',

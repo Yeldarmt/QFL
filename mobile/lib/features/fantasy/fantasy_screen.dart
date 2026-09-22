@@ -219,6 +219,7 @@ class _TeamState extends ConsumerState<_Team> {
                 : SquadField(
                     layout: draft?.layout ?? SquadLayout.of(widget.team.squad),
                     isLocked: _isLocked,
+                    opponents: ref.watch(roundOpponentsProvider),
                     problem: problem,
                     // Плашка держится, только пока правки на экране и вправду
                     // есть: вернул человек состав руками — сообщать больше не о
