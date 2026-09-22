@@ -875,6 +875,14 @@
   "@fantasyBenchTitle": {
     "description": "Заголовок скамейки. Порядок на ней решает, кто выйдет вместо не сыгравшего (§4.1)."
   },
+  "fantasySquadViewPitch": "Алаң",
+  "@fantasySquadViewPitch": {
+    "description": "Сегмент переключателя над составом: показать его полем, карточками на газоне (раскладка FPL)."
+  },
+  "fantasySquadViewList": "Тізім",
+  "@fantasySquadViewList": {
+    "description": "Сегмент переключателя над составом: показать тот же состав списком, строками по линиям."
+  },
   "fantasySlotEmpty": "Бос орын",
   "@fantasySlotEmpty": {
     "description": "Пустое место на поле: игрок на него ещё не выбран."

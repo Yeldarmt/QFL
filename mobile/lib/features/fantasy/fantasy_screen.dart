@@ -24,6 +24,7 @@ import 'package:qfl/features/fantasy/price_list_providers.dart';
 import 'package:qfl/features/fantasy/squad_assembly_providers.dart';
 import 'package:qfl/features/fantasy/squad_draft_providers.dart';
 import 'package:qfl/features/fantasy/squad_summary_providers.dart';
+import 'package:qfl/features/fantasy/squad_view_providers.dart';
 import 'package:qfl/features/fantasy/widgets/assembly_field.dart';
 import 'package:qfl/features/fantasy/widgets/chips_sheet.dart';
 import 'package:qfl/features/fantasy/widgets/player_panel_sheet.dart';
@@ -164,6 +165,7 @@ class _TeamState extends ConsumerState<_Team> {
     final isDirty = editable?.isDirty ?? false;
     final problem = isDirty ? editable?.problem : null;
     final selected = editable == null ? null : _selectedOf(editable);
+    final layout = draft?.layout ?? SquadLayout.of(widget.team.squad);
 
     return Column(
       // Иначе шапка и панель выбора съёживаются до ширины своего содержимого и
@@ -191,6 +193,14 @@ class _TeamState extends ConsumerState<_Team> {
           budgetLeft: ref.watch(draftBudgetLeftProvider),
           preview: ref.watch(transferPreviewProvider),
         ),
+        // Переключатель — только у собранного состава: пока тура нет, состав
+        // собирается или поле пусто, списком показывать нечего. На закрытом
+        // туре он остаётся: список — такое же чтение, как поле.
+        if (round != null && assembly == null && !layout.isEmpty)
+          _ViewModeSwitch(
+            mode: ref.watch(squadViewModeProvider),
+            onChanged: ref.read(squadViewModeProvider.notifier).show,
+          ),
         // Начатый обмен объясняется строкой, а не молчаливой рамкой на
         // карточке: тап теперь открывает панель, и человек, нажавший «Орнын
         // ауыстыру», обязан узнать, что от него ждут второго игрока.
@@ -214,8 +224,9 @@ class _TeamState extends ConsumerState<_Team> {
                 : assembly != null
                 ? AssemblyField(assembly: assembly, onSlot: _onAssemblySlot)
                 : SquadField(
-                    layout: draft?.layout ?? SquadLayout.of(widget.team.squad),
+                    layout: layout,
                     isLocked: _isLocked,
+                    mode: ref.watch(squadViewModeProvider),
                     opponents: ref.watch(roundOpponentsProvider),
                     problem: problem,
                     // Плашка держится, только пока правки на экране и вправду
@@ -432,6 +443,57 @@ class _TeamState extends ConsumerState<_Team> {
     if (round == null) return false;
     return remainingUntil(round.deadlineAt, ref.read(clockProvider)()) ==
         Duration.zero;
+  }
+}
+
+/// Переключатель представления состава: газон или список.
+///
+/// Стоит закреплённым под шапкой, а не первой строкой прокрутки, как в FPL:
+/// оба представления — прокручиваемые списки, и внутри прокрутки переключатель
+/// пришлось бы рисовать в каждом из них либо тянуть общую обёртку ради одной
+/// строки. Цена решения — сорок с небольшим точек высоты, занятых всегда
+/// (решение kickoff этапа 5 недели 10).
+///
+/// `SegmentedButton`, а не пара кнопок: роль переключателя, выбранное
+/// состояние и подпись «выбрано из двух» приезжают вместе с ним — то же, что
+/// на экране таблицы (`standings_screen.dart`).
+class _ViewModeSwitch extends StatelessWidget {
+  const _ViewModeSwitch({required this.mode, required this.onChanged});
+
+  /// Показанное сейчас представление.
+  final SquadViewMode mode;
+
+  /// Выбрано другое представление.
+  final void Function(SquadViewMode mode) onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppL10n.of(context);
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.lg,
+        vertical: AppSpacing.sm,
+      ),
+      // По центру, а не во всю ширину: `Column` шапки растягивает своих детей,
+      // и сегменты разъехались бы по краям экрана, оторвавшись друг от друга.
+      child: Center(
+        child: SegmentedButton<SquadViewMode>(
+          segments: [
+            ButtonSegment(
+              value: SquadViewMode.pitch,
+              label: Text(l10n.fantasySquadViewPitch),
+            ),
+            ButtonSegment(
+              value: SquadViewMode.list,
+              label: Text(l10n.fantasySquadViewList),
+            ),
+          ],
+          selected: {mode},
+          onSelectionChanged: (selection) => onChanged(selection.first),
+        ),
+      ),
+    );
   }
 }
 

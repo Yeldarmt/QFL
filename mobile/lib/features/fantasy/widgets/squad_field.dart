@@ -9,12 +9,15 @@ import 'package:qfl/core/theme/hex_color.dart';
 import 'package:qfl/core/widgets/armband.dart';
 import 'package:qfl/core/widgets/club_kit.dart';
 import 'package:qfl/core/widgets/notice_card.dart';
+import 'package:qfl/core/widgets/position_label.dart';
 import 'package:qfl/core/widgets/section_title.dart';
 import 'package:qfl/features/fantasy/data/round_opponent_label.dart';
 import 'package:qfl/features/fantasy/data/round_opponents.dart';
 import 'package:qfl/features/fantasy/data/squad_draft.dart';
 import 'package:qfl/features/fantasy/data/squad_layout.dart';
 import 'package:qfl/features/fantasy/data/squad_problem_label.dart';
+import 'package:qfl/features/fantasy/squad_view_providers.dart';
+import 'package:qfl/features/fantasy/widgets/squad_rows.dart';
 import 'package:qfl/l10n/app_l10n.dart';
 
 /// Правка состава: кто ждёт пары для обмена и что делать с перетаскиванием.
@@ -56,6 +59,7 @@ class SquadField extends StatelessWidget {
   const SquadField({
     required this.layout,
     required this.isLocked,
+    this.mode = SquadViewMode.pitch,
     this.opponents = RoundOpponents.empty,
     this.onPlayer,
     this.editing,
@@ -66,6 +70,14 @@ class SquadField extends StatelessWidget {
 
   /// Раскладка состава.
   final SquadLayout layout;
+
+  /// Чем показан состав: газоном или списком.
+  ///
+  /// Параметром поля, а не вторым виджетом экрана: плашки, заголовок с числом
+  /// игроков и пустое состояние у обоих представлений одни и те же, и второй
+  /// контейнер повторил бы их — а повторённая плашка «сохранение отклонено»
+  /// однажды осталась бы только в одном из видов.
+  final SquadViewMode mode;
 
   /// Соперники клубов в этом туре — подпись под фамилией на карточке.
   ///
@@ -141,6 +153,16 @@ class SquadField extends StatelessWidget {
         ),
         if (layout.isEmpty)
           const _EmptySquad()
+        // Список рисует те же пятнадцать и правит тот же черновик: это
+        // представление, а не второй экран (решение kickoff этапа 5 недели
+        // 10), поэтому и заголовок над ним остаётся общим.
+        else if (mode == SquadViewMode.list)
+          SquadRows(
+            layout: layout,
+            opponents: opponents,
+            selectedId: editing?.selectedId,
+            onPlayer: onPlayer,
+          )
         else ...[
           _Pitch(
             lines: [
@@ -459,43 +481,24 @@ class PositionRow extends StatelessWidget {
   final List<Widget> slots;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.lg,
-        vertical: AppSpacing.sm,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Подпись — только глазам: амплуа каждой карточки уже звучит в её
-          // собственной семантике (`_FilledSlot`), и без этого исключения
-          // скринридер произносил бы его дважды на каждую линию — сперва
-          // заголовком, потом в каждом месте (найдено pro-review этапа 5).
-          ExcludeSemantics(
-            child: Text(
-              position.label(AppL10n.of(context)),
-              // `labelMedium`, как подзаголовок амплуа в составах матча
-              // (`match_lineups.dart`, `_GroupTitle`): строка одна и та же
-              // (`position.label`) и роль одна и та же — размер обязан
-              // совпадать.
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Wrap(
-            spacing: AppSpacing.sm,
-            runSpacing: AppSpacing.sm,
-            children: slots,
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(
+      horizontal: AppSpacing.lg,
+      vertical: AppSpacing.sm,
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        PositionLabel(position: position),
+        const SizedBox(height: AppSpacing.sm),
+        Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.sm,
+          children: slots,
+        ),
+      ],
+    ),
+  );
 }
 
 /// Скамейка в порядке автозамен.
@@ -524,11 +527,32 @@ class _BenchRow extends StatelessWidget {
         return Wrap(
           spacing: AppSpacing.sm,
           runSpacing: AppSpacing.sm,
+          // По низу, а не по верху: подпись стоит только над занятыми
+          // местами, и при выравнивании по верху карточки без подписи
+          // оказались бы выше соседних — скамейка читалась бы ступенькой.
+          crossAxisAlignment: WrapCrossAlignment.end,
           children: [
             for (final (index, player) in players.indexed)
-              slotOf(player, benchOrder: index + 1, width: width),
+              SizedBox(
+                width: width,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // Амплуа подписано над карточкой, как в FPL
+                    // (`17.14.40.jpg`): скамейка смешивает линии, и без
+                    // подписи непонятно, кто из четверых вратарь. На газоне
+                    // подписей нет по обратной причине — там линии читаются
+                    // расположением (решение 2 kickoff этапа 5 недели 9).
+                    PositionLabel(position: player.player.position),
+                    const SizedBox(height: AppSpacing.xs),
+                    slotOf(player, benchOrder: index + 1, width: width),
+                  ],
+                ),
+              ),
             // Скамейка добирается пустыми местами до четырёх: неполный состав
-            // виден как неполный, а не как скамейка из двух человек.
+            // виден как неполный, а не как скамейка из двух человек. Подписи
+            // у них нет: амплуа места, на котором никого нет, — обещание,
+            // которого состав не давал.
             for (var slot = players.length; slot < benchSize; slot++)
               SquadSlot(width: width),
           ],

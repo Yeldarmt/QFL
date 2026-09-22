@@ -198,6 +198,8 @@
   "fantasyCountdownMinutes": "{minutes} мин {seconds} с",
   "fantasyStartersTitle": "Стартовый состав",
   "fantasyBenchTitle": "Скамейка",
+  "fantasySquadViewPitch": "Поле",
+  "fantasySquadViewList": "Список",
   "fantasySlotEmpty": "Свободное место",
   "fantasySquadCount": "{filled}/{total}",
   "fantasyCaptain": "Капитан",

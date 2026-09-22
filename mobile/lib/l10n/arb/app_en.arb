@@ -198,6 +198,8 @@
   "fantasyCountdownMinutes": "{minutes}m {seconds}s",
   "fantasyStartersTitle": "Starting eleven",
   "fantasyBenchTitle": "Bench",
+  "fantasySquadViewPitch": "Pitch",
+  "fantasySquadViewList": "List",
   "fantasySlotEmpty": "Empty slot",
   "fantasySquadCount": "{filled}/{total}",
   "fantasyCaptain": "Captain",

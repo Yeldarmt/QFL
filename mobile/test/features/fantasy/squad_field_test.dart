@@ -6,8 +6,10 @@ import 'package:qfl/core/config/config_provider.dart';
 import 'package:qfl/core/theme/app_theme.dart';
 import 'package:qfl/core/widgets/armband.dart';
 import 'package:qfl/core/widgets/club_kit.dart';
+import 'package:qfl/core/widgets/position_label.dart';
 import 'package:qfl/features/fantasy/data/round_opponents.dart';
 import 'package:qfl/features/fantasy/data/squad_layout.dart';
+import 'package:qfl/features/fantasy/squad_view_providers.dart';
 import 'package:qfl/features/fantasy/widgets/squad_field.dart';
 import 'package:qfl/l10n/app_l10n.dart';
 
@@ -147,6 +149,16 @@ Widget _wrap(Widget field, {bool kitsEnabled = true}) => ProviderScope(
 Future<void> _phone(WidgetTester tester) async {
   tester.view
     ..physicalSize = const Size(360, 800)
+    ..devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+}
+
+/// Холст выше телефонного: пятнадцать строк списка в 800 точек не встают, а
+/// `ListView` монтирует только видимые — половина состава не попала бы в
+/// дерево вовсе. Ширина остаётся телефонной: на ней строка и тесна.
+Future<void> _tall(WidgetTester tester) async {
+  tester.view
+    ..physicalSize = const Size(360, 2400)
     ..devicePixelRatio = 1;
   addTearDown(tester.view.reset);
 }
@@ -593,5 +605,140 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.byType(SquadSlot), findsNWidgets(15));
+  });
+
+  testWidgets(
+    'список показывает тех же пятнадцать, сгруппированных по линиям',
+    (
+      tester,
+    ) async {
+      // Критерий приёмки этапа: список — представление того же состава, а не
+      // второй экран. Проверяется, что в нём ровно те же пятнадцать и что линии
+      // подписаны: на газоне их читает расположение, в списке читать нечем.
+      await _tall(tester);
+      await tester.pumpWidget(
+        _wrap(
+          SquadField(
+            layout: SquadLayout.of(_squad()),
+            isLocked: false,
+            mode: SquadViewMode.list,
+            opponents: _round(_astana),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      for (var id = 1; id <= 15; id++) {
+        expect(find.text('Нөмір$id'), findsOneWidget);
+      }
+      // Газона в списке нет вовсе: карточки места — это другое представление.
+      expect(find.byType(SquadSlot), findsNothing);
+      expect(find.text('Қақпашы'), findsOneWidget);
+      expect(find.text('Шабуылшы'), findsOneWidget);
+    },
+  );
+
+  testWidgets('строка списка читается скринридером одним узлом', (
+    tester,
+  ) async {
+    // Тот же набор фактов, что у карточки на поле, и одним касанием: фамилия,
+    // амплуа, повязка и соперник. Соперник при этом звучит названием клуба, а
+    // не буквой в скобке, — как на карточке.
+    await _tall(tester);
+    await tester.pumpWidget(
+      _wrap(
+        SquadField(
+          layout: SquadLayout.of(_squad()),
+          isLocked: false,
+          mode: SquadViewMode.list,
+          opponents: _round(_astana),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final captain = tester.getSemantics(
+      find.ancestor(of: find.text('Нөмір11'), matching: find.byType(ListTile)),
+    );
+
+    expect(captain.label, contains('Нөмір11'));
+    expect(captain.label, contains('Шабуылшы'));
+    expect(captain.label, contains('Капитан'));
+    expect(captain.label, contains('Астана'));
+  });
+
+  testWidgets('в списке сдвоенного тура видны оба соперника', (tester) async {
+    // На карточке в 96 точек второй соперник переносится под первого, и на
+    // холсте шеринга строка тогда убирается вовсе (этап 4). В строке списка
+    // места хватает обоим — показывать один матч из двух не приходится.
+    await _tall(tester);
+    await tester.pumpWidget(
+      _wrap(
+        SquadField(
+          layout: SquadLayout.of(_squad()),
+          isLocked: false,
+          mode: SquadViewMode.list,
+          opponents: _round(_astana, second: _ordabasy),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('АСТ (Қ)'), findsNWidgets(15));
+    expect(find.text('Ордабасы (Ү)'), findsNWidgets(15));
+  });
+
+  testWidgets('подписи амплуа стоят у занятых мест скамейки, у пустых — нет', (
+    tester,
+  ) async {
+    // Критерий приёмки этапа. Скамейка добирается пустыми местами до четырёх,
+    // и подпись над таким местом обещала бы амплуа, которого состав не давал.
+    await _phone(tester);
+    final half = Squad(
+      rows: [
+        _row(1, PositionEnum.gk, starter: true),
+        for (var id = 2; id <= 5; id++)
+          _row(id, PositionEnum.def, starter: true),
+        for (var id = 6; id <= 9; id++)
+          _row(id, PositionEnum.mid, starter: true),
+        for (var id = 10; id <= 11; id++)
+          _row(id, PositionEnum.fwd, starter: true),
+        _row(12, PositionEnum.gk, starter: false, benchOrder: 1),
+        _row(13, PositionEnum.def, starter: false, benchOrder: 2),
+      ],
+      isInherited: false,
+    );
+
+    await tester.pumpWidget(
+      _wrap(SquadField(layout: SquadLayout.of(half), isLocked: false)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(PositionLabel), findsNWidgets(2));
+    expect(find.text('Қақпашы'), findsOneWidget);
+    expect(find.text('Қорғаушы'), findsOneWidget);
+  });
+
+  testWidgets('подпись места на скамейке не дублирует амплуа карточки', (
+    tester,
+  ) async {
+    // То же исключение, что у подписи линии на экране сбора: амплуа звучит из
+    // карточки, и без него скринридер читал бы его дважды на каждое место.
+    await _phone(tester);
+    await tester.pumpWidget(
+      _wrap(SquadField(layout: SquadLayout.of(_squad()), isLocked: false)),
+    );
+    await tester.pumpAndSettle();
+
+    // Подпись видна глазами — четыре запасных, все полузащитники...
+    expect(find.text('Жартылай қорғаушы'), findsNWidgets(4));
+    // ...но своего узла у неё нет: амплуа звучит только из карточки, и ровно
+    // один раз — вместе с фамилией и очередью замены.
+    expect(find.bySemanticsLabel('Жартылай қорғаушы'), findsNothing);
+    final bench = tester.getSemantics(
+      find.ancestor(of: find.text('Нөмір12'), matching: find.byType(SquadSlot)),
+    );
+    expect(bench.label, contains('Нөмір12'));
+    expect('Жартылай қорғаушы'.allMatches(bench.label), hasLength(1));
   });
 }

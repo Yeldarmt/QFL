@@ -1,9 +1,14 @@
 import 'dart:convert';
+// `Tristate` живёт в `dart:ui`: `package:flutter/semantics.dart` реэкспортирует
+// из неё только часть имён, и состояния выбранности среди них нет.
+import 'dart:ui' show Tristate;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qfl/api/models/token_pair.dart';
+import 'package:qfl/features/fantasy/widgets/squad_field.dart';
 
 import '../../support/app_harness.dart';
 import '../../support/fake_analytics.dart';
@@ -150,6 +155,12 @@ Future<void> _startSwap(WidgetTester tester, int id) async {
 Future<void> _swapCards(WidgetTester tester, int a, int b) async {
   await _startSwap(tester, a);
   await _tapCard(tester, b);
+}
+
+/// Переключает представление состава сегментом над полем.
+Future<void> _show(WidgetTester tester, String mode) async {
+  await tester.tap(find.text(mode));
+  await tester.pumpAndSettle();
 }
 
 Future<void> _save(WidgetTester tester) async {
@@ -427,5 +438,90 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Сақталмаған өзгерістер'), findsNothing);
+  });
+  testWidgets('повязка, назначенная в списке, доезжает до сохранения', (
+    tester,
+  ) async {
+    // Главный критерий этапа: список правит ТОТ ЖЕ состав. Проверяется не
+    // картинка списка, а то, что правка из него уходит в тело запроса, —
+    // второй источник правды о составе иначе и заметить было бы нечем.
+    final backend = _backend();
+    await _open(tester, backend);
+
+    await _show(tester, 'Тізім');
+    expect(find.byType(SquadSlot), findsNothing);
+
+    await _openPanel(tester, 9);
+    await tester.tap(find.widgetWithText(TextButton, 'Капитан ету'));
+    await tester.pumpAndSettle();
+
+    // Обратно на поле — и сохраняет уже оно: правка принадлежит составу, а не
+    // представлению, в котором её сделали.
+    await _show(tester, 'Алаң');
+    expect(find.byType(SquadSlot), findsWidgets);
+    await _save(tester);
+
+    expect(_lastSquadBody(backend)['captain'], 9);
+  });
+
+  testWidgets('замена, сделанная в списке, видна на поле без перезагрузки', (
+    tester,
+  ) async {
+    // Обмен идёт тем же путём, что на поле: кнопка в панели и тап по второму
+    // игроку — в списке по его строке. Перетаскивания в списке нет вовсе
+    // (решение kickoff этапа 5 недели 10).
+    final backend = _backend();
+    await _open(tester, backend);
+
+    await _show(tester, 'Тізім');
+    await _swapCards(tester, 12, 9);
+    await _show(tester, 'Алаң');
+    await _save(tester);
+
+    final body = _lastSquadBody(backend);
+    expect(body['starters'], contains(12));
+    expect(body['starters'], isNot(contains(9)));
+  });
+
+  testWidgets('выбор представления переживает уход на соседний таб', (
+    tester,
+  ) async {
+    // Критерий приёмки этапа. Режим живёт провайдером именно поэтому: экран
+    // команды собирается заново на каждом перечитывании, и локальное поле
+    // теряло бы выбор молча.
+    await _open(tester, _backend());
+
+    await _show(tester, 'Тізім');
+    await tester.tap(find.text('Матчтар').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Фэнтези').last);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SquadSlot), findsNothing);
+    expect(find.text('Номер9'), findsOneWidget);
+  });
+
+  testWidgets('переключатель звучит скринридеру выбором одного из двух', (
+    tester,
+  ) async {
+    // Критерий приёмки этапа. «Звучит как переключатель» — это не интонация, а
+    // флаги узла: кнопка во взаимоисключающей группе с состоянием
+    // выбранности. Их даёт сам `SegmentedButton`, и тест держит именно их:
+    // подмени его парой обычных кнопок — экран потерял бы «выбрано из двух»
+    // молча, без единого падения.
+    await _open(tester, _backend());
+
+    SemanticsData dataOf(String label) =>
+        tester.getSemantics(find.text(label)).getSemanticsData();
+
+    expect(dataOf('Алаң').flagsCollection.isButton, isTrue);
+    expect(dataOf('Алаң').flagsCollection.isInMutuallyExclusiveGroup, isTrue);
+    expect(dataOf('Алаң').flagsCollection.isSelected, Tristate.isTrue);
+    expect(dataOf('Тізім').flagsCollection.isSelected, Tristate.isFalse);
+
+    // Выбор переехал — вместе с ним переехало и состояние узла.
+    await _show(tester, 'Тізім');
+    expect(dataOf('Тізім').flagsCollection.isSelected, Tristate.isTrue);
+    expect(dataOf('Алаң').flagsCollection.isSelected, Tristate.isFalse);
   });
 }
