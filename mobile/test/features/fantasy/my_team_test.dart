@@ -69,6 +69,7 @@ Map<String, Object?> _myTeam({
               (deadline ?? _now.add(const Duration(days: 3, hours: 4)))
                   .toIso8601String(),
           'status': 'upcoming',
+          'fixtures': const <Map<String, Object?>>[],
         }
       : null,
   'squad': squad == null ? null : {'rows': squad, 'is_inherited': inherited},

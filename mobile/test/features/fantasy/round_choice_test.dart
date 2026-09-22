@@ -7,7 +7,12 @@ import 'package:qfl/features/fantasy/data/round_choice.dart';
 /// Таблицей значений, без единого кадра: это правило показа, как `scaleFor`
 /// у обратного отсчёта.
 FantasyRoundShort _round(int number, DateTime deadline) =>
-    FantasyRoundShort(id: number, round: number, deadlineAt: deadline);
+    FantasyRoundShort(
+      id: number,
+      round: number,
+      deadlineAt: deadline,
+      fixtures: const [],
+    );
 
 void main() {
   final now = DateTime.utc(2026, 9, 15, 12);

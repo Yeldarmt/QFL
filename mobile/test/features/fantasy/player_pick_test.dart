@@ -89,6 +89,7 @@ Map<String, Object?> _series({bool wildcard = false, bool injuries = false}) =>
           'round': 25,
           'deadline_at': '2026-09-04T12:00:00.000Z',
           'status': 'upcoming',
+          'fixtures': const <Map<String, Object?>>[],
         },
       ],
     };
@@ -107,6 +108,7 @@ Map<String, Object?> _myTeam() => {
     'round': 25,
     'deadline_at': _now.add(const Duration(days: 3)).toIso8601String(),
     'status': 'upcoming',
+    'fixtures': const <Map<String, Object?>>[],
   },
   'squad': null,
   'free_transfers': 1,
@@ -349,6 +351,7 @@ void main() {
               showcase: const {
                 'points': 42,
                 'form': [5, null, 8],
+                'form_round_numbers': [23, 24, 25],
                 'form_average': 6.5,
                 'ownership': 12.3,
               },
@@ -565,6 +568,7 @@ void main() {
             showcase: const {
               'points': 128,
               'form': [5, null, 8],
+              'form_round_numbers': [23, 24, 25],
               'form_average': 6.5,
               'ownership': 99.9,
               'availability': {

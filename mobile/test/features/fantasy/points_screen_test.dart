@@ -82,12 +82,14 @@ Map<String, Object?> _series() => {
       'round': 25,
       'deadline_at': '2026-09-08T12:00:00.000Z',
       'status': 'final',
+      'fixtures': const <Map<String, Object?>>[],
     },
     {
       'id': 79,
       'round': 26,
       'deadline_at': '2026-09-22T12:00:00.000Z',
       'status': 'upcoming',
+      'fixtures': const <Map<String, Object?>>[],
     },
   ],
 };
@@ -118,6 +120,7 @@ Map<String, Object?> _points({
     'round': 25,
     'deadline_at': '2026-09-08T12:00:00.000Z',
     'status': status,
+    'fixtures': const <Map<String, Object?>>[],
   },
   'team': {
     'id': 7,

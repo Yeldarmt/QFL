@@ -74,6 +74,7 @@ RoundPoints _points({int? total = 20, String? chip}) => RoundPoints(
     round: 25,
     deadlineAt: DateTime.utc(2026, 9, 8, 12),
     status: FantasyRoundStatusEnum.valueFinal,
+    fixtures: const [],
   ),
   team: const TeamRef(
     id: 7,

@@ -90,6 +90,7 @@ Map<String, Object?> _myTeam({
     'round': 25,
     'deadline_at': _now.add(const Duration(days: 3)).toIso8601String(),
     'status': 'upcoming',
+    'fixtures': const <Map<String, Object?>>[],
   },
   'squad': {
     'rows': [
@@ -125,6 +126,7 @@ Map<String, Object?> _series({bool wildcard = false}) => {
       'round': 25,
       'deadline_at': '2026-09-04T12:00:00.000Z',
       'status': 'upcoming',
+      'fixtures': const <Map<String, Object?>>[],
     },
   ],
 };

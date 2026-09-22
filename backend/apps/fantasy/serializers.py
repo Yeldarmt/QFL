@@ -27,16 +27,64 @@ from apps.fantasy.models import (
 from apps.fantasy.price_list import PriceRow
 from apps.fantasy.teams import MyTeam, RoundPoints, RoundSquad, SquadRow
 from apps.fantasy.transfers import Chip, TransferOutcome, wildcard_available
+from apps.matches.models import Match
 from apps.matches.serializers import MatchListSerializer
 from apps.standings.serializers import PlayerSeasonStatsSerializer
 
 
+class RoundFixtureSerializer(serializers.ModelSerializer[Match]):
+    """Пара клубов в туре серии: кто дома, кто в гостях.
+
+    Клубы — идентификаторами, а не вложенными объектами, и это решение о весе ответа
+    (kickoff этапа 1 недели 10): справочник клубов клиент держит целиком и кеширует
+    (`/api/v1/teams/`), а вложенный `TeamShortSerializer` весит в разы больше самой пары —
+    в нём три языка, логотип и четыре цвета.
+    """
+
+    home = serializers.IntegerField(source="home_team_id", read_only=True)
+    away = serializers.IntegerField(source="away_team_id", read_only=True)
+
+    class Meta:
+        model = Match
+        # Идентификатор матча нужен не паре, а экрану матча: из карточки состава человек
+        # идёт смотреть игру, и без него клиенту пришлось бы искать матч по двум клубам.
+        fields = ("id", "home", "away")
+
+
 class FantasyRoundShortSerializer(serializers.ModelSerializer[FantasyRound]):
-    """Тур серии там, где он вложен: номер, дедлайн, статус очков."""
+    """Тур серии там, где он вложен: номер, дедлайн, статус очков и пары клубов."""
+
+    fixtures = serializers.SerializerMethodField()
 
     class Meta:
         model = FantasyRound
-        fields = ("id", "round", "deadline_at", "status")
+        fields = ("id", "round", "deadline_at", "status", "fixtures")
+
+    @extend_schema_field(RoundFixtureSerializer(many=True))
+    def get_fixtures(self, obj: FantasyRound) -> list[dict[str, Any]]:
+        """Матчи тура парами клубов — то, из чего клиент собирает соперника игрока.
+
+        Соперник — факт ТУРА, а не игрока (решение kickoff этапа 1 недели 10): в туре восемь
+        матчей на шестнадцать клубов, а строк прайс-листа сотни, и поле на строке
+        продублировало бы одни и те же восемь пар несколько сотен раз. Клиент соединяет пару
+        с клубом, замороженным ценой серии (`SquadPlayer.club`, `PlayerPrice.club`).
+
+        Сдвоенный тур отдаёт клуб дважды, пустой — не отдаёт вовсе: оба случая выражаются
+        самим списком, и отдельного признака под них не заводится. `FantasyRoundMatch`
+        заводился ровно под это.
+
+        Порядок — по началу матча, и считается он здесь, а не выборкой: матчи приезжают
+        предвыбранными (`series.with_fixtures`), а `obj.matches.order_by(...)` собрал бы
+        НОВЫЙ запрос и прошёл мимо предвыборки — по одному походу в базу на тур. Порядок
+        внутри предвыборки задавать тоже нечем: он принадлежит `Prefetch.queryset`, то есть
+        селектору, а не этому месту. Матч без назначенного времени встаёт в конец — у
+        источника такие есть (`Match.kickoff_at` допускает пустоту).
+        """
+        matches = sorted(
+            (link.match for link in obj.matches.all()),
+            key=lambda match: (match.kickoff_at is None, match.kickoff_at, match.pk),
+        )
+        return [dict(RoundFixtureSerializer(match).data) for match in matches]
 
 
 class FantasySeriesSerializer(serializers.ModelSerializer[FantasySeries]):
@@ -185,6 +233,15 @@ class PlayerPriceSerializer(serializers.Serializer[PriceRow]):
         help_text=(
             "Очки по последним турам серии, от раннего к позднему. Длина одинакова у всех "
             "игроков, иначе спарклайны не сравнить; null в позиции тура — не играл."
+        ),
+    )
+    form_round_numbers = serializers.ListField(
+        child=serializers.IntegerField(),
+        read_only=True,
+        help_text=(
+            "Номера туров, к которым относятся числа `form`: индексы совпадают. Едут в "
+            "строке, а не в серии, чтобы очки и их туры нельзя было склеить из разных "
+            "снимков — клиент кеширует серию и прайс-лист порознь."
         ),
     )
     form_average = serializers.FloatField(

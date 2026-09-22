@@ -9,11 +9,18 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
+from django.db import connection
 from django.test import Client
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
-from apps.catalog.models import Tournament
-from apps.fantasy.models import FantasyRound, FantasySeries
+from apps.catalog.models import Team, Tournament
+from apps.fantasy.models import (
+    FantasyRound,
+    FantasyRoundMatch,
+    FantasySeries,
+)
+from apps.matches.models import Match
 
 PATH = "/api/v1/fantasy/series/current/"
 
@@ -206,3 +213,191 @@ def test_rounds_come_in_the_order_they_are_played_not_by_number(
 
     assert [item["round"] for item in payload["rounds"]] == [28, 23, 29]
     assert payload["current_round"]["round"] == 28
+
+
+def _match(
+    tournament: Tournament,
+    home: Team,
+    away: Team,
+    *,
+    round_number: int = 23,
+    kickoff: datetime | None = None,
+) -> Match:
+    return Match.objects.create(
+        tournament=tournament,
+        season=2026,
+        round=round_number,
+        home_team=home,
+        away_team=away,
+        kickoff_at=kickoff,
+    )
+
+
+def _bind(fantasy_round: FantasyRound, match: Match) -> FantasyRoundMatch:
+    """Привязать матч к туру серии — то же, что делает расписание (`schedule._bind_matches`)."""
+    return FantasyRoundMatch.objects.create(round=fantasy_round, match=match)
+
+
+@pytest.mark.django_db
+def test_round_carries_its_fixtures_as_club_pairs(
+    client: Client,
+    active_series: FantasySeries,
+    tournament: Tournament,
+    home_team: Team,
+    away_team: Team,
+) -> None:
+    """Соперник — факт тура: пара клубов едет с туром, а не полем каждой строки состава.
+
+    Клиент соединяет пару с клубом, замороженным ценой серии, и получает «Ақтөбе (г)».
+    Идентификаторами, а не вложенными клубами: справочник клубов у клиента уже есть.
+    """
+    now = timezone.now()
+    opening = _round(active_series, 23, now + timedelta(days=1))
+    _bind(opening, _match(tournament, home_team, away_team))
+
+    payload = client.get(PATH).json()
+
+    assert payload["current_round"]["fixtures"] == [
+        {
+            "id": Match.objects.get().pk,
+            "home": home_team.pk,
+            "away": away_team.pk,
+        }
+    ]
+
+
+@pytest.mark.django_db
+def test_postponed_match_reaches_the_round_it_was_bound_to(
+    client: Client,
+    active_series: FantasySeries,
+    tournament: Tournament,
+    home_team: Team,
+    away_team: Team,
+) -> None:
+    """Перенесённый матч принадлежит туру серии, а не своему номеру в календаре.
+
+    Четыре матча сезона-2026 (туры 6, 14, 18, 21) сыграны внутри окна серии
+    (`.claude/memory/series-scope.md`). Собирай соперника по `Match.round` — и владелец
+    игрока, забившего в таком матче, увидел бы у своего клуба пустой тур.
+    """
+    now = timezone.now()
+    opening = _round(active_series, 23, now + timedelta(days=1))
+    _bind(opening, _match(tournament, home_team, away_team, round_number=6))
+
+    payload = client.get(PATH).json()
+
+    assert [pair["home"] for pair in payload["current_round"]["fixtures"]] == [home_team.pk]
+
+
+@pytest.mark.django_db
+def test_double_round_gives_the_club_both_fixtures(
+    client: Client,
+    active_series: FantasySeries,
+    tournament: Tournament,
+    home_team: Team,
+    away_team: Team,
+) -> None:
+    """Сдвоенный тур отдаёт клуб дважды — списком, а не признаком «матчей больше одного».
+
+    Отдельного поля под это не заводится: два матча выражаются двумя парами, и клиент,
+    умеющий читать список, читает их без второго правила.
+    """
+    now = timezone.now()
+    opening = _round(active_series, 23, now + timedelta(days=1))
+    _bind(opening, _match(tournament, home_team, away_team, kickoff=now + timedelta(days=2)))
+    _bind(opening, _match(tournament, away_team, home_team, kickoff=now + timedelta(days=5)))
+
+    payload = client.get(PATH).json()
+
+    fixtures = payload["current_round"]["fixtures"]
+    assert len(fixtures) == 2
+    assert [pair["home"] for pair in fixtures] == [home_team.pk, away_team.pk]
+
+
+@pytest.mark.django_db
+def test_blank_round_simply_omits_the_club(
+    client: Client,
+    active_series: FantasySeries,
+    tournament: Tournament,
+    home_team: Team,
+    away_team: Team,
+) -> None:
+    """Клуб без матча в туре не встречается в парах — и этого достаточно.
+
+    Пустой тур (blank gameweek) не требует своего признака: клиент, не нашедший клуб среди
+    пар, показывает карточку без строки соперника.
+    """
+    now = timezone.now()
+    opening = _round(active_series, 23, now + timedelta(days=1))
+    idle = Team.objects.create(name_kk="Тобыл", name_ru="Тобол", name_en="Tobol", city="Қостанай")
+    _bind(opening, _match(tournament, home_team, away_team))
+
+    payload = client.get(PATH).json()
+
+    clubs = {pair["home"] for pair in payload["current_round"]["fixtures"]} | {
+        pair["away"] for pair in payload["current_round"]["fixtures"]
+    }
+    assert idle.pk not in clubs
+
+
+@pytest.mark.django_db
+def test_fixtures_are_ordered_by_kickoff_and_undated_match_goes_last(
+    client: Client,
+    active_series: FantasySeries,
+    tournament: Tournament,
+    home_team: Team,
+    away_team: Team,
+) -> None:
+    """Порядок пар — по началу матча; матч без назначенного времени встаёт в конец.
+
+    У источника такие есть (`Match.kickoff_at` допускает пустоту), и без явного правила они
+    уезжали бы в начало списка, обещая ближайшую игру там, где даты нет вовсе.
+    """
+    now = timezone.now()
+    opening = _round(active_series, 23, now + timedelta(days=1))
+    # Разные календарные номера — у пары клубов в одном туре матч может быть только один
+    # (`match_unique_pairing`), а тур серии собирает матчи привязкой, а не номером.
+    undated = _match(tournament, home_team, away_team, round_number=6, kickoff=None)
+    later = _match(tournament, away_team, home_team, kickoff=now + timedelta(days=5))
+    earlier = _match(tournament, home_team, away_team, kickoff=now + timedelta(days=2))
+    for match in (undated, later, earlier):
+        _bind(opening, match)
+
+    payload = client.get(PATH).json()
+
+    assert [pair["id"] for pair in payload["current_round"]["fixtures"]] == [
+        earlier.pk,
+        later.pk,
+        undated.pk,
+    ]
+
+
+@pytest.mark.django_db
+def test_fixtures_do_not_cost_a_query_per_round(
+    client: Client,
+    active_series: FantasySeries,
+    tournament: Tournament,
+    home_team: Team,
+    away_team: Team,
+) -> None:
+    """Число запросов не растёт вместе с числом туров — пары приезжают предвыборкой.
+
+    Витрина серии публична и открывается на запуске приложения, а туров в ней восемь.
+    Потеряй `series.with_fixtures` предвыборку — каждый тур сходил бы в базу за своими
+    матчами, и это тот случай, когда ответ не меняется, а цена его растёт втрое.
+    """
+    now = timezone.now()
+    single = _round(active_series, 23, now + timedelta(days=1))
+    _bind(single, _match(tournament, home_team, away_team))
+
+    with CaptureQueriesContext(connection) as one_round:
+        client.get(PATH)
+
+    for offset, number in enumerate(range(24, 31), start=2):
+        extra = _round(active_series, number, now + timedelta(days=offset))
+        _bind(extra, _match(tournament, home_team, away_team, round_number=number))
+
+    with CaptureQueriesContext(connection) as eight_rounds:
+        client.get(PATH)
+
+    assert len(eight_rounds.captured_queries) == len(one_round.captured_queries)

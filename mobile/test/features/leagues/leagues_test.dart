@@ -113,6 +113,7 @@ Map<String, Object?> _series() => {
       'round': 25,
       'deadline_at': '2026-09-08T12:00:00.000Z',
       'status': 'final',
+      'fixtures': const <Map<String, Object?>>[],
     },
   ],
 };

@@ -38,6 +38,7 @@ PlayerPrice _price(
   seasonStats: null,
   points: null,
   form: const [],
+  formRoundNumbers: const [],
   formAverage: null,
   ownership: null,
   availability: null,

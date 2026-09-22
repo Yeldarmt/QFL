@@ -154,6 +154,7 @@ const Map<String, Object?> _pointsBody = {
     'round': 25,
     'deadline_at': '2026-09-08T12:00:00.000Z',
     'status': 'final',
+    'fixtures': <Map<String, Object?>>[],
   },
   'team': {
     'id': 7,

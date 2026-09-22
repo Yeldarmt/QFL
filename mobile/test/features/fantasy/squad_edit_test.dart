@@ -62,6 +62,7 @@ Map<String, Object?> _myTeam({DateTime? deadline}) => {
     'deadline_at': (deadline ?? _now.add(const Duration(days: 3)))
         .toIso8601String(),
     'status': 'upcoming',
+    'fixtures': const <Map<String, Object?>>[],
   },
   'squad': {
     'rows': [

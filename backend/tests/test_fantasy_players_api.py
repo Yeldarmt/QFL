@@ -7,6 +7,7 @@
 """
 
 from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -317,3 +318,69 @@ def test_series_says_whether_the_source_supplies_injuries_at_all(
     monkeypatch.setattr("apps.fantasy.availability.get_provider", lambda: _Stub())
 
     assert api.get("/api/v1/fantasy/series/current/").json()["injuries_supported"] is True
+
+
+@pytest.mark.django_db
+def test_form_carries_the_rounds_it_was_measured_on(
+    api: Client, active_series: FantasySeries, series_roster: dict[str, list[Player]]
+) -> None:
+    """Номера туров формы едут в той же строке, что и сами очки, и совпадают по индексу.
+
+    Клиент подписывает столбик спарклайна туром по индексу; разъедься два списка — очки
+    оказались бы подписаны чужим туром, и заметить это было бы нечем.
+    """
+    played = FantasyRound.objects.create(
+        series=active_series, round=23, deadline_at=_deadline(1), status=FantasyRound.Status.FINAL
+    )
+    later = FantasyRound.objects.create(
+        series=active_series, round=24, deadline_at=_deadline(8), status=FantasyRound.Status.FINAL
+    )
+    striker = series_roster["FWD"][0]
+    PlayerRoundPoints.objects.create(round=played, player=striker, points=9)
+    PlayerRoundPoints.objects.create(round=later, player=striker, points=2)
+
+    row = _row_of(api, striker)
+
+    assert row["form"] == [9, 2]
+    assert row["form_round_numbers"] == [23, 24]
+
+
+@pytest.mark.django_db
+def test_form_and_its_rounds_move_together_when_a_round_is_scored(
+    api: Client, active_series: FantasySeries, series_roster: dict[str, list[Player]]
+) -> None:
+    """Досчитали тур — сдвинулись ОБА списка, и сдвинулись в одном ответе.
+
+    Это и есть причина, по которой номера живут в строке, а не в серии (pro-review этапа 1):
+    серию и прайс-лист клиент кеширует порознь (`price_list_repository.dart`), и лежи номера
+    отдельно — свежие очки склеились бы со старыми номерами молча. Глубина окна здесь
+    урезана до двух туров, чтобы сдвиг был виден: с пятью по умолчанию третий тур просто
+    добавился бы в хвост.
+    """
+    active_series.form_rounds = 2
+    active_series.save(update_fields=["form_rounds"])
+    striker = series_roster["FWD"][0]
+    numbers = []
+    for index, number in enumerate((23, 24, 25), start=1):
+        fantasy_round = FantasyRound.objects.create(
+            series=active_series,
+            round=number,
+            deadline_at=_deadline(index * 7),
+            status=FantasyRound.Status.FINAL,
+        )
+        PlayerRoundPoints.objects.create(round=fantasy_round, player=striker, points=number)
+        row = _row_of(api, striker)
+        numbers.append((row["form"], row["form_round_numbers"]))
+
+    assert numbers[0] == ([23], [23])
+    assert numbers[1] == ([23, 24], [23, 24])
+    # Окно уехало: тур 23 выпал из обеих половин разом, а не из одной.
+    assert numbers[2] == ([24, 25], [24, 25])
+
+
+def _deadline(days: int) -> datetime:
+    return datetime(2026, 8, 29, 12, tzinfo=UTC) + timedelta(days=days)
+
+
+def _row_of(api: Client, player: Player) -> dict[str, Any]:
+    return next(row for row in api.get(PATH).json() if row["player"]["id"] == player.pk)
