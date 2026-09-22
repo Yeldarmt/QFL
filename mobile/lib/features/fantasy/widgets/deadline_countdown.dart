@@ -115,7 +115,26 @@ class _DeadlineCountdownState extends ConsumerState<DeadlineCountdown> {
 
     final expired = _remaining != Duration.zero && now == Duration.zero;
     setState(() => _remaining = now);
-    if (expired) widget.onExpired?.call();
+    if (expired) _notifyExpired();
+  }
+
+  /// Сообщает экрану о закрытии тура ПОСЛЕ кадра, а не внутри него.
+  ///
+  /// `_tick` зовётся не только таймером: `didUpdateWidget` дёргает его в фазе
+  /// построения кадра, а дедлайн приезжает с сервера уже прошедшим, когда
+  /// человек тянет вниз экран тура, закрывшегося минуту назад. Экран отвечает
+  /// на закрытие `setState`, и `setState` предка во время build роняет кадр
+  /// целиком — «Моя команда» показывала красную плашку вместо состава
+  /// (найдено прогоном на эмуляторе, этап 5 недели 10).
+  ///
+  /// Задержка в один кадр здесь ничего не стоит: экран и так перерисовывается
+  /// этим же кадром, а замок доезжает следующим.
+  void _notifyExpired() {
+    final onExpired = widget.onExpired;
+    if (onExpired == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) onExpired();
+    });
   }
 }
 
