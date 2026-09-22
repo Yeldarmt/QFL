@@ -278,14 +278,6 @@
       }
     }
   },
-  "fantasyPlayerSelected": "{name} выбран",
-  "@fantasyPlayerSelected": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
   "fantasyPickTitle": "Выбор игрока",
   "@fantasyPickTitle": {
     "description": "Заголовок листа выбора игрока, открытого с пустого места на поле. Без амплуа в тексте: лист всегда открыт для одной линии, и её подпись стоит строкой ниже."
@@ -1051,5 +1043,26 @@
   "updateRequiredAction": "Обновить",
   "@updateRequiredAction": {
     "description": "Кнопка перехода в магазин приложений. Показывается, только когда бэкенд отдал адрес."
-  }
+  },
+  "fantasyPanelSubtitle": "{position}, {club}",
+  "@fantasyPanelSubtitle": {
+    "placeholders": {
+      "position": {
+        "type": "String"
+      },
+      "club": {
+        "type": "String"
+      }
+    }
+  },
+  "fantasyPanelPriceLabel": "Цена",
+  "fantasyPanelSwapPlaces": "Поменять местами",
+  "fantasyPanelFullProfile": "Полный профиль",
+  "fantasyPanelFormTitle": "Прошедшие туры",
+  "fantasyPanelFixturesTitle": "Ближайшие матчи",
+  "fantasyPanelNoForm": "Сыгранных туров ещё нет",
+  "fantasyPanelNoFixtures": "Ближайшие матчи неизвестны",
+  "fantasyPanelNoMatch": "Матча нет",
+  "fantasyPanelAvailabilityUnknown": "Сведений о готовности нет",
+  "fantasyPanelNoSeriesData": "Данных серии по игроку пока нет"
 }

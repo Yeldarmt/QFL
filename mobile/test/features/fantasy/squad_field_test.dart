@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qfl/api/export.dart';
 import 'package:qfl/core/config/config_provider.dart';
 import 'package:qfl/core/theme/app_theme.dart';
+import 'package:qfl/core/widgets/armband.dart';
 import 'package:qfl/core/widgets/club_kit.dart';
 import 'package:qfl/features/fantasy/data/round_opponents.dart';
 import 'package:qfl/features/fantasy/data/squad_layout.dart';
@@ -276,6 +277,42 @@ void main() {
     expect(captain.label, contains('Капитан'));
   });
 
+  testWidgets('повязка стоит В углу плитки с формой, а не строкой под ней', (
+    tester,
+  ) async {
+    // Требование с приёмки этапа 3 недели 10, как в FPL (`17.14.40.jpg`).
+    // Не только вид: строка бейджей под отделкой занимала около 48 точек, из-за
+    // которых с холста шеринга ушёл соперник, — и вернулся он ровно с её
+    // уходом.
+    await _phone(tester);
+    await tester.pumpWidget(
+      _wrap(SquadField(layout: SquadLayout.of(_squad()), isLocked: false)),
+    );
+    await tester.pumpAndSettle();
+
+    final armband = find.descendant(
+      of: find.ancestor(
+        of: find.text('Нөмір11'),
+        matching: find.byType(SquadSlot),
+      ),
+      matching: find.byType(Armband),
+    );
+    expect(armband, findsOneWidget);
+
+    // Повязка лежит НАД картинкой формы, а не под фамилией: у общего предка
+    // это `Stack`, и внутри него стоит `ClubKit`.
+    final stack = find
+        .ancestor(of: armband, matching: find.byType(Stack))
+        .first;
+    expect(
+      find.descendant(of: stack, matching: find.byType(ClubKit)),
+      findsOneWidget,
+    );
+    // Обводка — чтобы жёлтая повязка не пропала на жёлтой форме «Кайрата»:
+    // цвет повязки и есть фирменный цвет приложения.
+    expect(tester.widget<Armband>(armband).onKit, isTrue);
+  });
+
   testWidgets('очередь замены звучит словом, а не одной цифрой', (
     tester,
   ) async {
@@ -330,7 +367,9 @@ void main() {
     final kits = tester.widgetList<ClubKit>(find.byType(ClubKit));
     expect(kits, hasLength(15), reason: 'по форме на каждого из пятнадцати');
     expect(
-      kits.every((kit) => kit.imageUrl == 'https://example.test/kit-kairat.png'),
+      kits.every(
+        (kit) => kit.imageUrl == 'https://example.test/kit-kairat.png',
+      ),
       isTrue,
     );
   });

@@ -4,7 +4,6 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qfl/api/models/token_pair.dart';
-import 'package:qfl/features/fantasy/widgets/squad_selection_bar.dart';
 
 import '../../support/app_harness.dart';
 import '../../support/fake_analytics.dart';
@@ -126,9 +125,31 @@ Map<String, Object?> _lastSquadBody(FakeBackend backend) {
   return jsonDecode(jsonEncode(data)) as Map<String, Object?>;
 }
 
+/// Подсказка начатого обмена — то, что осталось от полосы действий.
+const _swapHint = 'Ауыстыру үшін екінші ойыншыны таңдаңыз';
+
 Future<void> _tapCard(WidgetTester tester, int id) async {
   await tester.tap(_card(id));
   await tester.pumpAndSettle();
+}
+
+/// Открывает панель игрока [id] тапом по его карточке.
+Future<void> _openPanel(WidgetTester tester, int id) => _tapCard(tester, id);
+
+/// Начинает обмен игрока [id] из его панели.
+///
+/// Тап по карточке теперь открывает панель, и обмен начинается её кнопкой —
+/// вторым тапом по полю он и завершается (решение 4 kickoff этапа 4 недели 10).
+Future<void> _startSwap(WidgetTester tester, int id) async {
+  await _openPanel(tester, id);
+  await tester.tap(find.widgetWithText(TextButton, 'Орнын ауыстыру'));
+  await tester.pumpAndSettle();
+}
+
+/// Меняет местами [a] и [b]: обмен из панели первого, тап по второму.
+Future<void> _swapCards(WidgetTester tester, int a, int b) async {
+  await _startSwap(tester, a);
+  await _tapCard(tester, b);
 }
 
 Future<void> _save(WidgetTester tester) async {
@@ -143,23 +164,26 @@ void main() {
     await _open(tester, _backend());
 
     expect(find.widgetWithText(FilledButton, 'Сақтау'), findsNothing);
-    expect(find.byType(SquadSelectionBar), findsNothing);
+    expect(find.text(_swapHint), findsNothing);
   });
 
-  testWidgets('два тапа меняют игроков местами и открывают сохранение', (
+  testWidgets('обмен из панели меняет игроков местами и открывает сохранение', (
     tester,
   ) async {
-    // Второй путь к перестановке рядом с перетаскиванием: он же единственный,
-    // который виден скринридеру и проверяется без жеста (решение kickoff 4b).
+    // Путь к перестановке рядом с перетаскиванием: он же единственный, который
+    // виден скринридеру и проверяется без жеста. Начинается он теперь в панели
+    // игрока — тап по карточке занят её открытием.
     final backend = _backend();
     await _open(tester, backend);
 
-    await _tapCard(tester, 12);
-    expect(find.byType(SquadSelectionBar), findsOneWidget);
-    expect(find.text('Ауыстыру үшін екінші ойыншыны таңдаңыз'), findsOneWidget);
+    await _startSwap(tester, 12);
+    // Панель закрылась, а поле сказало, чего ждёт: обмен без объяснения
+    // читался бы как «ничего не произошло».
+    expect(find.widgetWithText(TextButton, 'Орнын ауыстыру'), findsNothing);
+    expect(find.text(_swapHint), findsOneWidget);
 
     await _tapCard(tester, 9);
-    expect(find.byType(SquadSelectionBar), findsNothing);
+    expect(find.text(_swapHint), findsNothing);
 
     await _save(tester);
 
@@ -171,7 +195,7 @@ void main() {
     expect(body['vice_captain'], _vice);
   });
 
-  testWidgets('перетаскивание даёт ту же перестановку, что и два тапа', (
+  testWidgets('перетаскивание даёт ту же перестановку, что и обмен из панели', (
     tester,
   ) async {
     final backend = _backend();
@@ -202,8 +226,7 @@ void main() {
     final backend = _backend();
     await _open(tester, backend);
 
-    await _tapCard(tester, 2);
-    await _tapCard(tester, 3);
+    await _swapCards(tester, 2, 3);
 
     expect(
       find.text('Негізгі құрамда тек бір қақпашы болуы керек'),
@@ -216,7 +239,7 @@ void main() {
   testWidgets('капитаном запасного не назначить', (tester) async {
     await _open(tester, _backend());
 
-    await _tapCard(tester, 12);
+    await _openPanel(tester, 12);
 
     expect(find.text('Капитан негізгі құрамнан таңдалады'), findsOneWidget);
     final button = tester.widget<TextButton>(
@@ -231,8 +254,7 @@ void main() {
     final backend = _backend();
     await _open(tester, backend);
 
-    await _tapCard(tester, 12);
-    await _tapCard(tester, _captain);
+    await _swapCards(tester, 12, _captain);
 
     // Повязка перешла к вице, а место вице опустело: приложение не выбирает
     // за пользователя, чьи очки удвоятся.
@@ -242,7 +264,7 @@ void main() {
     );
     expect(blocked.onPressed, isNull);
 
-    await _tapCard(tester, 9);
+    await _openPanel(tester, 9);
     await tester.tap(find.widgetWithText(TextButton, 'Вице-капитан ету'));
     await tester.pumpAndSettle();
 
@@ -261,8 +283,7 @@ void main() {
     await _open(tester, backend);
     final reads = backend.requestsTo(_myTeamPath);
 
-    await _tapCard(tester, 12);
-    await _tapCard(tester, 9);
+    await _swapCards(tester, 12, 9);
     await _save(tester);
 
     expect(find.text('Құрам сақталды'), findsOneWidget);
@@ -281,8 +302,7 @@ void main() {
     final analytics = FakeAnalytics();
     await _open(tester, _backend(transfers: 2, cost: 4), analytics: analytics);
 
-    await _tapCard(tester, 12);
-    await _tapCard(tester, 9);
+    await _swapCards(tester, 12, 9);
     await _save(tester);
 
     expect(
@@ -302,8 +322,7 @@ void main() {
     final analytics = FakeAnalytics();
     await _open(tester, _backend(), analytics: analytics);
 
-    await _tapCard(tester, 12);
-    await _tapCard(tester, 9);
+    await _swapCards(tester, 12, 9);
     await _save(tester);
 
     expect(analytics.countOf('squad_saved'), 1);
@@ -318,8 +337,7 @@ void main() {
       ..sequences[_squadPath] = [_refusal('round_locked')];
     await _open(tester, backend);
 
-    await _tapCard(tester, 12);
-    await _tapCard(tester, 9);
+    await _swapCards(tester, 12, 9);
     await _save(tester);
 
     expect(find.text('Дедлайн өтті: тур құрамы бекітілді'), findsOneWidget);
@@ -327,10 +345,14 @@ void main() {
     expect(find.text('Өзгерістер сақталмады'), findsOneWidget);
     expect(find.text('Тур жабылды'), findsOneWidget);
 
-    // Экран в режиме чтения: касание больше не выбирает игрока, и второго
-    // отказа сервером человек не получает.
+    // Экран в режиме чтения, но панель открывается и здесь: после дедлайна
+    // цена, форма и календарь нужнее всего — по ним выбирают состав
+    // следующего тура (решение 3 kickoff этапа 4 недели 10). Правки в ней нет
+    // вовсе, и второго отказа сервером человек не получает.
     await _tapCard(tester, 15);
-    expect(find.byType(SquadSelectionBar), findsNothing);
+    expect(find.widgetWithText(TextButton, 'Капитан ету'), findsNothing);
+    expect(find.widgetWithText(TextButton, 'Орнын ауыстыру'), findsNothing);
+    expect(find.text(_swapHint), findsNothing);
     expect(backend.requestsTo(_squadPath), 1);
   });
 
@@ -344,14 +366,12 @@ void main() {
       ..sequences[_squadPath] = [_refusal('budget_exceeded')];
     await _open(tester, backend);
 
-    await _tapCard(tester, 12);
-    await _tapCard(tester, 9);
+    await _swapCards(tester, 12, 9);
     await _save(tester);
     expect(find.text('Өзгерістер сақталмады'), findsOneWidget);
 
     // Возврат той же перестановки делает состав снова серверным.
-    await _tapCard(tester, 9);
-    await _tapCard(tester, 12);
+    await _swapCards(tester, 9, 12);
 
     expect(find.text('Өзгерістер сақталмады'), findsNothing);
     expect(find.widgetWithText(FilledButton, 'Сақтау'), findsNothing);
@@ -361,8 +381,7 @@ void main() {
     final backend = _backend()..delay = const Duration(milliseconds: 200);
     await _open(tester, backend);
 
-    await _tapCard(tester, 12);
-    await _tapCard(tester, 9);
+    await _swapCards(tester, 12, 9);
     await tester.tap(find.widgetWithText(FilledButton, 'Сақтау'));
     await tester.pump();
     // Кнопка на время запроса недоступна: двойной тап по «сохранить» — самый
@@ -378,8 +397,7 @@ void main() {
   ) async {
     await _open(tester, _backend());
 
-    await _tapCard(tester, 12);
-    await _tapCard(tester, 9);
+    await _swapCards(tester, 12, 9);
     await tester.tap(find.text('Матчтар').last);
     await tester.pumpAndSettle();
 

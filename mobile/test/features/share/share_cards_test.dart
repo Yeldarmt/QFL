@@ -70,6 +70,19 @@ final _opponents = RoundOpponents.of(
   clubs: const [_astana],
 );
 
+/// Сдвоенный тур: «Кайрат» играет с «Астаной» дважды — дома и в гостях.
+///
+/// Самый высокий случай карточки: соперников двое, и второй переносится под
+/// первого. Холст обязан выдержать именно его — он и решал судьбу строки
+/// соперника на этапах 3 и 4.
+final _doubleOpponents = RoundOpponents.of(
+  fixtures: const [
+    RoundFixture(id: 1, home: 2, away: 1),
+    RoundFixture(id: 2, home: 1, away: 2),
+  ],
+  clubs: const [_astana],
+);
+
 SquadPlayer _row(int id, {required bool starter, int? benchOrder}) =>
     SquadPlayer(
       player: _player(id),
@@ -148,7 +161,9 @@ Widget _wrap(
     locale: const Locale('kk'),
     localizationsDelegates: AppL10n.localizationsDelegates,
     supportedLocales: AppL10n.supportedLocales,
-    home: Center(child: SizedBox.fromSize(size: shareCardSize, child: card)),
+    home: Center(
+      child: SizedBox.fromSize(size: shareCardSize, child: card),
+    ),
   ),
 );
 
@@ -242,22 +257,37 @@ void main() {
       expect(kits.every((kit) => kit.isRasterized), isTrue);
     });
 
-    testWidgets('соперник тура на холст не выносится и не ломает его', (
+    testWidgets('соперник тура вернулся на холст и не ломает его', (
       tester,
     ) async {
-      // Холст обязан повторять экран, и соперника на нём хотелось (решение 4
-      // kickoff этапа 3 недели 10) — но 450 точек на четыре линии были впритык
-      // ещё до второй строки текста: с ней холст переполнялся на 48 точек.
-      // Замер и решил: на карточке шеринга строки соперника нет. Ужать её было
-      // чем, но сдвоенный тур, где соперников двое, ломал бы картинку снова —
-      // уже у пользователя, и уже не в тесте.
+      // Перемер этапа 4 недели 10. На этапе 3 строка соперника переполняла
+      // холст на 48 точек, и её убрали; повязки тогда стояли строкой под
+      // отделкой. Они уехали в угол плитки — строка ушла целиком, и с ней
+      // переполнение упало до 4,2 точки, а с ужатыми до нуля вертикальными
+      // полями компактной карточки исчезло совсем.
       await tester.pumpWidget(_wrap(_squadCard(opponents: _opponents)));
 
       expect(tester.takeException(), isNull);
-      expect(find.text('АСТ (Қ)'), findsNothing);
-      // Форма при этом на холсте есть: этап отдал строку соперника, а не
-      // картинку, ради которой всё и затевалось.
+      expect(find.text('АСТ (Қ)'), findsNWidgets(11));
       expect(find.byType(ClubKit), findsNWidgets(11));
+    });
+
+    testWidgets('сдвоенный тур холст не подписывает и не ломает', (
+      tester,
+    ) async {
+      // Тот самый случай, ради которого строку и не возвращали на этапе 3: в
+      // сдвоенном туре соперников двое, второй переносится под первого и
+      // добавляет 28 точек, которых на холсте нет. Холст обходится без
+      // подписи — показать один матч из двух значило бы соврать о туре.
+      await tester.pumpWidget(_wrap(_squadCard(opponents: _doubleOpponents)));
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('АСТ (Қ)'), findsNothing);
+      expect(find.text('АСТ (Ү)'), findsNothing);
+      // Форма и фамилии при этом на месте: холст не потерял ничего, кроме
+      // строки, которая в него не помещается.
+      expect(find.byType(ClubKit), findsNWidgets(11));
+      expect(find.text('Нөмір11'), findsOneWidget);
     });
 
     testWidgets('игрок без клуба остаётся читаемым, а не пустым местом', (

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qfl/api/export.dart';
 import 'package:qfl/core/analytics/analytics_event.dart';
@@ -8,7 +9,9 @@ import 'package:qfl/core/api/retry_policy.dart';
 import 'package:qfl/core/auth/session_providers.dart';
 import 'package:qfl/features/catalog/catalog_providers.dart';
 import 'package:qfl/features/fantasy/data/my_team_repository.dart';
+import 'package:qfl/features/fantasy/data/player_calendar.dart';
 import 'package:qfl/features/fantasy/data/round_opponents.dart';
+import 'package:qfl/features/fantasy/price_list_providers.dart';
 
 /// Репозиторий моей команды.
 final myTeamRepositoryProvider = Provider<MyTeamRepository>(
@@ -45,6 +48,67 @@ final roundOpponentsProvider = Provider<RoundOpponents>((ref) {
     clubs: ref.watch(teamsProvider).value?.value ?? const <Team>[],
   );
 });
+
+/// Календарь игрока панели: форма по турам с соперниками и ближайшие матчи.
+///
+/// Семейством по игроку, а не полем панели: собирается он из трёх ответов
+/// (серия с турами, справочник клубов, прайс-лист), и собирать их в виджете
+/// значило бы завести бизнес-логику в нём (§11).
+///
+/// Без `autoDispose`, как `pricesProvider` и остальные семейства фичи: ключ
+/// остаётся на каждого просмотренного в панели игрока до конца сеанса. Это
+/// осознанно и дёшево — календарь считается из уже загруженных ответов и
+/// хранит два коротких списка, — но семейство себя НЕ чистит, и городить
+/// исключение из конвенции ради двух списков не стоит.
+///
+/// Клуб берётся из ключа, а не из справочника игрока: в составе он
+/// замороженный, серии (`SquadPlayer.club`), и прошлые туры игрок играл за
+/// него.
+// Тип семейства (`ProviderFamily`) параметризован иначе, чем сам провайдер, и
+// написанный слева он превращает результат в `dynamic` — параметры заданы
+// справа, как у `pricesProvider`.
+// ignore: specify_nonobvious_property_types
+final playerCalendarProvider =
+    Provider.family<PlayerCalendar, PlayerCalendarKey>((ref, key) {
+      final series = ref.watch(fantasySeriesProvider).value?.value;
+      if (series == null) return PlayerCalendar.empty;
+
+      return PlayerCalendar.of(
+        rounds: series.rounds,
+        clubs: ref.watch(teamsProvider).value?.value ?? const <Team>[],
+        clubId: key.clubId,
+        price: ref.watch(priceCatalogProvider)[key.playerId],
+        // Открытый тур берётся у СЕРИИ, а не у моей команды: туром команды
+        // может быть унаследованный прошлый, и «ближайшие» тогда начались бы
+        // с того, который уже сыгран.
+        currentRound: series.currentRound?.round,
+      );
+    });
+
+/// Кого показывает панель: игрок и его замороженный клуб.
+///
+/// Отдельным типом, а не парой чисел: ключ семейства сравнивается по
+/// значению, и запись из двух `int?` в этом месте читалась бы как координаты.
+@immutable
+class PlayerCalendarKey {
+  /// Создаёт ключ календаря.
+  const PlayerCalendarKey({required this.playerId, required this.clubId});
+
+  /// Игрок, чью форму показывает панель.
+  final int playerId;
+
+  /// Его клуб в этой серии; `null` — справочник оставил игрока без клуба.
+  final int? clubId;
+
+  @override
+  bool operator ==(Object other) =>
+      other is PlayerCalendarKey &&
+      other.playerId == playerId &&
+      other.clubId == clubId;
+
+  @override
+  int get hashCode => Object.hash(playerId, clubId);
+}
 
 /// Загрузка и заведение команды. Логика здесь, а не в виджете (§11).
 class MyTeamController extends AsyncNotifier<MyTeam?> {
@@ -122,7 +186,9 @@ class MyTeamController extends AsyncNotifier<MyTeam?> {
   /// потерей состава ради сообщения о фишке.
   Future<void> playChip(ChipEnum chip) async {
     final team = await ref.read(myTeamRepositoryProvider).playChip(chip);
-    ref.read(analyticsProvider).send(
+    ref
+        .read(analyticsProvider)
+        .send(
           AnalyticsEvent.chipUsed(
             // `json` фишки, а не её имя в Dart: в отчёте оно должно совпадать
             // с кодом контракта, по которому фишку узнают на бэкенде.

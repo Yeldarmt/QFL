@@ -17,31 +17,31 @@ import 'package:qfl/features/fantasy/data/squad_layout.dart';
 import 'package:qfl/features/fantasy/data/squad_problem_label.dart';
 import 'package:qfl/l10n/app_l10n.dart';
 
-/// Правка состава: что выделено на поле и что делать с жестами.
+/// Правка состава: кто ждёт пары для обмена и что делать с перетаскиванием.
 ///
-/// Отдельный объект, а не пять параметров поля: `null` вместо него — это и
-/// есть режим чтения, и одна проверка на `null` честнее пяти согласованных
+/// Отдельный объект, а не четыре параметра поля: `null` вместо него — это и
+/// есть режим чтения, и одна проверка на `null` честнее четырёх согласованных
 /// между собой флагов.
+///
+/// Тапа здесь больше нет: с этапа 4 недели 10 тап открывает панель игрока и
+/// живёт на самом поле (`SquadField.onPlayer`) — панель открывается и на
+/// закрытом туре, когда правки нет вовсе.
 @immutable
 class SquadEditing {
   /// Создаёт режим правки.
   const SquadEditing({
     required this.selectedId,
     required this.canSwap,
-    required this.onTap,
     required this.onSwap,
   });
 
-  /// Выбранный тапом игрок; `null` — не выбран никто.
+  /// Игрок, которому ищут пару для обмена; `null` — обмен не начат.
   final int? selectedId;
 
   /// Можно ли менять местами этих двоих.
   final bool Function(int a, int b) canSwap;
 
-  /// Тап по игроку: выбрать его или обменять с уже выбранным.
-  final void Function(int playerId) onTap;
-
-  /// Перетаскивание завершилось обменом двух игроков.
+  /// Перетаскивание или второй тап завершились обменом двух игроков.
   final void Function(int a, int b) onSwap;
 }
 
@@ -57,6 +57,7 @@ class SquadField extends StatelessWidget {
     required this.layout,
     required this.isLocked,
     this.opponents = RoundOpponents.empty,
+    this.onPlayer,
     this.editing,
     this.problem,
     this.isSaveRefused = false,
@@ -77,6 +78,14 @@ class SquadField extends StatelessWidget {
 
   /// Дедлайн тура прошёл: состав уже зафиксирован.
   final bool isLocked;
+
+  /// Тап по карточке игрока; `null` — карточка не нажимается.
+  ///
+  /// Отдельно от [editing], а не внутри него: панель игрока открывается и на
+  /// закрытом туре, где правки нет вовсе (решение 3 kickoff этапа 4 недели
+  /// 10), — а во время обмена тот же тап выбирает второго игрока. Что именно
+  /// значит тап, решает экран: поле о начатом обмене знает только выделением.
+  final void Function(SquadPlayer player)? onPlayer;
 
   /// Правка состава; `null` — поле только показывает.
   final SquadEditing? editing;
@@ -165,7 +174,7 @@ class SquadField extends StatelessWidget {
       isViceCaptain: layout.viceCaptainId == id,
       benchOrder: benchOrder,
       highlight: highlight,
-      onTap: editing == null ? null : () => editing.onTap(id),
+      onTap: onPlayer == null ? null : () => onPlayer!(player),
       width: width,
     );
 
@@ -706,10 +715,17 @@ class SquadSlot extends StatelessWidget {
 /// высоту: она заняла место, освободившееся от фото. Лицо игрока при этом не
 /// потеряно — его показывает панель игрока, куда ведёт тап по карточке.
 ///
-/// Повязка и номер замены живут НИЖЕ полосы отделки, на цвете темы, а не на
-/// заливке: клубный цвет произволен, и бейдж поверх него пришлось бы красить
-/// от фона так же, как фамилию, — а повязка обязана читаться одинаково у всех
-/// пятнадцати карточек, иначе она перестаёт быть знаком.
+/// Повязка и номер замены стоят В УГЛАХ плитки с формой, поверх картинки, как
+/// в FPL (`17.14.40.jpg`, требование с приёмки этапа 3 недели 10): повязка
+/// справа сверху, очередь автозамены — слева, в противоположном углу. Строки
+/// под отделкой, где они жили раньше, больше нет ни у одной карточки — и это
+/// не только вид: она занимала около 48 точек высоты, из-за которых с холста
+/// шеринга ушёл соперник.
+///
+/// Читаемость поверх произвольного клубного цвета держит сам бейдж, а не место
+/// под ним: `Armband.onKit` обводит заливку контуром, иначе жёлтая повязка на
+/// жёлтой форме «Кайрата» пропала бы — цвет повязки и есть фирменный цвет
+/// приложения (`AppColors.accent`).
 class _FilledSlot extends StatelessWidget {
   const _FilledSlot({
     required this.player,
@@ -749,21 +765,52 @@ class _FilledSlot extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        ClubKit(
-          // Клуб замороженный, серии: карточка красится формой того клуба, за
-          // который игрок заявлен в этом составе, а не текущего из
-          // справочника (`SquadPlayer.club`).
-          imageUrl: player.club?.kitImageUrl ?? '',
-          color: kit,
-          // От ширины карточки, а не числом: на холсте шеринга место
-          // считается от холста и бывает уже 96 (пятеро защитников в
-          // 312 точек), и фиксированная футболка вылезла бы за карточку.
-          height:
-              width *
-              (isCompact
-                  ? AppSizes.squadSlotKitRatioCompact
-                  : AppSizes.squadSlotKitRatio),
-          isRasterized: isRasterized,
+        Stack(
+          children: [
+            ClubKit(
+              // Клуб замороженный, серии: карточка красится формой того клуба,
+              // за который игрок заявлен в этом составе, а не текущего из
+              // справочника (`SquadPlayer.club`).
+              imageUrl: player.club?.kitImageUrl ?? '',
+              color: kit,
+              // От ширины карточки, а не числом: на холсте шеринга место
+              // считается от холста и бывает уже 96 (пятеро защитников в
+              // 312 точек), и фиксированная футболка вылезла бы за карточку.
+              height:
+                  width *
+                  (isCompact
+                      ? AppSizes.squadSlotKitRatioCompact
+                      : AppSizes.squadSlotKitRatio),
+              isRasterized: isRasterized,
+            ),
+            // Повязка и очередь замены показываются обе, а не одна вместо
+            // другой: в несохранённом составе повязка может оказаться на
+            // запасном (правка идёт до проверки схемы), и спрятать очередь
+            // значило бы скрыть, каким по счёту он выйдет. Углы разные,
+            // поэтому они не спорят за одно место.
+            if (isCaptain || isViceCaptain)
+              Positioned(
+                top: AppSpacing.xs,
+                right: AppSpacing.xs,
+                child: isCaptain
+                    ? const _CaptainArmband()
+                    : const _ViceCaptainArmband(),
+              ),
+            if (benchOrder != null)
+              Positioned(
+                top: AppSpacing.xs,
+                left: AppSpacing.xs,
+                // Цифра на карточке, слово — скринридеру: «2» вслух не
+                // говорит ничего, а очередь автозамен — правило, а не
+                // украшение.
+                child: Semantics(
+                  label: l10n.fantasyBenchOrderSemantics(benchOrder),
+                  child: ExcludeSemantics(
+                    child: _BenchOrderMark(order: benchOrder),
+                  ),
+                ),
+              ),
+          ],
         ),
         Container(
           width: double.infinity,
@@ -804,17 +851,22 @@ class _FilledSlot extends StatelessWidget {
         // недосмотру: и «матча в туре нет», и «справочник не доехал» — это
         // отсутствие строки, а не скобка без названия.
         //
-        // На холсте шеринга строки соперника НЕТ, и это замер, а не вкус: она
-        // переполняла холст на 48 точек (450 на четыре линии были впритык ещё
-        // до второй строки текста, тест «соперник не ломает холст»). Ужать её
-        // было чем, но тогда сдвоенный тур, где соперников двое, ломал бы
-        // картинку снова — уже у пользователя. Решение 4 kickoff этапа 3
-        // недели 10 такой исход предусматривало.
-        if (!isCompact && opponents.isNotEmpty)
+        // На холсте шеринга строка ВЕРНУЛАСЬ, и это перемер этапа 4 недели 10,
+        // а не смена вкуса. Три числа одного и того же теста: со строкой
+        // бейджей под отделкой холст переполнялся на 48 точек (этап 3), после
+        // переезда повязок в угол плитки — на 4,2, а с нулевыми вертикальными
+        // полями компактной карточки не переполняется вовсе.
+        //
+        // СДВОЕННЫЙ тур — исключение, и тоже по замеру: второй соперник
+        // переносится под первого и добавляет 28 точек, которых на холсте нет.
+        // Холст тогда обходится без подписи — ровно как без справочника. Ужать
+        // строку до одной, показав один матч из двух, нельзя: это было бы
+        // враньё о туре, а не экономия места.
+        if (opponents.isNotEmpty && !(isCompact && opponents.length > 1))
           Padding(
-            padding: const EdgeInsets.symmetric(
+            padding: EdgeInsets.symmetric(
               horizontal: AppSpacing.xs,
-              vertical: AppSpacing.xs,
+              vertical: isCompact ? 0 : AppSpacing.xs,
             ),
             // `Wrap`, а не `Text`: в сдвоенном туре соперников двое, и второй
             // переносится под первого сам — на 96 точках два матча в строку
@@ -841,37 +893,6 @@ class _FilledSlot extends StatelessWidget {
               ],
             ),
           ),
-        // Повязка и очередь замены показываются обе, а не одна вместо
-        // другой: в несохранённом составе повязка может оказаться на
-        // запасном (правка идёт до проверки схемы), и спрятать очередь
-        // значило бы скрыть, каким по счёту он выйдет.
-        if (isCaptain || isViceCaptain || benchOrder != null)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-            child: Wrap(
-              alignment: WrapAlignment.center,
-              spacing: AppSpacing.xs,
-              children: [
-                if (isCaptain)
-                  const _CaptainArmband()
-                else if (isViceCaptain)
-                  const _ViceCaptainArmband(),
-                if (benchOrder != null)
-                  // Цифра на карточке, слово — скринридеру: «2» вслух не
-                  // говорит ничего, а очередь автозамен — правило, а не
-                  // украшение.
-                  Semantics(
-                    label: l10n.fantasyBenchOrderSemantics(benchOrder),
-                    child: ExcludeSemantics(
-                      child: Text(
-                        '$benchOrder',
-                        style: theme.textTheme.labelSmall,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
       ],
     );
   }
@@ -884,7 +905,11 @@ class _CaptainArmband extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppL10n.of(context);
-    return Armband(short: l10n.fantasyCaptainShort, full: l10n.fantasyCaptain);
+    return Armband(
+      short: l10n.fantasyCaptainShort,
+      full: l10n.fantasyCaptain,
+      onKit: true,
+    );
   }
 }
 
@@ -898,6 +923,38 @@ class _ViceCaptainArmband extends StatelessWidget {
     return Armband(
       short: l10n.fantasyViceCaptainShort,
       full: l10n.fantasyViceCaptain,
+      onKit: true,
+    );
+  }
+}
+
+/// Очередь автозамены цифрой в углу плитки.
+///
+/// Своя заливка, а не голая цифра: она стоит поверх формы, и число, покрашенное
+/// от темы, на светлой футболке пропало бы — та же причина, по которой повязка
+/// рядом получила контур. Форма у знака при этом другая, круг против
+/// прямоугольника повязки: очередь и повязка стоят в противоположных углах
+/// одной плитки, и различаться им лучше не только местом.
+class _BenchOrderMark extends StatelessWidget {
+  const _BenchOrderMark({required this.order});
+
+  /// Каким по счёту выйдет на замену.
+  final int order;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Container(
+      alignment: Alignment.center,
+      width: AppSizes.squadSlotMark,
+      height: AppSizes.squadSlotMark,
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest,
+        shape: BoxShape.circle,
+        border: Border.all(color: theme.colorScheme.onSurfaceVariant),
+      ),
+      child: Text('$order', style: theme.textTheme.labelSmall),
     );
   }
 }
