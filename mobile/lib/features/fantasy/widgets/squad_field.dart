@@ -683,7 +683,7 @@ class SquadSlot extends StatelessWidget {
     // Заливка — цвет формы клуба, и он приходит непустым всегда: цепочку
     // «форма → фирменный цвет → нейтральный» разрешает бэкенд (§4.1, этап 4).
     // Свободное место клуба не имеет вовсе и остаётся на цвете темы.
-    final kit = parseHexColor(club?.kitPrimaryColor);
+    final kit = clubColor(context, club?.kitPrimaryColor);
     final trim = parseHexColor(club?.kitSecondaryColor);
 
     // `Material` + `InkWell`, а не `GestureDetector`, как во всех нажимаемых
@@ -794,7 +794,7 @@ class _FilledSlot extends StatelessWidget {
 
   final SquadPlayer player;
   final List<Opponent> opponents;
-  final Color? kit;
+  final Color kit;
   final Color? trim;
   final bool isCaptain;
   final bool isViceCaptain;
@@ -808,7 +808,6 @@ class _FilledSlot extends StatelessWidget {
     final theme = Theme.of(context);
     final l10n = AppL10n.of(context);
     final benchOrder = this.benchOrder;
-    final kit = this.kit ?? theme.colorScheme.surfaceContainerHighest;
 
     // Амплуа звучит именно здесь: подписей линий на газоне больше нет
     // (решение 2 kickoff этапа 5 недели 9). Слияние узлов — на уровне

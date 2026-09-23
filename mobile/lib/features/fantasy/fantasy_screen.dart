@@ -520,7 +520,12 @@ class _SwapHint extends StatelessWidget {
     final l10n = AppL10n.of(context);
 
     return Material(
-      color: theme.colorScheme.surfaceContainerHigh,
+      // Той же ролью, что `DataAgeBanner` и `NoticeCard`: в теме
+      // `surfaceContainerHigh` и `surfaceContainerHighest` сегодня ведут на
+      // один `AppColors.surfaceRaised`, и первая же смена палитры развела бы
+      // плашки молча — репозиторий уже ловил это однажды (докстринг
+      // `NoticeCard`).
+      color: theme.colorScheme.surfaceContainerHighest,
       child: Padding(
         padding: const EdgeInsets.only(left: AppSpacing.lg),
         child: Row(
