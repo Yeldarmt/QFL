@@ -6,7 +6,6 @@ import 'package:qfl/core/api/api_exception.dart';
 import 'package:qfl/core/auth/account_guard.dart';
 import 'package:qfl/core/auth/session_providers.dart';
 import 'package:qfl/core/l10n/error_labels.dart';
-import 'package:qfl/core/money/money.dart';
 import 'package:qfl/core/router/app_routes.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
 import 'package:qfl/core/time/countdown.dart';
@@ -20,7 +19,6 @@ import 'package:qfl/features/fantasy/data/squad_draft.dart';
 import 'package:qfl/features/fantasy/data/squad_layout.dart';
 import 'package:qfl/features/fantasy/data/squad_problem_label.dart';
 import 'package:qfl/features/fantasy/my_team_providers.dart';
-import 'package:qfl/features/fantasy/price_list_providers.dart';
 import 'package:qfl/features/fantasy/squad_assembly_providers.dart';
 import 'package:qfl/features/fantasy/squad_draft_providers.dart';
 import 'package:qfl/features/fantasy/squad_summary_providers.dart';
@@ -30,6 +28,7 @@ import 'package:qfl/features/fantasy/widgets/chips_sheet.dart';
 import 'package:qfl/features/fantasy/widgets/player_panel_sheet.dart';
 import 'package:qfl/features/fantasy/widgets/player_picker_sheet.dart';
 import 'package:qfl/features/fantasy/widgets/squad_field.dart';
+import 'package:qfl/features/fantasy/widgets/squad_view_switch.dart';
 import 'package:qfl/features/fantasy/widgets/team_creation_form.dart';
 import 'package:qfl/features/fantasy/widgets/team_emblem_sheet.dart';
 import 'package:qfl/features/fantasy/widgets/team_header.dart';
@@ -57,6 +56,15 @@ class FantasyScreen extends ConsumerWidget {
         if (ref.watch(myTeamProvider).value case final team?
             when team.round != null && (team.squad?.rows.isNotEmpty ?? false))
           SquadShareButton(team: team),
+        // Вход в трансферы — из шапки, рядом с очками: это соседний экран
+        // того же состава, а не действие над ним. С поля он не открывается
+        // намеренно — на поле правят расстановку, а не покупают игроков.
+        if (ref.watch(sessionProvider))
+          IconButton(
+            onPressed: () => context.push(AppRoutes.fantasyTransfers),
+            icon: const Icon(Icons.swap_horiz),
+            tooltip: AppL10n.of(context).transfersTitle,
+          ),
         // Вход в расшифровку очков — из шапки, а не строкой в поле состава:
         // поле занято открытым туром, а очки смотрят за сыгранный, и путать
         // эти два тура на одном экране нельзя.
@@ -191,13 +199,12 @@ class _TeamState extends ConsumerState<_Team> {
           // придумать правило, которого в §4.1 нет.
           onEmblem: () => showTeamEmblemSheet(context),
           budgetLeft: ref.watch(draftBudgetLeftProvider),
-          preview: ref.watch(transferPreviewProvider),
         ),
         // Переключатель — только у собранного состава: пока тура нет, состав
         // собирается или поле пусто, списком показывать нечего. На закрытом
         // туре он остаётся: список — такое же чтение, как поле.
         if (round != null && assembly == null && !layout.isEmpty)
-          _ViewModeSwitch(
+          SquadViewSwitch(
             mode: ref.watch(squadViewModeProvider),
             onChanged: ref.read(squadViewModeProvider.notifier).show,
           ),
@@ -303,14 +310,18 @@ class _TeamState extends ConsumerState<_Team> {
       onProfile: () => context.push(AppRoutes.player(playerId)),
       actions: editable == null
           ? null
-          : PlayerPanelActions(
+          : PlayerPanelActions.squad(
               isStarter: editable.isStarter(playerId),
               onCaptain: () => _armband(playerId, captain: true),
               onViceCaptain: () => _armband(playerId, captain: false),
               // Обмен панель только начинает: второго выбирают на поле —
               // глазами, по амплуа и месту в линии.
               onSwap: () => setState(() => _selectedId = playerId),
-              onReplace: () => _replace(player),
+              // Переход, а не действие: трансфер делается на своём экране
+              // (решение kickoff этапа 1 недели 11). Панель ведёт туда, а не
+              // гасит кнопку, — иначе человек, пришедший менять игрока,
+              // упирался бы в тупик и уходил искать вход сам.
+              onTransfers: () => context.push(AppRoutes.fantasyTransfers),
             ),
     );
   }
@@ -320,26 +331,6 @@ class _TeamState extends ConsumerState<_Team> {
     final refusal = ref.read(squadDraftProvider.notifier).swap(a, b);
     setState(() => _selectedId = null);
     if (refusal != null) _tell(refusal.label(AppL10n.of(context)));
-  }
-
-  /// Открывает прайс-лист линии, чтобы поменять выбранного игрока.
-  ///
-  /// Замена, а не покупка: у собранного состава свободных мест нет, и
-  /// пришедший занимает место ушедшего — вместе с его ролью в старте или
-  /// очередью на скамейке.
-  Future<void> _replace(SquadPlayer outgoing) {
-    final notifier = ref.read(squadDraftProvider.notifier);
-    final id = outgoing.player.id;
-    setState(() => _selectedId = null);
-
-    return showPlayerPicker(
-      context,
-      position: outgoing.player.position,
-      refuse: (price) => notifier.refusalFor(price, replacing: id),
-      onPick: (price) => _tellRefusal(notifier.replace(id, price)),
-      affordable: _affordable(without: id),
-      replacing: outgoing.player.lastName,
-    );
   }
 
   /// Тап по месту на поле, пока состав собирается.
@@ -356,23 +347,10 @@ class _TeamState extends ConsumerState<_Team> {
       position: position,
       refuse: (price) => notifier.refusalFor(price, replacing: id),
       onPick: (price) => _tellRefusal(notifier.pick(price, replacing: id)),
-      affordable: _affordable(without: id),
+      affordable: ref.read(affordableProvider(id)),
       replacing: picked?.player.lastName,
       onRemove: id == null ? null : () => notifier.drop(id),
     );
-  }
-
-  /// Сколько остаётся на покупку, если [without] уйдёт из состава.
-  ///
-  /// По нему работает фильтр «по карману». `null` — прайс-лист или серия ещё
-  /// не загружены: фильтровать по неизвестному остатку значило бы спрятать
-  /// половину списка без причины.
-  Money? _affordable({int? without}) {
-    final left = ref.read(draftBudgetLeftProvider);
-    if (left == null || without == null) return left;
-
-    final price = ref.read(priceCatalogProvider)[without];
-    return price == null ? left : left + Money.parse(price.price);
   }
 
   /// Показывает причину отказа выбора; `null` — отказа не было.
@@ -443,62 +421,6 @@ class _TeamState extends ConsumerState<_Team> {
     if (round == null) return false;
     return remainingUntil(round.deadlineAt, ref.read(clockProvider)()) ==
         Duration.zero;
-  }
-}
-
-/// Переключатель представления состава: газон или список.
-///
-/// Стоит закреплённым под шапкой, а не первой строкой прокрутки, как в FPL:
-/// оба представления — прокручиваемые списки, и внутри прокрутки переключатель
-/// пришлось бы рисовать в каждом из них либо тянуть общую обёртку ради одной
-/// строки. Цена решения — сорок с небольшим точек высоты, занятых всегда
-/// (решение kickoff этапа 5 недели 10).
-///
-/// `SegmentedButton`, а не пара кнопок: роль переключателя, выбранное
-/// состояние и подпись «выбрано из двух» приезжают вместе с ним — то же, что
-/// на экране таблицы (`standings_screen.dart`).
-class _ViewModeSwitch extends StatelessWidget {
-  const _ViewModeSwitch({required this.mode, required this.onChanged});
-
-  /// Показанное сейчас представление.
-  final SquadViewMode mode;
-
-  /// Выбрано другое представление.
-  final void Function(SquadViewMode mode) onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppL10n.of(context);
-
-    return Padding(
-      // Снизу отступа нет: под переключателем начинается прокрутка состава,
-      // и своё верхнее поле она держит сама. Симметричные поля складывались с
-      // ним и отрывали переключатель от того, что он переключает, на 24 точки.
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
-        AppSpacing.sm,
-        AppSpacing.lg,
-        0,
-      ),
-      // По центру, а не во всю ширину: `Column` шапки растягивает своих детей,
-      // и сегменты разъехались бы по краям экрана, оторвавшись друг от друга.
-      child: Center(
-        child: SegmentedButton<SquadViewMode>(
-          segments: [
-            ButtonSegment(
-              value: SquadViewMode.pitch,
-              label: Text(l10n.fantasySquadViewPitch),
-            ),
-            ButtonSegment(
-              value: SquadViewMode.list,
-              label: Text(l10n.fantasySquadViewList),
-            ),
-          ],
-          selected: {mode},
-          onSelectionChanged: (selection) => onChanged(selection.first),
-        ),
-      ),
-    );
   }
 }
 

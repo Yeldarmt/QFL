@@ -304,26 +304,31 @@ void main() {
       find.widgetWithText(TextButton, 'Капитан ету'),
     );
     expect(captain.onPressed, isNull);
-    // Замена запасному доступна: трансфер к стартовому составу отношения не
-    // имеет — меняется набор пятнадцати.
-    final replace = tester.widget<TextButton>(
-      find.widgetWithText(TextButton, 'Ауыстыру'),
+    // Уход в трансферы запасному доступен: трансфер к стартовому составу
+    // отношения не имеет — меняется набор пятнадцати.
+    final transfers = tester.widget<TextButton>(
+      find.widgetWithText(TextButton, 'Трансферлерге өту'),
     );
-    expect(replace.onPressed, isNotNull);
+    expect(transfers.onPressed, isNotNull);
   });
 
-  testWidgets('замена из панели открывает прайс-лист своей линии', (
+  testWidgets('панель «Моей команды» уводит в трансферы, а не меняет игрока', (
     tester,
   ) async {
+    // Решение kickoff этапа 1 недели 11: замена уехала на свой экран целиком.
+    // Панель отсюда только ведёт туда — иначе человек, пришедший менять
+    // игрока, упирался бы в тупик.
     await _open(tester, _backend());
     await _openPanel(tester, 3);
 
-    await tester.tap(find.widgetWithText(TextButton, 'Ауыстыру'));
+    expect(find.widgetWithText(TextButton, 'Ауыстыру'), findsNothing);
+    await tester.tap(find.widgetWithText(TextButton, 'Трансферлерге өту'));
     await tester.pumpAndSettle();
 
-    // Лист открыт заменой, а не покупкой: он подписан фамилией уходящего.
-    expect(find.textContaining('Номер3'), findsWidgets);
-    expect(find.text('Қорғаушы'), findsWidgets);
+    // Пришли на экран трансферов, а не открыли прайс-лист поверх поля.
+    expect(find.text('Трансферлер'), findsWidgets);
+    expect(find.text('Бағасы'), findsOneWidget);
+    expect(find.byType(DraggableScrollableSheet), findsNothing);
   });
 
   testWidgets('«Толық профиль» уводит на экран игрока', (tester) async {

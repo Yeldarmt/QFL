@@ -11,6 +11,7 @@ import 'package:qfl/features/catalog/player_screen.dart';
 import 'package:qfl/features/catalog/team_screen.dart';
 import 'package:qfl/features/fantasy/fantasy_screen.dart';
 import 'package:qfl/features/fantasy/points_screen.dart';
+import 'package:qfl/features/fantasy/transfers_screen.dart';
 import 'package:qfl/features/leagues/join_league_screen.dart';
 import 'package:qfl/features/leagues/league_screen.dart';
 import 'package:qfl/features/leagues/leagues_screen.dart';
@@ -81,6 +82,12 @@ final routerProvider = Provider<GoRouter>((ref) {
                     // родительским в AppRoutes.fantasyPoints.
                     path: 'points',
                     builder: (context, state) => const PointsScreen(),
+                  ),
+                  GoRoute(
+                    // Относительным путём, как и очки: `go_router` склеит его
+                    // с родительским в AppRoutes.fantasyTransfers.
+                    path: 'transfers',
+                    builder: (context, state) => const TransfersScreen(),
                   ),
                 ],
               ),

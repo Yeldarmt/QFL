@@ -517,17 +517,6 @@
   "@fantasyReplacePlayer": {
     "description": "Кнопка в панели выбранного игрока: открыть прайс-лист его линии и поменять его на другого. Второй вход в выбор игрока рядом с пустым местом на поле — у собранного состава пустых мест нет."
   },
-  "fantasyTransferSummary": "{made} · {cost}",
-  "@fantasyTransferSummary": {
-    "placeholders": {
-      "made": {
-        "type": "String"
-      },
-      "cost": {
-        "type": "String"
-      }
-    }
-  },
   "ruleAppearance": "Выход на поле",
   "@ruleAppearance": {
     "description": "Правило §4.2: игрок появился на поле. Подпись машинного кода appearance."
@@ -1066,5 +1055,22 @@
   "fantasyPanelNoFixtures": "Ближайшие матчи неизвестны",
   "fantasyPanelNoMatch": "Матча нет",
   "fantasyPanelAvailabilityUnknown": "Сведений о готовности нет",
-  "fantasyPanelNoSeriesData": "Данных серии по игроку пока нет"
+  "fantasyPanelNoSeriesData": "Данных серии по игроку пока нет",
+  "transfersTitle": "Трансферы",
+  "transfersCostLabel": "Цена",
+  "transfersCostFree": "Бесплатно",
+  "transfersNoTeamTitle": "Команды ещё нет",
+  "transfersNoTeamBody": "Команда создаётся на экране «Моя команда».",
+  "transfersNoSquadTitle": "Состав ещё не собран",
+  "transfersNoSquadBody": "Чтобы делать трансферы, сначала нужно собрать состав.",
+  "transfersGoToSquad": "К составу",
+  "transfersNext": "Далее",
+  "transfersConfirmTitle": "Подтвердите трансферы",
+  "transfersLeaving": "Уходят",
+  "transfersJoining": "Приходят",
+  "transfersCostExplained": "Каждая замена сверх бесплатных стоит {penalty,plural,one{{penalty} очко}few{{penalty} очка}many{{penalty} очков}other{{penalty} очка}} и списывается в этом туре.",
+  "transfersConfirmCancel": "Отмена",
+  "transfersConfirmApply": "Подтвердить",
+  "fantasySlotPriceSemantics": "Цена: {price}",
+  "fantasyPanelGoToTransfers": "Перейти к трансферам"
 }

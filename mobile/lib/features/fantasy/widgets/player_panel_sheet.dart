@@ -17,38 +17,60 @@ import 'package:qfl/l10n/app_l10n.dart';
 
 /// Что можно сделать с игроком из его панели.
 ///
-/// Объектом, а не пятью параметрами: `null` вместо него — это и есть панель
+/// Объектом, а не набором параметров: `null` вместо него — это и есть панель
 /// только для чтения (закрытый тур), и одна проверка на `null` честнее пяти
 /// согласованных между собой флагов. Тот же приём, что у `SquadEditing`.
+///
+/// Наборов два, по экранам, и это не удобство вызова, а разные действия над
+/// одним игроком (решение kickoff этапа 1 недели 11). На «Моей команде» его
+/// можно сделать капитаном и переставить со скамейки, но НЕЛЬЗЯ заменить:
+/// трансфер уехал на свой экран целиком, и панель оттуда только ведёт туда.
+/// На экране трансферов — наоборот: замена есть, повязок и перестановок нет,
+/// их место — расстановка, а не покупка.
 @immutable
 class PlayerPanelActions {
-  /// Создаёт набор действий панели.
-  const PlayerPanelActions({
+  /// Действия на «Моей команде»: повязки, обмен местами, уход в трансферы.
+  const PlayerPanelActions.squad({
     required this.isStarter,
-    required this.onCaptain,
-    required this.onViceCaptain,
-    required this.onSwap,
-    required this.onReplace,
-  });
+    required VoidCallback this.onCaptain,
+    required VoidCallback this.onViceCaptain,
+    required VoidCallback this.onSwap,
+    required VoidCallback this.onTransfers,
+  }) : onReplace = null;
+
+  /// Действия на экране трансферов: только замена игрока.
+  const PlayerPanelActions.transfers({required VoidCallback this.onReplace})
+    : isStarter = false,
+      onCaptain = null,
+      onViceCaptain = null,
+      onSwap = null,
+      onTransfers = null;
 
   /// Игрок в стартовом составе: повязку можно дать только ему (§4.1).
+  ///
+  /// На экране трансферов всегда ложь и ни на что не влияет: повязок там нет
+  /// вовсе, а место в старте решается расстановкой на «Моей команде».
   final bool isStarter;
 
-  /// Назначить капитаном.
-  final VoidCallback onCaptain;
+  /// Назначить капитаном; `null` — экран повязок не раздаёт.
+  final VoidCallback? onCaptain;
 
-  /// Назначить вице-капитаном.
-  final VoidCallback onViceCaptain;
+  /// Назначить вице-капитаном; `null` — экран повязок не раздаёт.
+  final VoidCallback? onViceCaptain;
 
   /// Поменять местами с другим игроком состава — старт ↔ скамейка (§4.1).
   ///
   /// Панель только НАЧИНАЕТ обмен: второго выбирают на поле, потому что
   /// выбирают его глазами — по амплуа и месту в линии, а не по фамилии в
-  /// списке.
-  final VoidCallback onSwap;
+  /// списке. `null` — экран перестановок не делает.
+  final VoidCallback? onSwap;
 
-  /// Заменить его игроком из прайс-листа — трансфер (§4.1).
-  final VoidCallback onReplace;
+  /// Заменить его игроком из прайс-листа — трансфер (§4.1); `null` — экран
+  /// трансферов не делает.
+  final VoidCallback? onReplace;
+
+  /// Уйти на экран трансферов, чтобы заменить его там; `null` — мы уже там.
+  final VoidCallback? onTransfers;
 }
 
 /// Открывает панель игрока поверх поля состава (§4.1, снимок `17.17.47.jpg`).
@@ -324,7 +346,9 @@ class _Actions extends StatelessWidget {
         children: [
           // Почему кнопки повязок недоступны, сказано словами: недоступная
           // кнопка без объяснения читается как поломка, а не как правило.
-          if (!actions.isStarter)
+          // Экрана трансферов это не касается — там повязок нет вовсе, и
+          // объяснять нечего.
+          if (actions.onCaptain != null && !actions.isStarter)
             Text(
               l10n.fantasyCaptainFromStarters,
               style: Theme.of(context).textTheme.bodySmall,
@@ -332,27 +356,37 @@ class _Actions extends StatelessWidget {
           Wrap(
             spacing: AppSpacing.sm,
             children: [
-              TextButton(
-                onPressed: actions.isStarter ? close(actions.onCaptain) : null,
-                child: Text(l10n.fantasyMakeCaptain),
-              ),
-              TextButton(
-                onPressed: actions.isStarter
-                    ? close(actions.onViceCaptain)
-                    : null,
-                child: Text(l10n.fantasyMakeViceCaptain),
-              ),
+              if (actions.onCaptain case final onCaptain?)
+                TextButton(
+                  onPressed: actions.isStarter ? close(onCaptain) : null,
+                  child: Text(l10n.fantasyMakeCaptain),
+                ),
+              if (actions.onViceCaptain case final onViceCaptain?)
+                TextButton(
+                  onPressed: actions.isStarter ? close(onViceCaptain) : null,
+                  child: Text(l10n.fantasyMakeViceCaptain),
+                ),
               // Обмен местами и трансфер — разные действия, и подписи у них
               // разные во всех трёх локалях: «поменять местами» переставляет
               // своих, «заменить» приводит чужого за деньги.
-              TextButton(
-                onPressed: close(actions.onSwap),
-                child: Text(l10n.fantasyPanelSwapPlaces),
-              ),
-              TextButton(
-                onPressed: close(actions.onReplace),
-                child: Text(l10n.fantasyReplacePlayer),
-              ),
+              if (actions.onSwap case final onSwap?)
+                TextButton(
+                  onPressed: close(onSwap),
+                  child: Text(l10n.fantasyPanelSwapPlaces),
+                ),
+              if (actions.onReplace case final onReplace?)
+                TextButton(
+                  onPressed: close(onReplace),
+                  child: Text(l10n.fantasyReplacePlayer),
+                ),
+              // Не «заменить», а «перейти к трансферам»: кнопка уводит на
+              // соседний экран, и пообещать ею действие значило бы соврать о
+              // том, что случится по нажатию.
+              if (actions.onTransfers case final onTransfers?)
+                TextButton(
+                  onPressed: close(onTransfers),
+                  child: Text(l10n.fantasyPanelGoToTransfers),
+                ),
               profile,
             ],
           ),

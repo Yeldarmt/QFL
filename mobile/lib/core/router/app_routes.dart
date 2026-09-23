@@ -25,6 +25,12 @@ abstract final class AppRoutes {
   /// табу и возврат с него ведёт на «Мою команду», а не на стартовый экран.
   static const fantasyPoints = '/fantasy/points';
 
+  /// Трансферы: тот же состав с ценами и шагом подтверждения (§4.1).
+  ///
+  /// Вложенным путём в ветку фэнтези, как и очки: экран принадлежит табу, и
+  /// возврат с него ведёт на «Мою команду», а не на стартовый экран.
+  static const fantasyTransfers = '/fantasy/transfers';
+
   /// Матчи.
   static const matches = '/matches';
 

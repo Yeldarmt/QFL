@@ -517,17 +517,6 @@
   "@fantasyReplacePlayer": {
     "description": "Кнопка в панели выбранного игрока: открыть прайс-лист его линии и поменять его на другого. Второй вход в выбор игрока рядом с пустым местом на поле — у собранного состава пустых мест нет."
   },
-  "fantasyTransferSummary": "{made} · {cost}",
-  "@fantasyTransferSummary": {
-    "placeholders": {
-      "made": {
-        "type": "String"
-      },
-      "cost": {
-        "type": "String"
-      }
-    }
-  },
   "ruleAppearance": "Appearance",
   "@ruleAppearance": {
     "description": "Правило §4.2: игрок появился на поле. Подпись машинного кода appearance."
@@ -1066,5 +1055,22 @@
   "fantasyPanelNoFixtures": "Upcoming fixtures are not known yet",
   "fantasyPanelNoMatch": "No match",
   "fantasyPanelAvailabilityUnknown": "No fitness information",
-  "fantasyPanelNoSeriesData": "No series data for this player yet"
+  "fantasyPanelNoSeriesData": "No series data for this player yet",
+  "transfersTitle": "Transfers",
+  "transfersCostLabel": "Cost",
+  "transfersCostFree": "Free",
+  "transfersNoTeamTitle": "No team yet",
+  "transfersNoTeamBody": "A team is created on the My team screen.",
+  "transfersNoSquadTitle": "Squad is not complete",
+  "transfersNoSquadBody": "Pick the full squad first — a transfer swaps one player for another.",
+  "transfersGoToSquad": "Go to squad",
+  "transfersNext": "Next",
+  "transfersConfirmTitle": "Confirm transfers",
+  "transfersLeaving": "Leaving",
+  "transfersJoining": "Joining",
+  "transfersCostExplained": "Each transfer beyond the free ones costs {penalty,plural,one{{penalty} point}other{{penalty} points}} and is deducted in this round.",
+  "transfersConfirmCancel": "Cancel",
+  "transfersConfirmApply": "Confirm",
+  "fantasySlotPriceSemantics": "Price: {price}",
+  "fantasyPanelGoToTransfers": "Go to transfers"
 }
