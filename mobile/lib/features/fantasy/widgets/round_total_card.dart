@@ -17,9 +17,9 @@ import 'package:qfl/l10n/app_l10n.dart';
 /// Показывается серверный `total`, а не сумма, посчитанная здесь: он источник
 /// истины и попадает в таблицы лиг. Сходимость одного с другим держит тест
 /// бэкенда, складывающий ответ клиентской формулой.
-class RoundSummary extends StatelessWidget {
+class RoundTotalCard extends StatelessWidget {
   /// Создаёт карточку итога.
-  const RoundSummary({required this.breakdown, super.key});
+  const RoundTotalCard({required this.breakdown, super.key});
 
   /// Расшифровка тура.
   final RoundBreakdown breakdown;

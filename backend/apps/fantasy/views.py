@@ -20,6 +20,7 @@ from rest_framework.response import Response
 from apps.catalog.models import Player
 from apps.fantasy import leagues as league_services
 from apps.fantasy import price_list
+from apps.fantasy import rounds as round_services
 from apps.fantasy import series as series_selectors
 from apps.fantasy import teams as team_services
 from apps.fantasy.lineup import set_squad
@@ -41,6 +42,7 @@ from apps.fantasy.serializers import (
     MyTeamSerializer,
     PlayerPriceSerializer,
     RoundPointsSerializer,
+    RoundSummarySerializer,
     SquadUpdatedSerializer,
     SquadWriteSerializer,
     TeamNameSerializer,
@@ -381,6 +383,29 @@ def _round_by_number(series: FantasySeries, number: int) -> FantasyRound:
     if fantasy_round is None:
         raise NotFound(f"В серии нет тура {number}.", code="round_not_found")
     return fantasy_round
+
+
+class RoundSummaryView(views.APIView):
+    """Сводка тура: среднее и максимум очков по серии рядом со своим итогом (§6.3).
+
+    Отдельным путём, а не полями в расшифровке: дом фэнтези спрашивает три числа, а
+    расшифровка везёт состав, все начисления тура и его матчи — на слабой сети (§3.2) это
+    был бы ответ в десятки раз тяжелее показанного.
+
+    Своя команда здесь не требуется: сводка серии — то же публичное знание, что и таблица
+    общей лиги, и человеку, открывшему дом до сбора состава, она отвечает числами серии и
+    пустым `my_total`. Поэтому команда ищется, а не спрашивается через `own_team`, который
+    её отсутствие считает отказом.
+    """
+
+    permission_classes = (IsAuthenticated,)
+
+    @extend_schema(responses={200: RoundSummarySerializer, 401: API_ERROR, 404: API_ERROR})
+    def get(self, request: Request, round: int) -> Response:
+        series = active_series()
+        fantasy_round = _round_by_number(series, round)
+        team = team_services.team_of(request.user, series)  # type: ignore[arg-type]
+        return Response(RoundSummarySerializer(round_services.summary_of(fantasy_round, team)).data)
 
 
 class LeagueListCreateView(views.APIView):

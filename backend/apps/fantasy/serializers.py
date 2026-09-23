@@ -25,6 +25,7 @@ from apps.fantasy.models import (
     FantasyTeam,
 )
 from apps.fantasy.price_list import PriceRow
+from apps.fantasy.rounds import RoundSummary
 from apps.fantasy.teams import MyTeam, RoundPoints, RoundSquad, SquadRow
 from apps.fantasy.transfers import Chip, TransferOutcome, wildcard_available
 from apps.matches.models import Match
@@ -587,6 +588,37 @@ class RoundPointsSerializer(serializers.Serializer[RoundPoints]):
             "captain_multiplier": obj.score.captain_multiplier,
             "substitutions": obj.score.substitutions,
         }
+
+
+class RoundSummarySerializer(serializers.Serializer[RoundSummary]):
+    """Сводка тура: среднее и максимум по серии рядом со своим итогом (§6.3).
+
+    Тур здесь — номером, а не вложенным объектом, в отличие от расшифровки и «Моей команды».
+    Вложенный тур везёт с собой дедлайн, статус и пары клубов всех восьми матчей, а сводку
+    спрашивают ради трёх чисел на доме — и тур, о котором спросили, клиент к этому моменту
+    уже знает: он назвал его номером в самом запросе.
+
+    Пустые `average` и `highest` означают «итогов за тур не записано ни у кого», а не ноль:
+    ноль на доме читался бы как «все сыграли и не набрали».
+    """
+
+    round = serializers.IntegerField(source="fantasy_round.round", read_only=True)
+    average = serializers.IntegerField(
+        read_only=True,
+        allow_null=True,
+        help_text="Среднее очков за тур, округлённое до целого.",
+    )
+    highest = serializers.IntegerField(read_only=True, allow_null=True)
+    highest_team = TeamRefSerializer(read_only=True, allow_null=True)
+    my_total = serializers.IntegerField(
+        read_only=True,
+        allow_null=True,
+        help_text="Итог спрашивающего за этот тур. Пусто, если команды в серии нет.",
+    )
+    teams = serializers.IntegerField(
+        read_only=True,
+        help_text="Сколько команд вошло в выборку — тех, у кого за тур есть итог.",
+    )
 
 
 class LeagueSerializer(serializers.Serializer[LeagueCard]):

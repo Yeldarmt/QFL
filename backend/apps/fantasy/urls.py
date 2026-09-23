@@ -17,6 +17,7 @@ from apps.fantasy.views import (
     MyTeamView,
     PlayerPriceListView,
     RoundPointsView,
+    RoundSummaryView,
     SeriesCurrentView,
 )
 
@@ -27,6 +28,11 @@ urlpatterns = [
     path("my-team/squad/", MyTeamSquadView.as_view(), name="fantasy-my-team-squad"),
     path("my-team/chip/", MyTeamChipView.as_view(), name="fantasy-my-team-chip"),
     path("rounds/<int:round>/points/", RoundPointsView.as_view(), name="fantasy-round-points"),
+    path(
+        "rounds/<int:round>/summary/",
+        RoundSummaryView.as_view(),
+        name="fantasy-round-summary",
+    ),
     path("leagues/", LeagueListCreateView.as_view(), name="fantasy-leagues"),
     path("leagues/join/", LeagueJoinView.as_view(), name="fantasy-leagues-join"),
     path(

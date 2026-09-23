@@ -756,6 +756,49 @@ paths:
               schema:
                 $ref: '#/components/schemas/ApiError'
           description: ''
+  /api/v1/fantasy/rounds/{round}/summary/:
+    get:
+      operationId: v1_fantasy_rounds_summary_retrieve
+      description: |-
+        Сводка тура: среднее и максимум очков по серии рядом со своим итогом (§6.3).
+
+        Отдельным путём, а не полями в расшифровке: дом фэнтези спрашивает три числа, а
+        расшифровка везёт состав, все начисления тура и его матчи — на слабой сети (§3.2) это
+        был бы ответ в десятки раз тяжелее показанного.
+
+        Своя команда здесь не требуется: сводка серии — то же публичное знание, что и таблица
+        общей лиги, и человеку, открывшему дом до сбора состава, она отвечает числами серии и
+        пустым `my_total`. Поэтому команда ищется, а не спрашивается через `own_team`, который
+        её отсутствие считает отказом.
+      parameters:
+      - in: path
+        name: round
+        schema:
+          type: integer
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoundSummary'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
   /api/v1/fantasy/series/current/:
     get:
       operationId: v1_fantasy_series_current_retrieve
@@ -2991,6 +3034,56 @@ components:
       - team
       - total
       - transfer_cost
+    RoundSummary:
+      type: object
+      description: |-
+        Сводка тура: среднее и максимум по серии рядом со своим итогом (§6.3).
+
+        Тур здесь — номером, а не вложенным объектом, в отличие от расшифровки и «Моей команды».
+        Вложенный тур везёт с собой дедлайн, статус и пары клубов всех восьми матчей, а сводку
+        спрашивают ради трёх чисел на доме — и тур, о котором спросили, клиент к этому моменту
+        уже знает: он назвал его номером в самом запросе.
+
+        Пустые `average` и `highest` означают «итогов за тур не записано ни у кого», а не ноль:
+        ноль на доме читался бы как «все сыграли и не набрали».
+      properties:
+        round:
+          type: integer
+          readOnly: true
+        average:
+          type:
+          - integer
+          - 'null'
+          readOnly: true
+          description: Среднее очков за тур, округлённое до целого.
+        highest:
+          type:
+          - integer
+          - 'null'
+          readOnly: true
+        highest_team:
+          oneOf:
+          - $ref: '#/components/schemas/TeamRef'
+          - type: 'null'
+          readOnly: true
+        my_total:
+          type:
+          - integer
+          - 'null'
+          readOnly: true
+          description: Итог спрашивающего за этот тур. Пусто, если команды в серии
+            нет.
+        teams:
+          type: integer
+          readOnly: true
+          description: Сколько команд вошло в выборку — тех, у кого за тур есть итог.
+      required:
+      - average
+      - highest
+      - highest_team
+      - my_total
+      - round
+      - teams
     Squad:
       type: object
       description: Состав тура вместе с признаком «на этот тур состав ещё не выставляли».

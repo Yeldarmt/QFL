@@ -56,6 +56,7 @@ export 'models/reckoning.dart';
 export 'models/round.dart';
 export 'models/round_fixture.dart';
 export 'models/round_points.dart';
+export 'models/round_summary.dart';
 export 'models/squad.dart';
 export 'models/squad_player.dart';
 export 'models/squad_updated.dart';

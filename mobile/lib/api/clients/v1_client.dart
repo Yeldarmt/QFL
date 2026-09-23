@@ -32,6 +32,7 @@ import '../models/player_with_season_stats.dart';
 import '../models/position.dart';
 import '../models/round.dart';
 import '../models/round_points.dart';
+import '../models/round_summary.dart';
 import '../models/sort.dart';
 import '../models/squad_updated.dart';
 import '../models/squad_write.dart';
@@ -227,6 +228,21 @@ abstract class V1Client {
   Future<RoundPoints> v1FantasyRoundsPointsRetrieve({
     @Path('round') required int round,
     @Query('team') int? team,
+  });
+
+  /// Сводка тура: среднее и максимум очков по серии рядом со своим итогом (§6.3).
+  ///
+  /// Отдельным путём, а не полями в расшифровке: дом фэнтези спрашивает три числа, а.
+  /// расшифровка везёт состав, все начисления тура и его матчи — на слабой сети (§3.2) это.
+  /// был бы ответ в десятки раз тяжелее показанного.
+  ///
+  /// Своя команда здесь не требуется: сводка серии — то же публичное знание, что и таблица.
+  /// общей лиги, и человеку, открывшему дом до сбора состава, она отвечает числами серии и.
+  /// пустым `my_total`. Поэтому команда ищется, а не спрашивается через `own_team`, который.
+  /// её отсутствие считает отказом.
+  @GET('/api/v1/fantasy/rounds/{round}/summary/')
+  Future<RoundSummary> v1FantasyRoundsSummaryRetrieve({
+    @Path('round') required int round,
   });
 
   /// Серия, в которую играют сейчас (§6.3).

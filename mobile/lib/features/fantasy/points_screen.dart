@@ -16,7 +16,7 @@ import 'package:qfl/features/fantasy/data/round_choice.dart';
 import 'package:qfl/features/fantasy/price_list_providers.dart';
 import 'package:qfl/features/fantasy/round_points_providers.dart';
 import 'package:qfl/features/fantasy/widgets/player_points_tile.dart';
-import 'package:qfl/features/fantasy/widgets/round_summary.dart';
+import 'package:qfl/features/fantasy/widgets/round_total_card.dart';
 import 'package:qfl/features/share/round_share_button.dart';
 import 'package:qfl/l10n/app_l10n.dart';
 
@@ -198,7 +198,7 @@ class _Breakdown extends StatelessWidget {
             ),
           )
         else
-          RoundSummary(breakdown: breakdown),
+          RoundTotalCard(breakdown: breakdown),
         SectionTitle(title: l10n.pointsStarters),
         for (final (_, lines) in breakdown.starters)
           for (final line in lines) PlayerPointsTile(line: line),
