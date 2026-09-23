@@ -18,9 +18,9 @@
 
 - dev: make up                 # web(8000) + worker + beat + postgres + redis; логи — make logs
 - build: docker compose build   # для landing: cd landing && yarn build
-- lint: docker compose exec -T web sh -c "ruff check . && ruff format --check ."   # baseline: 0, 218 файлов
-- type_check: docker compose exec -T web mypy .   # baseline: 0 (замерено 2026-09-21 на main, strict, 218 файлов)
-- test: docker compose exec -T web pytest         # baseline: 928 passed (замерено 2026-09-21 на main, ~4 мин)
+- lint: docker compose exec -T web sh -c "ruff check . && ruff format --check ."   # baseline: 0, 221 файл
+- type_check: docker compose exec -T web mypy .   # baseline: 0 (замерено 2026-09-23 на main после недели 10, strict, 221 файл)
+- test: docker compose exec -T web pytest         # baseline: 950 passed (замерено 2026-09-23 на main после недели 10, ~3,5 мин)
 - migrations_check: docker compose exec -T web python manage.py makemigrations --check --dry-run
 - schema: make schema          # OpenAPI → docs/openapi.yaml, источник правды контракта
 - gen_api: make gen-api        # Dart-клиент из OpenAPI; менял сериализатор — перегенерируй в том же PR (§11)
@@ -28,15 +28,16 @@
 Per-context:
 | Контекст | lint | type_check | test | build |
 |---|---|---|---|---|
-| backend | `ruff check . && ruff format --check .` | `mypy .` (strict, baseline 0, 218 файлов) | `pytest` (baseline 928) | `docker compose build` |
+| backend | `ruff check . && ruff format --check .` | `mypy .` (strict, baseline 0, 221 файл) | `pytest` (baseline 950) | `docker compose build` |
 | landing | — (eslint в проекте нет) | `cd landing && yarn typecheck` (`vue-tsc`, baseline 0; заодно проверяет полноту трёх локалей) | — | `cd landing && yarn generate` |
-| mobile | `flutter analyze` (very_good_analysis, baseline 0 issues) | входит в analyze | `flutter test` (baseline 571 passed, 1 skipped, замерено 2026-09-21 на main) | `flutter build` |
+| mobile | `flutter analyze` (very_good_analysis, baseline 0 issues) | входит в analyze | `flutter test` (baseline 613 passed, 1 skipped, замерено 2026-09-23 на main после недели 10) | `flutter build` |
 
 Размер сборки — тоже базлайн, и он меряется руками:
 `cd mobile && flutter build apk --target-platform android-arm64 --analyze-size` →
-**27 651 416 байт (26,4 МБ)** на `main` после недели 9. Сравнивать после недель, добавляющих
-картинки или шрифты, имеет смысл разделы `assets` и `res`: медиа приезжает ссылками и в APK
-попадать не должно (§11).
+**27 716 952 байта (26,4 МБ)** на `main` после недели 10 (+64 КБ к 27 651 416 после недели 9,
+весь прирост в Dart-коде). Сравнивать после недель, добавляющих картинки или шрифты,
+имеет смысл разделы `assets` и `res`: медиа приезжает ссылками и в APK попадать не должно
+(§11).
 
 ⚠ Монорепо полиглотное: единого скрипта, покрывающего все контексты, НЕТ — прогоняй команды того контекста, который менял этап. Молчаливый пропуск здесь возможен не через топологический порядок, а через «проверил backend, а менял landing».
 
