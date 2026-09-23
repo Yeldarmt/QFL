@@ -309,7 +309,50 @@ JET, KAI, KSR, KYZ, OKZ, ORD, TOB, ULY. Латиницей и одни на вс
 - [ ] карточка шеринга несёт ту же карточку места, что и экран
 - [ ] размер сборки снят → разделы `assets` и `res` не выросли против 27 651 416 Б (медиа едет ссылками, §11)
 - [ ] `flutter test` и `pytest` → базлайны обоих контекстов не просели
-- [ ] прогон на Android (`qfl_pixel`) и iOS; визуальная часть iOS — вручную, `takeScreenshot` там отдаёт белый лист
+- [x] прогон на Android (`qfl_pixel`) — автосценарий `All tests passed`
+- [x] прогон на iOS (iPhone 17 Pro) — вручную: шеринг открывает лист с полным холстом; автосценарий этот шаг не проверяет (см. раздел выше)
+
+## Смена платформы прогона: адрес медиа переписывается, раскладка — нет
+
+Рецепт недели 10 (§ «Формы клубов на стенде») говорит повторять раскладку после смены
+`QFL_MOCK_MEDIA_BASE_URL`. На практике этого мало и делать надо другое: ссылки лежат в базе
+абсолютными, и после Android-прогона они указывают на `http://10.0.2.2:8000` — хост-алиас
+эмулятора, которого на iOS-симуляторе не существует. Формы, логотипы и фото на iOS тогда просто
+не грузятся, а выглядит это как «картинок нет», а не как «адрес чужой».
+
+Перекладывать файлы для этого не нужно — и **нельзя**: `seed_mock_media` рисует заглушки поверх
+собранных вручную фото и логотипов (грабля недели 9). Переписывается только префикс:
+
+```bash
+docker compose exec -T web python manage.py shell -c "
+from django.db.models import Value
+from django.db.models.functions import Replace
+from apps.catalog.models import Team, Player
+OLD, NEW = 'http://10.0.2.2:8000', 'http://localhost:8000'   # обратно — поменять местами
+Team.objects.filter(logo_url__startswith=OLD).update(logo_url=Replace('logo_url', Value(OLD), Value(NEW)))
+Team.objects.filter(kit_image_url__startswith=OLD).update(kit_image_url=Replace('kit_image_url', Value(OLD), Value(NEW)))
+Player.objects.filter(photo_url_avatar__startswith=OLD).update(photo_url_avatar=Replace('photo_url_avatar', Value(OLD), Value(NEW)))
+Player.objects.filter(photo_url_large__startswith=OLD).update(photo_url_large=Replace('photo_url_large', Value(OLD), Value(NEW)))
+"
+```
+
+Android ходит на `10.0.2.2:8000`, iOS-симулятор — на `localhost:8000`. После переписывания
+состав на экране надо перечитать жестом «потянуть вниз»: ссылки уже в загруженном ответе.
+
+## Шеринг на iOS: автопрогон его не проверяет
+
+Прогон `flutter drive` на iPhone 17 Pro проходит вход, сбор состава, сохранение, поле и смену
+эмблемы, а на шаге шеринга падает: подменённый канал `share_plus` за 30 секунд не вызван, и
+ошибки приложение не показывает — операция остаётся висеть. Канал у iOS и Android один
+(`dev.fluttercommunity.plus/share`, метод `share`), дело не в подмене: холст рисует
+`RepaintBoundary.toImage` (`core/share/card_renderer.dart:85`) после двух ожиданий
+`endOfFrame` — та же механика захвата кадра, которая на iOS под `integration_test` отдаёт белые
+скриншоты.
+
+**На живом iOS шеринг работает** — проверено вручную 2026-09-23 на iPhone 17 Pro: системный лист
+открывается, холст 1080×1350 несёт формы картинками, коды соперников, повязки и эмблему. То есть
+шаг относится к ручной части проверки iOS, как и визуальная сверка. На Android он же проходит
+автоматически и остаётся сторожем регрессии.
 
 ## Поправка к рецепту недели 8: имя iOS-симулятора
 
