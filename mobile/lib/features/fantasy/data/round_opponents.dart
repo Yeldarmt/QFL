@@ -1,0 +1,74 @@
+import 'package:flutter/foundation.dart';
+import 'package:qfl/api/export.dart';
+
+/// Соперник клуба в туре: с кем играет и на чьём поле.
+@immutable
+class Opponent {
+  /// Создаёт соперника.
+  const Opponent({required this.club, required this.isAway});
+
+  /// Клуб соперника — из справочника, а не из строки состава.
+  ///
+  /// Пары тура приходят идентификаторами (решение kickoff этапа 1 недели 10):
+  /// клуб соперника в ответе фэнтези не лежит вовсе, и достать его название
+  /// можно только из справочника, который клиент и так держит целиком.
+  final Team club;
+
+  /// Матч у клуба на чужом поле.
+  final bool isAway;
+}
+
+/// Соперники клубов в туре — по парам тура и справочнику клубов.
+///
+/// Чистая структура, а не разбор пар прямо в карточке: пар в туре восемь, а
+/// карточек пятнадцать, и поиск по списку на каждой из них — пятнадцать
+/// проходов по восьми парам на каждый кадр поля. Здесь это один проход и
+/// поиск по ключу.
+///
+/// Соперников у клуба СПИСОК, а не один: сдвоенный тур выражен самим списком
+/// пар (контракт этапа 1), и клуб законно встречается в нём дважды. Пустой
+/// список — тоже законное состояние: у клуба в туре матча нет.
+@immutable
+class RoundOpponents {
+  const RoundOpponents._(this._byClub);
+
+  /// Соперники по парам [fixtures] и справочнику [clubs].
+  ///
+  /// Клуб, которого нет в справочнике, соперником не становится: подписать
+  /// его нечем, а скобка без названия — не подпись. Справочник у нового
+  /// пользователя доезжает не мгновенно, и это ровно тот случай.
+  factory RoundOpponents.of({
+    required List<RoundFixture> fixtures,
+    required List<Team> clubs,
+  }) {
+    final byId = {for (final club in clubs) club.id: club};
+    final byClub = <int, List<Opponent>>{};
+
+    void add(int clubId, int opponentId, {required bool isAway}) {
+      final opponent = byId[opponentId];
+      if (opponent == null) return;
+      byClub
+          .putIfAbsent(clubId, () => <Opponent>[])
+          .add(Opponent(club: opponent, isAway: isAway));
+    }
+
+    for (final fixture in fixtures) {
+      add(fixture.home, fixture.away, isAway: false);
+      add(fixture.away, fixture.home, isAway: true);
+    }
+
+    return RoundOpponents._(byClub);
+  }
+
+  /// Тур, о котором ничего не известно: соперников нет ни у кого.
+  static const empty = RoundOpponents._(<int, List<Opponent>>{});
+
+  final Map<int, List<Opponent>> _byClub;
+
+  /// Соперники клуба [clubId] в этом туре; пусто — клуб не играет.
+  ///
+  /// `null` вместо клуба законен: игрока, которого справочник оставил без
+  /// клуба, выпускает на поле сам контракт (`SquadPlayer.club`).
+  List<Opponent> of(int? clubId) =>
+      clubId == null ? const [] : _byClub[clubId] ?? const [];
+}

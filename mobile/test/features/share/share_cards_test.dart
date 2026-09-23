@@ -4,11 +4,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qfl/api/export.dart';
 import 'package:qfl/core/config/config_provider.dart';
 import 'package:qfl/core/theme/app_theme.dart';
+import 'package:qfl/core/widgets/club_kit.dart';
 import 'package:qfl/core/widgets/club_logo.dart';
 import 'package:qfl/core/widgets/club_monogram.dart';
-import 'package:qfl/core/widgets/player_avatar.dart';
 import 'package:qfl/core/widgets/team_emblem.dart';
 import 'package:qfl/features/fantasy/data/round_breakdown.dart';
+import 'package:qfl/features/fantasy/data/round_opponents.dart';
 import 'package:qfl/features/fantasy/data/squad_layout.dart';
 import 'package:qfl/features/share/widgets/round_share_card.dart';
 import 'package:qfl/features/share/widgets/share_card.dart';
@@ -46,6 +47,40 @@ const _kairat = TeamShort(
   primaryColor: '#F5C04E',
   kitPrimaryColor: '#F5C04E',
   kitSecondaryColor: '#000000',
+  kitImageUrl: 'https://example.test/kit-kairat.png',
+);
+
+/// Клуб справочника: из него холст берёт название соперника.
+const _astana = Team(
+  id: 2,
+  name: 'Астана',
+  nameRu: 'Астана',
+  city: 'Астана',
+  logoUrl: '',
+  kitPrimaryColor: '#0EA5E9',
+  kitSecondaryColor: '#FFFFFF',
+  kitImageUrl: '',
+  stadium: null,
+  shortName: 'АСТ',
+);
+
+/// Тур, в котором «Кайрат» играет в гостях у «Астаны».
+final _opponents = RoundOpponents.of(
+  fixtures: const [RoundFixture(id: 1, home: 2, away: 1)],
+  clubs: const [_astana],
+);
+
+/// Сдвоенный тур: «Кайрат» играет с «Астаной» дважды — дома и в гостях.
+///
+/// Самый высокий случай карточки: соперников двое, и второй переносится под
+/// первого. Холст обязан выдержать именно его — он и решал судьбу строки
+/// соперника на этапах 3 и 4.
+final _doubleOpponents = RoundOpponents.of(
+  fixtures: const [
+    RoundFixture(id: 1, home: 2, away: 1),
+    RoundFixture(id: 2, home: 1, away: 2),
+  ],
+  clubs: const [_astana],
 );
 
 SquadPlayer _row(int id, {required bool starter, int? benchOrder}) =>
@@ -74,6 +109,7 @@ RoundPoints _points({int? total = 20, String? chip}) => RoundPoints(
     round: 25,
     deadlineAt: DateTime.utc(2026, 9, 8, 12),
     status: FantasyRoundStatusEnum.valueFinal,
+    fixtures: const [],
   ),
   team: const TeamRef(
     id: 7,
@@ -108,22 +144,33 @@ RoundPoints _points({int? total = 20, String? chip}) => RoundPoints(
 );
 
 /// Холст ровно того размера, которым карточка уходит в мессенджер.
-Widget _wrap(Widget card, {bool photosEnabled = true}) => ProviderScope(
-  // Рубильник фото, а не логотипов: логотипов на холсте больше нет — клуб
-  // виден цветом формы (решение 3 kickoff этапа 5 недели 9).
-  overrides: [playerPhotosEnabledProvider.overrideWithValue(photosEnabled)],
+Widget _wrap(
+  Widget card, {
+  bool photosEnabled = true,
+  bool kitsEnabled = true,
+}) => ProviderScope(
+  // Рубильник форм и фото, но не логотипов: логотипов на холсте больше нет —
+  // клуб виден формой (решение 3 kickoff этапа 5 недели 9). Фото осталось у
+  // карточки итога тура: с карточки состава оно ушло (этап 3 недели 10).
+  overrides: [
+    playerPhotosEnabledProvider.overrideWithValue(photosEnabled),
+    clubKitImagesEnabledProvider.overrideWithValue(kitsEnabled),
+  ],
   child: MaterialApp(
     theme: AppTheme.dark,
     locale: const Locale('kk'),
     localizationsDelegates: AppL10n.localizationsDelegates,
     supportedLocales: AppL10n.supportedLocales,
-    home: Center(child: SizedBox.fromSize(size: shareCardSize, child: card)),
+    home: Center(
+      child: SizedBox.fromSize(size: shareCardSize, child: card),
+    ),
   ),
 );
 
-Widget _squadCard() => SquadShareCard(
+Widget _squadCard({RoundOpponents? opponents}) => SquadShareCard(
   layout: SquadLayout.of(_squad()),
   round: 25,
+  opponents: opponents ?? RoundOpponents.empty,
   teamName: 'Менің командам',
   emblemSymbol: EmblemSymbolEnum.leopard,
   emblemColor: EmblemColorEnum.teal,
@@ -185,28 +232,62 @@ void main() {
       expect(fills, hasLength(11), reason: 'по заливке на каждого стартового');
     });
 
-    testWidgets('выключённые фото гаснут и на картинке', (tester) async {
+    testWidgets('выключённые формы гаснут и на картинке', (tester) async {
       // Тот же критерий, что был у логотипов §5.2 (R7): рубильник обязан
-      // действовать и на картинке, иначе выключенное на экранах фото ушло бы
-      // в мессенджер.
-      await tester.pumpWidget(_wrap(_squadCard(), photosEnabled: false));
+      // действовать и на картинке, иначе выключённый на экранах рендер формы
+      // — со спонсорами и букмекером на груди — ушёл бы в мессенджер.
+      await tester.pumpWidget(_wrap(_squadCard(), kitsEnabled: false));
 
       expect(find.byType(Image), findsNothing);
-      expect(find.byIcon(Icons.person), findsNWidgets(11));
+      // Карточка при этом не пустеет: место формы заливается её цветом.
+      expect(find.byType(ClubKit), findsNWidgets(11));
     });
 
-    testWidgets('фото на холсте помечено как снимаемое', (tester) async {
-      // Не косметика, а условие того, что лицо вообще попадёт в картинку: на
-      // web `PlayerAvatar` по умолчанию рисует фото HTML-элементом, а
+    testWidgets('форма на холсте помечена как снимаемая', (tester) async {
+      // Не косметика, а условие того, что футболка вообще попадёт в картинку:
+      // на web `ClubKit` по умолчанию рисует картинку HTML-элементом, а
       // платформенный слой в растр не входит
       // (`PlatformViewLayer.supportsRasterization()` = false,
       // `rendering/layer.dart:1018`) — клетка вышла бы пустой, и даже не
-      // силуэтом: виджет не отказывает, значит `errorBuilder` молчит.
+      // заливкой: виджет не отказывает, значит `errorBuilder` молчит.
       await tester.pumpWidget(_wrap(_squadCard()));
 
-      final photos = tester.widgetList<PlayerAvatar>(find.byType(PlayerAvatar));
-      expect(photos, hasLength(11));
-      expect(photos.every((photo) => photo.isRasterized), isTrue);
+      final kits = tester.widgetList<ClubKit>(find.byType(ClubKit));
+      expect(kits, hasLength(11));
+      expect(kits.every((kit) => kit.isRasterized), isTrue);
+    });
+
+    testWidgets('соперник тура вернулся на холст и не ломает его', (
+      tester,
+    ) async {
+      // Перемер этапа 4 недели 10. На этапе 3 строка соперника переполняла
+      // холст на 48 точек, и её убрали; повязки тогда стояли строкой под
+      // отделкой. Они уехали в угол плитки — строка ушла целиком, и с ней
+      // переполнение упало до 4,2 точки, а с ужатыми до нуля вертикальными
+      // полями компактной карточки исчезло совсем.
+      await tester.pumpWidget(_wrap(_squadCard(opponents: _opponents)));
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('АСТ (Қ)'), findsNWidgets(11));
+      expect(find.byType(ClubKit), findsNWidgets(11));
+    });
+
+    testWidgets('сдвоенный тур холст не подписывает и не ломает', (
+      tester,
+    ) async {
+      // Тот самый случай, ради которого строку и не возвращали на этапе 3: в
+      // сдвоенном туре соперников двое, второй переносится под первого и
+      // добавляет 28 точек, которых на холсте нет. Холст обходится без
+      // подписи — показать один матч из двух значило бы соврать о туре.
+      await tester.pumpWidget(_wrap(_squadCard(opponents: _doubleOpponents)));
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('АСТ (Қ)'), findsNothing);
+      expect(find.text('АСТ (Ү)'), findsNothing);
+      // Форма и фамилии при этом на месте: холст не потерял ничего, кроме
+      // строки, которая в него не помещается.
+      expect(find.byType(ClubKit), findsNWidgets(11));
+      expect(find.text('Нөмір11'), findsOneWidget);
     });
 
     testWidgets('игрок без клуба остаётся читаемым, а не пустым местом', (

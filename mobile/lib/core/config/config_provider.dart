@@ -83,3 +83,19 @@ final clubLogosEnabledProvider = Provider<bool>(
 final playerPhotosEnabledProvider = Provider<bool>(
   (ref) => ref.watch(configProvider).value?.value.playerPhotosEnabled ?? false,
 );
+
+/// Показывать ли картинки клубных форм на карточках состава.
+///
+/// Третий рубильник того же рода, что [clubLogosEnabledProvider] и
+/// [playerPhotosEnabledProvider], и заведён он ОТДЕЛЬНО от них намеренно
+/// (решение 1 kickoff этапа 2 недели 10): права на рендер формы отличаются и
+/// от эмблемы клуба, и от портрета игрока — на форме видны спонсоры, включая
+/// букмекеров, а это риск не только правовой, но и сторовый. Гасить его может
+/// понадобиться, не гася двух соседей.
+///
+/// Конфиг не доехал — картинок форм нет, и карточка сразу заливается цветом
+/// формы: цвета приходят непустыми всегда (§4.1), ждать ответа `/config/`
+/// полю состава не нужно.
+final clubKitImagesEnabledProvider = Provider<bool>(
+  (ref) => ref.watch(configProvider).value?.value.clubKitImagesEnabled ?? false,
+);

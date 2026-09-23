@@ -65,6 +65,7 @@ RoundPoints _round({
     round: 25,
     deadlineAt: DateTime.utc(2026, 9, 1, 12),
     status: FantasyRoundStatusEnum.valueFinal,
+    fixtures: const [],
   ),
   team: const TeamRef(
     id: 7,

@@ -5,11 +5,12 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 
 import 'fantasy_round_status_enum.dart';
+import 'round_fixture.dart';
 
 part 'fantasy_round_short.freezed.dart';
 part 'fantasy_round_short.g.dart';
 
-/// Тур серии там, где он вложен: номер, дедлайн, статус очков.
+/// Тур серии там, где он вложен: номер, дедлайн, статус очков и пары клубов.
 @Freezed()
 abstract class FantasyRoundShort with _$FantasyRoundShort {
   const factory FantasyRoundShort({
@@ -17,6 +18,7 @@ abstract class FantasyRoundShort with _$FantasyRoundShort {
     required int round,
     @JsonKey(name: 'deadline_at')
     required DateTime deadlineAt,
+    required List<RoundFixture> fixtures,
     FantasyRoundStatusEnum? status,
   }) = _FantasyRoundShort;
   

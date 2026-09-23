@@ -51,6 +51,7 @@ MyTeam _team(int id) => MyTeam(
     id: 78,
     round: 25,
     deadlineAt: DateTime.utc(2026, 9, 5),
+    fixtures: const [],
   ),
   squad: Squad(rows: _rows(), isInherited: false),
   freeTransfers: 1,

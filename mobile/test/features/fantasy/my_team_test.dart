@@ -10,6 +10,7 @@ import 'package:qfl/features/fantasy/widgets/squad_field.dart';
 import '../../support/app_harness.dart';
 import '../../support/fake_analytics.dart';
 import '../../support/fake_backend.dart';
+import '../../support/fixtures.dart';
 
 const _myTeamPath = '/api/v1/fantasy/my-team/';
 const _tokens = TokenPair(access: 'a1', refresh: 'r1');
@@ -28,22 +29,18 @@ Map<String, Object?> _player(
   int? benchOrder,
   bool captain = false,
   bool viceCaptain = false,
-}) => {
-  'player': {
-    'id': id,
-    'name': 'Игрок Номер$id',
-    'first_name': 'Игрок',
-    'last_name': 'Номер$id',
-    'photo_url_avatar': '',
-    'position': position,
-    'name_kk': '',
-    'name_en': '',
-  },
-  'is_starter': starter,
-  'bench_order': benchOrder,
-  'is_captain': captain,
-  'is_vice_captain': viceCaptain,
-};
+  Map<String, Object?>? club,
+}) => squadRow(
+  id,
+  position: position,
+  starter: starter,
+  club: club,
+  benchOrder: benchOrder,
+  captain: captain,
+  viceCaptain: viceCaptain,
+  firstName: 'Игрок',
+  lastName: 'Номер',
+);
 
 /// Ответ `GET /my-team/`.
 Map<String, Object?> _myTeam({
@@ -53,6 +50,7 @@ Map<String, Object?> _myTeam({
   bool withRound = true,
   String budgetLeft = '12.5',
   int? freeTransfers = 1,
+  List<Map<String, Object?>> fixtures = const [],
 }) => {
   'id': 7,
   'name': 'Менің командам',
@@ -62,14 +60,12 @@ Map<String, Object?> _myTeam({
   'emblem_symbol': 'shield',
   'emblem_color': 'gold',
   'round': withRound
-      ? {
-          'id': 78,
-          'round': 25,
-          'deadline_at':
-              (deadline ?? _now.add(const Duration(days: 3, hours: 4)))
-                  .toIso8601String(),
-          'status': 'upcoming',
-        }
+      ? fantasyRound(
+          deadlineAt: (deadline ?? _now.add(const Duration(days: 3, hours: 4)))
+              .toIso8601String(),
+          status: 'upcoming',
+          fixtures: fixtures,
+        )
       : null,
   'squad': squad == null ? null : {'rows': squad, 'is_inherited': inherited},
   'free_transfers': withRound ? freeTransfers : null,
@@ -273,6 +269,28 @@ void main() {
     expect(find.text('2/15'), findsOneWidget);
   });
 
+  testWidgets('соперник тура доезжает до карточки через справочник клубов', (
+    tester,
+  ) async {
+    // Сквозная проверка проводки этапа 3: тур отдаёт ПАРЫ идентификаторов,
+    // названия лежат в справочнике, и соединяет их клиент. Виджет-тесты
+    // соединения не проверяют — им соперник приходит уже разобранным.
+    await _open(
+      tester,
+      FakeBackend({
+        _myTeamPath: _myTeam(
+          squad: [
+            _player(1, position: 'GK', club: team(1, 'Қайрат')),
+          ],
+          fixtures: [roundFixture(id: 1, home: 2, away: 1)],
+        ),
+        '/api/v1/teams/': [team(2, 'Астана', shortName: 'АСТ')],
+      }),
+    );
+
+    expect(find.text('АСТ (Қ)'), findsOneWidget);
+  });
+
   testWidgets('до дедлайна больше суток — отсчёт в днях и часах', (
     tester,
   ) async {
@@ -331,6 +349,10 @@ void main() {
 
       now = _now.add(const Duration(minutes: 1));
       await tester.pump(const Duration(seconds: 1));
+      // Второй кадр: о закрытии тура отсчёт сообщает экрану ПОСЛЕ кадра, а не
+      // внутри него, — иначе дедлайн, приехавший с сервера уже прошедшим,
+      // ронял бы «Мою команду» целиком (`DeadlineCountdown._notifyExpired`).
+      await tester.pump();
 
       // Замок вытесняет плашку наследования: «если не менять, останется так»
       // после дедлайна — уже неправда.

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:qfl/api/export.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
+import 'package:qfl/features/fantasy/data/round_opponents.dart';
 import 'package:qfl/features/fantasy/data/squad_layout.dart';
 import 'package:qfl/features/fantasy/widgets/squad_field.dart';
 import 'package:qfl/features/share/widgets/share_card.dart';
@@ -23,6 +24,7 @@ class SquadShareCard extends StatelessWidget {
     required this.teamName,
     required this.emblemSymbol,
     required this.emblemColor,
+    this.opponents = RoundOpponents.empty,
     super.key,
   });
 
@@ -41,20 +43,35 @@ class SquadShareCard extends StatelessWidget {
   /// Цвет эмблемы команды.
   final EmblemColorEnum emblemColor;
 
-  /// Ссылки на фото состава — их ждёт рендерер перед снимком.
+  /// Соперники клубов в туре — та же подпись, что на поле экрана.
   ///
-  /// Незагруженная картинка попадает в растр пустым местом, а не силуэтом:
-  /// снимок делается один раз, и второго шанса дорисовать у него нет.
+  /// Холст обязан повторять экран: состав без соперников был бы уже другой
+  /// картинкой, чем та, которую человек видел, когда нажимал «поделиться».
+  final RoundOpponents opponents;
+
+  /// Ссылки на картинки состава — их ждёт рендерер перед снимком.
   ///
-  /// Только фото: логотипов на холсте больше нет — клуб виден цветом формы, а
-  /// цвет ждать не нужно, он приезжает строкой контракта. Пустые ссылки
-  /// отсеиваются: игрок без фото становится силуэтом сразу, ждать нечего.
-  Iterable<String> get imageUrls => [
-    for (final (_, players) in layout.starters)
-      for (final player in players)
-        if (player.player.photoUrlAvatar.isNotEmpty)
-          player.player.photoUrlAvatar,
-  ];
+  /// Незагруженная картинка попадает в растр пустым местом, а не заливкой
+  /// цветом формы: снимок делается один раз, и второго шанса дорисовать у
+  /// него нет.
+  ///
+  /// Ждать теперь нужно форму, а не фото: фотографии с карточки ушли, их
+  /// место заняла футболка (решение 1 kickoff этапа 3 недели 10). Цвет формы
+  /// ждать по-прежнему не нужно — он приезжает строкой контракта и непуст
+  /// всегда; логотипов на холсте нет с недели 9.
+  ///
+  /// Множеством, а не списком: §4.1 разрешает троих из одного клуба, и форма
+  /// у них одна и та же — ждать её трижды значило бы трижды её и грузить.
+  Iterable<String> get imageUrls {
+    final urls = <String>{};
+    for (final (_, players) in layout.starters) {
+      for (final player in players) {
+        final url = player.club?.kitImageUrl ?? '';
+        if (url.isNotEmpty) urls.add(url);
+      }
+    }
+    return urls;
+  }
 
   @override
   Widget build(BuildContext context) => ShareCard(
@@ -68,6 +85,7 @@ class SquadShareCard extends StatelessWidget {
         for (final (_, players) in layout.starters)
           _Line(
             players: players,
+            opponents: opponents,
             captainId: layout.captainId,
             viceCaptainId: layout.viceCaptainId,
           ),
@@ -80,11 +98,13 @@ class SquadShareCard extends StatelessWidget {
 class _Line extends StatelessWidget {
   const _Line({
     required this.players,
+    required this.opponents,
     required this.captainId,
     required this.viceCaptainId,
   });
 
   final List<SquadPlayer> players;
+  final RoundOpponents opponents;
   final int? captainId;
   final int? viceCaptainId;
 
@@ -107,6 +127,7 @@ class _Line extends StatelessWidget {
           for (final player in players)
             SquadSlot(
               player: player,
+              opponents: opponents.of(player.club?.id),
               isCaptain: player.player.id == captainId,
               isViceCaptain: player.player.id == viceCaptainId,
               width: width,

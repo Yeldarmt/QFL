@@ -33,6 +33,7 @@ void main() {
         'store_url_ios': '',
         'store_url_android': '',
         'club_logos_enabled': false,
+        'club_kit_images_enabled': false,
         'player_photos_enabled': false,
         'languages': ['kk'],
         'default_language': 'kk',

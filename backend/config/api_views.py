@@ -33,6 +33,7 @@ class ConfigView(views.APIView):
                 "store_url_android": serializers.CharField(allow_blank=True),
                 "club_logos_enabled": serializers.BooleanField(),
                 "player_photos_enabled": serializers.BooleanField(),
+                "club_kit_images_enabled": serializers.BooleanField(),
                 "languages": serializers.ListField(child=serializers.CharField()),
                 "default_language": serializers.CharField(),
                 "timezone": serializers.CharField(),
@@ -60,6 +61,9 @@ class ConfigView(views.APIView):
                 # Фото игроков — своим флагом, не общим с логотипами: права на портрет
                 # человека и на эмблему клуба разные, и гасить их может понадобиться порознь.
                 "player_photos_enabled": settings.QFL_PLAYER_PHOTOS_ENABLED,
+                # Картинки формы — третьим флагом: на рендерах спонсоры, включая букмекера,
+                # и права на них отдельные от эмблем и портретов (§5.2, §12).
+                "club_kit_images_enabled": settings.QFL_CLUB_KIT_IMAGES_ENABLED,
                 "languages": [code for code, _ in settings.LANGUAGES],
                 "default_language": settings.LANGUAGE_CODE,
                 "timezone": settings.TIME_ZONE,

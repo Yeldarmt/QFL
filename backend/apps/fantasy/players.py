@@ -89,15 +89,24 @@ def form_rounds(series: FantasySeries) -> list[FantasyRound]:
 
 
 def player_form(
-    series: FantasySeries, player_ids: list[int] | None = None
+    series: FantasySeries,
+    player_ids: list[int] | None = None,
+    *,
+    rounds: list[FantasyRound] | None = None,
 ) -> dict[int, list[int | None]]:
     """Форма игроков: очки по последним турам серии, от раннего к позднему.
 
     `None` в позиции тура означает «в этом туре не играл» — в отличие от нуля, который
     означает сыгранный тур без начислений. Длина списка одинакова у всех игроков и равна
     числу взятых туров, иначе спарклайны в шите выбора не сравнить между собой.
+
+    [rounds] — уже выбранное окно формы, а не переопределение глубины (его здесь по-прежнему
+    нет, см. `form_rounds`). Витрина выбора отдаёт рядом с очками НОМЕРА этих туров
+    (`price_list.PriceRow.form_round_numbers`), то есть окно ей нужно и само по себе; передай
+    она его не сюда, а рядом — тот же запрос ушёл бы в базу дважды, и оба ответа собирались
+    бы из разных снимков.
     """
-    rounds = form_rounds(series)
+    rounds = form_rounds(series) if rounds is None else rounds
     if not rounds:
         return {}
 

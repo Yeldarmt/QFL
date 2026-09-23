@@ -6,7 +6,9 @@
 таблица и календарь показывали разные сезоны (`apps/matches/services.py`).
 """
 
-from apps.fantasy.models import FantasyRound, FantasySeries
+from django.db.models import Prefetch, QuerySet
+
+from apps.fantasy.models import FantasyRound, FantasyRoundMatch, FantasySeries
 
 
 def current_series() -> FantasySeries | None:
@@ -21,6 +23,24 @@ def current_series() -> FantasySeries | None:
         FantasySeries.objects.filter(status=FantasySeries.Status.ACTIVE)
         .order_by("-season", "start_round")
         .first()
+    )
+
+
+def with_fixtures(rounds: QuerySet[FantasyRound]) -> QuerySet[FantasyRound]:
+    """Те же туры, но с привязанными матчами наготове.
+
+    Только для СПИСКА туров. Одному туру предвыборка не помогает — его матчи стоят ровно
+    одного запроса и без неё, — а стоит: `current_round` спрашивают и там, где матчи не
+    сериализуются вовсе (готовность игрока в прайс-листе), и предвыборка добавила бы запрос
+    каждому такому вызову. Список — другое дело: туров в серии восемь, и без предвыборки
+    каждый сходил бы в базу за своими матчами отдельно.
+
+    Привязка читается ТОЛЬКО через `FantasyRoundMatch`: в календаре серии есть матчи с
+    номером тура вне её диапазона (четыре переноса сезона-2026), и выборка по `Match.round`
+    потеряла бы именно их.
+    """
+    return rounds.prefetch_related(
+        Prefetch("matches", queryset=FantasyRoundMatch.objects.select_related("match"))
     )
 
 
@@ -58,4 +78,6 @@ def rounds_of(series: FantasySeries) -> list[FantasyRound]:
     играл. По той же причине список не выводится из пары `start_round`–`end_round`: в
     промежутке есть номера, у которых тура серии нет вовсе, и чип такого тура вёл бы на 404.
     """
-    return list(FantasyRound.objects.filter(series=series).order_by("deadline_at", "round"))
+    return list(
+        with_fixtures(FantasyRound.objects.filter(series=series)).order_by("deadline_at", "round")
+    )

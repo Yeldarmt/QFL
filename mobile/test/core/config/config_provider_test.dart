@@ -21,6 +21,7 @@ const Map<String, Object?> configBody = {
   'store_url_ios': '',
   'store_url_android': '',
   'club_logos_enabled': true,
+  'club_kit_images_enabled': true,
   'player_photos_enabled': true,
   'languages': ['kk', 'ru', 'en'],
   'default_language': 'kk',

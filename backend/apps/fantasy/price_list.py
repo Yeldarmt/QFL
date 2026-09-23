@@ -34,6 +34,14 @@ class PriceRow:
     season_stats: PlayerSeasonStats | None
     points: int | None
     form: list[int | None]
+    # Номера туров формы едут В СТРОКЕ, рядом с самими числами, хотя список одинаков у всех
+    # игроков и в ответе повторяется столько раз, сколько в нём строк. Это плата за
+    # атомарность: на серии (где список лежал бы единожды) он кешируется клиентом отдельным
+    # ключом от прайс-листа (`price_list_repository.dart`), окно формы сдвигается с каждым
+    # досчитанным туром — и склейка свежих очков со старыми номерами подписала бы очки тура
+    # чужим номером молча. Найдено pro-review этапа 1 недели 10; замер цены — 382 строки
+    # по пять чисел, около 15 КБ на ответ.
+    form_round_numbers: list[int]
     form_average: float | None
     ownership: float | None
     availability: Availability | None
@@ -66,7 +74,11 @@ def rows(
     player_ids = [price.player_id for price in prices]
     season_stats = _season_stats(series, player_ids)
     points = player_points.series_points(series, player_ids)
-    form = player_points.player_form(series, player_ids)
+    # Окно формы выбирается ОДИН раз и отдаётся обеим половинам — очкам и номерам туров:
+    # два вызова означали бы два одинаковых запроса и, теоретически, два разных снимка.
+    form_window = player_points.form_rounds(series)
+    form = player_points.player_form(series, player_ids, rounds=form_window)
+    form_round_numbers = [fantasy_round.round for fantasy_round in form_window]
     shares = ownership_service.ownership(series)
     statuses = _availability(series, player_ids)
 
@@ -76,6 +88,9 @@ def rows(
             season_stats=season_stats.get(price.player_id),
             points=points.get(price.player_id),
             form=form.get(price.player_id, []),
+            # Один и тот же список на все строки: окно у них общее по построению, и копия
+            # на строку стоила бы памяти, ничего не давая — строки неизменяемы.
+            form_round_numbers=form_round_numbers,
             form_average=player_points.form_average(form.get(price.player_id, [])),
             ownership=shares.share(price.player_id),
             availability=statuses.get(price.player_id),

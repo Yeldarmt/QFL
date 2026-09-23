@@ -28,6 +28,8 @@ abstract class Team with _$Team {
     required String kitPrimaryColor,
     @JsonKey(name: 'kit_secondary_color')
     required String kitSecondaryColor,
+    @JsonKey(name: 'kit_image_url')
+    required String kitImageUrl,
     required Stadium? stadium,
     @JsonKey(name: 'name_kk')
     String? nameKk,

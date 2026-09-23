@@ -455,6 +455,45 @@ def test_player_photos_are_hidden_when_flag_is_off(
 
 
 @pytest.mark.django_db
+def test_kit_image_flag_empties_the_link_instead_of_hiding_it(
+    seeded_api: Client, settings: SettingsWrapper
+) -> None:
+    """Картинка формы гасится третьим рубильником, отдельным от логотипов и фото.
+
+    Права на рендер формы со спонсорами отличаются и от эмблемы клуба, и от портрета
+    игрока (§5.2, §12), поэтому флаг свой; убирает он именно ссылку, а не показ на клиенте —
+    иначе рендеры остались бы доступны любому, кто дёрнет API напрямую.
+    """
+    Team.objects.update(kit_image_url="https://example.com/kit.png")
+
+    settings.QFL_CLUB_KIT_IMAGES_ENABLED = True
+    shown = seeded_api.get("/api/v1/teams/").json()[0]
+    assert shown["kit_image_url"]
+
+    settings.QFL_CLUB_KIT_IMAGES_ENABLED = False
+    hidden = seeded_api.get("/api/v1/teams/").json()[0]
+    assert hidden["kit_image_url"] == ""
+    assert seeded_api.get("/api/v1/config/").json()["club_kit_images_enabled"] is False
+
+
+@pytest.mark.django_db
+def test_club_without_kit_image_still_gets_its_colors(seeded_api: Client) -> None:
+    """Картинки может не быть, а цвета формы обещаны непустыми всегда.
+
+    Заливка цветом — не запасной путь, а основа карточки состава: новый клуб, выключенный
+    рубильник и неразложенный стенд дают пустую ссылку, и во всех трёх случаях карточка
+    обязана остаться собой (`catalog/kits.py`, решения kickoff этапа 2 недели 10).
+    """
+    Team.objects.update(kit_image_url="")
+
+    payload = seeded_api.get("/api/v1/teams/").json()[0]
+
+    assert payload["kit_image_url"] == ""
+    assert payload["kit_primary_color"] and payload["kit_secondary_color"]
+    assert seeded_api.get("/api/v1/config/").json()["club_kit_images_enabled"] is True
+
+
+@pytest.mark.django_db
 def test_player_without_photo_differs_from_photos_turned_off(seeded_api: Client) -> None:
     """«Источник не дал фото» и «фото выключены» — разные события, различимые по /config/.
 

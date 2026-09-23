@@ -41,7 +41,7 @@ class PlayerAvailabilityAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
 
 @admin.register(Team)
 class TeamAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
-    """Клуб — только ради цветов формы (§4.1).
+    """Клуб — только ради формы: цветов и картинки (§4.1).
 
     Единственная часть справочника, которую человек вправе править: источник цвет формы не
     отдаёт, `setup_team_kits` даёт лишь заготовку из протоколов, а ingest сюда не заглядывает
@@ -61,6 +61,10 @@ class TeamAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
     fields = (
         ("name_ru", "name_kk"),
         ("kit_primary_color", "kit_secondary_color"),
+        # Ссылка на картинку формы правится здесь по той же причине, что и цвета: источник её
+        # не отдаёт, ingest в поле не заглядывает, а менять форму приходится без релиза —
+        # клуб перешивает комплект посреди сезона чаще, чем мы выпускаем версию.
+        "kit_image_url",
         ("primary_color", "secondary_color"),
     )
 

@@ -103,6 +103,22 @@ class Team(LocalizedNameModel, ExternalIdsModel, TimestampedModel):
     # а при его отсутствии — нейтральный (`catalog/kits.py`).
     kit_primary_color = models.CharField(max_length=7, blank=True, validators=[HEX_COLOR])
     kit_secondary_color = models.CharField(max_length=7, blank=True, validators=[HEX_COLOR])
+    # Ссылка на картинку формы — то, чем клуб узнаётся на карточке состава в раскладке FPL:
+    # там на плитке стоит футболка, а не цветной прямоугольник (§4.1).
+    #
+    # Пишется так же, как цвета выше, — админкой и командой, мимо `DataProvider` и
+    # `ingest/mappers`: источник картинки формы не отдаёт вовсе, а поле, которое ingest
+    # перезаписывает, следующая синхронизация очистила бы.
+    #
+    # Файл не хранится в репозитории (§11): рендеры переданы заказчиком, права на публикацию
+    # не получены, и показ гасится флагом `club_kit_images_enabled` в `/config/` — своим, а не
+    # общим с логотипами: права на рендер формы со спонсорами отличаются и от эмблемы клуба,
+    # и от портрета игрока (§5.2, §12).
+    #
+    # Пустое значение допустимо и означает «картинки нет» — новый клуб, неразложенный стенд.
+    # Карточка тогда красится цветами выше, и это не запасной путь, а основа: цвета обещаны
+    # непустыми всегда (`catalog/kits.py`), картинка — нет.
+    kit_image_url = models.URLField(blank=True)
     founded_year = models.PositiveSmallIntegerField(null=True, blank=True)
     website = models.URLField(blank=True)
     is_active = models.BooleanField(default=True)

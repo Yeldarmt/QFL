@@ -198,6 +198,8 @@
   "fantasyCountdownMinutes": "{minutes}m {seconds}s",
   "fantasyStartersTitle": "Starting eleven",
   "fantasyBenchTitle": "Bench",
+  "fantasySquadViewPitch": "Pitch",
+  "fantasySquadViewList": "List",
   "fantasySlotEmpty": "Empty slot",
   "fantasySquadCount": "{filled}/{total}",
   "fantasyCaptain": "Captain",
@@ -234,19 +236,47 @@
       }
     }
   },
+  "fantasySlotOpponentHome": "{club} (H)",
+  "@fantasySlotOpponentHome": {
+    "description": "Соперник под фамилией на карточке места: клуб и сторона поля, когда матч дома. Буква в скобках — знак для глаза («үйде» / «дома» / «home»), вслух его заменяет fantasySlotOpponentHomeSemantics.",
+    "placeholders": {
+      "club": {
+        "type": "String"
+      }
+    }
+  },
+  "fantasySlotOpponentAway": "{club} (A)",
+  "@fantasySlotOpponentAway": {
+    "description": "То же для матча в гостях. Клуб подписывается коротким именем, если оно у него есть, иначе названием целиком: карточка узкая, а трёхбуквенных кодов клубов КПЛ в данных нет.",
+    "placeholders": {
+      "club": {
+        "type": "String"
+      }
+    }
+  },
+  "fantasySlotOpponentHomeSemantics": "home to {club}",
+  "@fantasySlotOpponentHomeSemantics": {
+    "description": "Скринридеру: соперник на карточке места, матч дома. Название клуба целиком и слова вместо буквы в скобках — «Д» вслух не говорит ничего.",
+    "placeholders": {
+      "club": {
+        "type": "String"
+      }
+    }
+  },
+  "fantasySlotOpponentAwaySemantics": "away to {club}",
+  "@fantasySlotOpponentAwaySemantics": {
+    "description": "Скринридеру: соперник на карточке места, матч в гостях.",
+    "placeholders": {
+      "club": {
+        "type": "String"
+      }
+    }
+  },
   "fantasyBenchOrderSemantics": "Substitution order: {order}",
   "@fantasyBenchOrderSemantics": {
     "placeholders": {
       "order": {
         "type": "int"
-      }
-    }
-  },
-  "fantasyPlayerSelected": "{name} selected",
-  "@fantasyPlayerSelected": {
-    "placeholders": {
-      "name": {
-        "type": "String"
       }
     }
   },
@@ -1015,5 +1045,26 @@
   "updateRequiredAction": "Update",
   "@updateRequiredAction": {
     "description": "Кнопка перехода в магазин приложений. Показывается, только когда бэкенд отдал адрес."
-  }
+  },
+  "fantasyPanelSubtitle": "{position}, {club}",
+  "@fantasyPanelSubtitle": {
+    "placeholders": {
+      "position": {
+        "type": "String"
+      },
+      "club": {
+        "type": "String"
+      }
+    }
+  },
+  "fantasyPanelPriceLabel": "Price",
+  "fantasyPanelSwapPlaces": "Swap places",
+  "fantasyPanelFullProfile": "Full profile",
+  "fantasyPanelFormTitle": "Recent rounds",
+  "fantasyPanelFixturesTitle": "Upcoming fixtures",
+  "fantasyPanelNoForm": "No rounds played yet",
+  "fantasyPanelNoFixtures": "Upcoming fixtures are not known yet",
+  "fantasyPanelNoMatch": "No match",
+  "fantasyPanelAvailabilityUnknown": "No fitness information",
+  "fantasyPanelNoSeriesData": "No series data for this player yet"
 }

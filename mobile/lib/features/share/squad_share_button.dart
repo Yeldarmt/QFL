@@ -4,6 +4,7 @@ import 'package:qfl/api/export.dart';
 import 'package:qfl/core/analytics/analytics_event.dart';
 import 'package:qfl/core/share/share_providers.dart';
 import 'package:qfl/features/fantasy/data/squad_layout.dart';
+import 'package:qfl/features/fantasy/my_team_providers.dart';
 import 'package:qfl/features/fantasy/squad_draft_providers.dart';
 import 'package:qfl/features/share/share_icon_button.dart';
 import 'package:qfl/features/share/widgets/share_card.dart';
@@ -34,6 +35,9 @@ class SquadShareButton extends ConsumerWidget {
           ref.read(squadDraftProvider)?.layout ??
           SquadLayout.of(team.squad),
       round: round.round,
+      // Соперники — те же, что на поле: холст читает тот же провайдер, а не
+      // разбирает пары тура во второй раз.
+      opponents: ref.read(roundOpponentsProvider),
       teamName: team.name,
       emblemSymbol: team.emblemSymbol,
       emblemColor: team.emblemColor,

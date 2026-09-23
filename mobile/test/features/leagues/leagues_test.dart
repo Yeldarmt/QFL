@@ -12,6 +12,7 @@ import '../../support/app_harness.dart';
 import '../../support/fake_analytics.dart';
 import '../../support/fake_backend.dart';
 import '../../support/fake_share.dart';
+import '../../support/fixtures.dart';
 
 const _leaguesPath = '/api/v1/fantasy/leagues/';
 const _joinPath = '/api/v1/fantasy/leagues/join/';
@@ -36,6 +37,7 @@ Map<String, Object?> _club(int id, String name) => {
   'primary_color': null,
   'kit_primary_color': '#5A6068',
   'kit_secondary_color': '#FFFFFF',
+  'kit_image_url': '',
 };
 
 /// Лига в списке «Мои лиги».
@@ -107,14 +109,7 @@ Map<String, Object?> _series() => {
   'wildcard_available': false,
   'injuries_supported': false,
   'current_round': null,
-  'rounds': [
-    {
-      'id': 78,
-      'round': 25,
-      'deadline_at': '2026-09-08T12:00:00.000Z',
-      'status': 'final',
-    },
-  ],
+  'rounds': [fantasyRound()],
 };
 
 Map<String, Object?> _me({int? favoriteTeam}) => {

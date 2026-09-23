@@ -48,6 +48,7 @@ Map<String, Object?> _price(
     'logo_url': '',
     'kit_primary_color': '#5A6068',
     'kit_secondary_color': '#FFFFFF',
+    'kit_image_url': '',
   },
   'price': price,
   'position': position,
@@ -84,12 +85,10 @@ Map<String, Object?> _series({bool wildcard = false, bool injuries = false}) =>
       // Здесь один — экран очков эти тесты не открывают, а разбор ответа
       // требует поля.
       'rounds': [
-        {
-          'id': 78,
-          'round': 25,
-          'deadline_at': '2026-09-04T12:00:00.000Z',
-          'status': 'upcoming',
-        },
+        fantasyRound(
+          deadlineAt: '2026-09-04T12:00:00.000Z',
+          status: 'upcoming',
+        ),
       ],
     };
 
@@ -102,12 +101,10 @@ Map<String, Object?> _myTeam() => {
   'chips_used': <String, int>{},
   'emblem_symbol': 'shield',
   'emblem_color': 'gold',
-  'round': {
-    'id': 78,
-    'round': 25,
-    'deadline_at': _now.add(const Duration(days: 3)).toIso8601String(),
-    'status': 'upcoming',
-  },
+  'round': fantasyRound(
+    deadlineAt: _now.add(const Duration(days: 3)).toIso8601String(),
+    status: 'upcoming',
+  ),
   'squad': null,
   'free_transfers': 1,
   'transfer_baseline': <int>[],
@@ -349,6 +346,7 @@ void main() {
               showcase: const {
                 'points': 42,
                 'form': [5, null, 8],
+                'form_round_numbers': [23, 24, 25],
                 'form_average': 6.5,
                 'ownership': 12.3,
               },
@@ -565,6 +563,7 @@ void main() {
             showcase: const {
               'points': 128,
               'form': [5, null, 8],
+              'form_round_numbers': [23, 24, 25],
               'form_average': 6.5,
               'ownership': 99.9,
               'availability': {

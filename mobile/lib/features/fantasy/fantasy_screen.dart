@@ -8,6 +8,7 @@ import 'package:qfl/core/auth/session_providers.dart';
 import 'package:qfl/core/l10n/error_labels.dart';
 import 'package:qfl/core/money/money.dart';
 import 'package:qfl/core/router/app_routes.dart';
+import 'package:qfl/core/theme/app_spacing.dart';
 import 'package:qfl/core/time/countdown.dart';
 import 'package:qfl/core/time/time_providers.dart';
 import 'package:qfl/core/widgets/load_failure_view.dart';
@@ -23,11 +24,12 @@ import 'package:qfl/features/fantasy/price_list_providers.dart';
 import 'package:qfl/features/fantasy/squad_assembly_providers.dart';
 import 'package:qfl/features/fantasy/squad_draft_providers.dart';
 import 'package:qfl/features/fantasy/squad_summary_providers.dart';
+import 'package:qfl/features/fantasy/squad_view_providers.dart';
 import 'package:qfl/features/fantasy/widgets/assembly_field.dart';
 import 'package:qfl/features/fantasy/widgets/chips_sheet.dart';
+import 'package:qfl/features/fantasy/widgets/player_panel_sheet.dart';
 import 'package:qfl/features/fantasy/widgets/player_picker_sheet.dart';
 import 'package:qfl/features/fantasy/widgets/squad_field.dart';
-import 'package:qfl/features/fantasy/widgets/squad_selection_bar.dart';
 import 'package:qfl/features/fantasy/widgets/team_creation_form.dart';
 import 'package:qfl/features/fantasy/widgets/team_emblem_sheet.dart';
 import 'package:qfl/features/fantasy/widgets/team_header.dart';
@@ -163,6 +165,7 @@ class _TeamState extends ConsumerState<_Team> {
     final isDirty = editable?.isDirty ?? false;
     final problem = isDirty ? editable?.problem : null;
     final selected = editable == null ? null : _selectedOf(editable);
+    final layout = draft?.layout ?? SquadLayout.of(widget.team.squad);
 
     return Column(
       // Иначе шапка и панель выбора съёживаются до ширины своего содержимого и
@@ -190,15 +193,19 @@ class _TeamState extends ConsumerState<_Team> {
           budgetLeft: ref.watch(draftBudgetLeftProvider),
           preview: ref.watch(transferPreviewProvider),
         ),
-        if (selected != null && editable != null)
-          SquadSelectionBar(
-            player: selected,
-            isStarter: editable.isStarter(selected.player.id),
-            onCaptain: () => _armband(selected.player.id, captain: true),
-            onViceCaptain: () => _armband(selected.player.id, captain: false),
-            onReplace: () => _replace(selected),
-            onCancel: () => setState(() => _selectedId = null),
+        // Переключатель — только у собранного состава: пока тура нет, состав
+        // собирается или поле пусто, списком показывать нечего. На закрытом
+        // туре он остаётся: список — такое же чтение, как поле.
+        if (round != null && assembly == null && !layout.isEmpty)
+          _ViewModeSwitch(
+            mode: ref.watch(squadViewModeProvider),
+            onChanged: ref.read(squadViewModeProvider.notifier).show,
           ),
+        // Начатый обмен объясняется строкой, а не молчаливой рамкой на
+        // карточке: тап теперь открывает панель, и человек, нажавший «Орнын
+        // ауыстыру», обязан узнать, что от него ждут второго игрока.
+        if (selected != null && editable != null)
+          _SwapHint(onCancel: () => setState(() => _selectedId = null)),
         Expanded(
           // Обновление жестом — как на пяти соседних экранах. Здесь оно нужнее
           // прочих: кеша у команды нет по решению kickoff, и «потянуть вниз»
@@ -217,19 +224,23 @@ class _TeamState extends ConsumerState<_Team> {
                 : assembly != null
                 ? AssemblyField(assembly: assembly, onSlot: _onAssemblySlot)
                 : SquadField(
-                    layout: draft?.layout ?? SquadLayout.of(widget.team.squad),
+                    layout: layout,
                     isLocked: _isLocked,
+                    mode: ref.watch(squadViewModeProvider),
+                    opponents: ref.watch(roundOpponentsProvider),
                     problem: problem,
                     // Плашка держится, только пока правки на экране и вправду
                     // есть: вернул человек состав руками — сообщать больше не о
                     // чем, и висящая плашка сама стала бы неправдой.
                     isSaveRefused: _saveFailed && (draft?.isDirty ?? false),
+                    // Тап живёт на поле, а не в правке: панель игрока
+                    // открывается и на закрытом туре, где правки нет вовсе.
+                    onPlayer: _onPlayer,
                     editing: editable == null
                         ? null
                         : SquadEditing(
                             selectedId: _selectedId,
                             canSwap: editable.canSwap,
-                            onTap: _onTap,
                             onSwap: _swap,
                           ),
                   ),
@@ -249,23 +260,59 @@ class _TeamState extends ConsumerState<_Team> {
     return null;
   }
 
-  /// Тап по игроку: выбрать его или обменять с уже выбранным.
-  void _onTap(int playerId) {
+  /// Тап по игроку: выбрать второго для обмена или открыть его панель.
+  ///
+  /// Два разных действия на одном жесте, и различает их НАЧАТЫЙ обмен, а не
+  /// состояние карточки: пока обмена нет, тап показывает игрока, а пока
+  /// обмен идёт, следующий тап его и завершает. Иначе обмену понадобился бы
+  /// свой жест — а длинное нажатие уже занято перетаскиванием, и ни
+  /// скринридеру, ни web-прогону оно не доступно.
+  Future<void> _onPlayer(SquadPlayer player) async {
     final draft = ref.read(squadDraftProvider);
-    if (draft == null) return;
+    final editable = _isLocked ? null : draft;
+    final playerId = player.player.id;
+
     // Выбранный читается ЧЕРЕЗ состав, а не сырым полем: состав мог смениться
     // под открытым экраном (перечитывание, отказ от правок, другой тур), и
     // тогда `_selectedId` указывает на игрока, которого в нём больше нет —
     // обмен с ним уронил бы `firstWhere`.
-    final selected = _selectedOf(draft)?.player.id;
+    final selected = editable == null ? null : _selectedOf(editable)?.player.id;
+    if (selected == null) {
+      await _openPanel(player, editable);
+      return;
+    }
 
-    // Повторный тап снимает выделение, а тап по второму из старта переносит
-    // его: двое из старта местами не меняются — мест у старта нет.
-    if (selected == null || !draft.canSwap(selected, playerId)) {
+    // Повторный тап отменяет обмен, а тап по второму из старта переносит его:
+    // двое из старта местами не меняются — мест у старта нет.
+    if (!editable!.canSwap(selected, playerId)) {
       setState(() => _selectedId = selected == playerId ? null : playerId);
       return;
     }
     _swap(selected, playerId);
+  }
+
+  /// Открывает панель игрока; [editable] — `null`, значит панель без действий.
+  Future<void> _openPanel(SquadPlayer player, SquadDraft? editable) {
+    final playerId = player.player.id;
+
+    return showPlayerPanel(
+      context,
+      player: player,
+      // Навигация — на контексте ЭКРАНА, а не панели: панель к этому моменту
+      // уже закрывается, и её собственный контекст разбирается вместе с ней.
+      onProfile: () => context.push(AppRoutes.player(playerId)),
+      actions: editable == null
+          ? null
+          : PlayerPanelActions(
+              isStarter: editable.isStarter(playerId),
+              onCaptain: () => _armband(playerId, captain: true),
+              onViceCaptain: () => _armband(playerId, captain: false),
+              // Обмен панель только начинает: второго выбирают на поле —
+              // глазами, по амплуа и месту в линии.
+              onSwap: () => setState(() => _selectedId = playerId),
+              onReplace: () => _replace(player),
+            ),
+    );
   }
 
   /// Меняет двоих местами, показывая отказ схемы подсказкой.
@@ -396,5 +443,109 @@ class _TeamState extends ConsumerState<_Team> {
     if (round == null) return false;
     return remainingUntil(round.deadlineAt, ref.read(clockProvider)()) ==
         Duration.zero;
+  }
+}
+
+/// Переключатель представления состава: газон или список.
+///
+/// Стоит закреплённым под шапкой, а не первой строкой прокрутки, как в FPL:
+/// оба представления — прокручиваемые списки, и внутри прокрутки переключатель
+/// пришлось бы рисовать в каждом из них либо тянуть общую обёртку ради одной
+/// строки. Цена решения — сорок с небольшим точек высоты, занятых всегда
+/// (решение kickoff этапа 5 недели 10).
+///
+/// `SegmentedButton`, а не пара кнопок: роль переключателя, выбранное
+/// состояние и подпись «выбрано из двух» приезжают вместе с ним — то же, что
+/// на экране таблицы (`standings_screen.dart`).
+class _ViewModeSwitch extends StatelessWidget {
+  const _ViewModeSwitch({required this.mode, required this.onChanged});
+
+  /// Показанное сейчас представление.
+  final SquadViewMode mode;
+
+  /// Выбрано другое представление.
+  final void Function(SquadViewMode mode) onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppL10n.of(context);
+
+    return Padding(
+      // Снизу отступа нет: под переключателем начинается прокрутка состава,
+      // и своё верхнее поле она держит сама. Симметричные поля складывались с
+      // ним и отрывали переключатель от того, что он переключает, на 24 точки.
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.sm,
+        AppSpacing.lg,
+        0,
+      ),
+      // По центру, а не во всю ширину: `Column` шапки растягивает своих детей,
+      // и сегменты разъехались бы по краям экрана, оторвавшись друг от друга.
+      child: Center(
+        child: SegmentedButton<SquadViewMode>(
+          segments: [
+            ButtonSegment(
+              value: SquadViewMode.pitch,
+              label: Text(l10n.fantasySquadViewPitch),
+            ),
+            ButtonSegment(
+              value: SquadViewMode.list,
+              label: Text(l10n.fantasySquadViewList),
+            ),
+          ],
+          selected: {mode},
+          onSelectionChanged: (selection) => onChanged(selection.first),
+        ),
+      ),
+    );
+  }
+}
+
+/// Полоса под шапкой: идёт обмен, ждём второго игрока.
+///
+/// Заняла место полосы действий, но делает другое: та была единственным путём
+/// к повязке и несла кнопки, а эта только объясняет начатый обмен. Кнопок в
+/// ней нет — все они уехали в панель игрока (гейт 3 недели 10), — кроме
+/// отмены: выйти из обмена, не совершив его, человек обязан уметь.
+class _SwapHint extends StatelessWidget {
+  const _SwapHint({required this.onCancel});
+
+  /// Выйти из обмена, оставив состав как есть.
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final l10n = AppL10n.of(context);
+
+    return Material(
+      // Той же ролью, что `DataAgeBanner` и `NoticeCard`: в теме
+      // `surfaceContainerHigh` и `surfaceContainerHighest` сегодня ведут на
+      // один `AppColors.surfaceRaised`, и первая же смена палитры развела бы
+      // плашки молча — репозиторий уже ловил это однажды (докстринг
+      // `NoticeCard`).
+      color: theme.colorScheme.surfaceContainerHighest,
+      child: Padding(
+        padding: const EdgeInsets.only(left: AppSpacing.lg),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                l10n.fantasySwapHint,
+                style: theme.textTheme.bodySmall,
+              ),
+            ),
+            // Крестиком в углу, а не кнопкой с надписью: слово «отмена» рядом
+            // с подсказкой читалось бы как отказ от подсказки, а не от обмена.
+            IconButton(
+              onPressed: onCancel,
+              tooltip: l10n.fantasyCancelSelection,
+              icon: const Icon(Icons.close),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }

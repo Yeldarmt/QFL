@@ -1242,6 +1242,8 @@ components:
           type: boolean
         player_photos_enabled:
           type: boolean
+        club_kit_images_enabled:
+          type: boolean
         languages:
           type: array
           items:
@@ -1271,6 +1273,7 @@ components:
           items:
             $ref: '#/components/schemas/StandingZone'
       required:
+      - club_kit_images_enabled
       - club_logos_enabled
       - current_round
       - current_season
@@ -1464,7 +1467,8 @@ components:
         * `substitution` - Замена
     FantasyRoundShort:
       type: object
-      description: 'Тур серии там, где он вложен: номер, дедлайн, статус очков.'
+      description: 'Тур серии там, где он вложен: номер, дедлайн, статус очков и пары
+        клубов.'
       properties:
         id:
           type: integer
@@ -1478,8 +1482,14 @@ components:
           format: date-time
         status:
           $ref: '#/components/schemas/FantasyRoundStatusEnum'
+        fixtures:
+          type: array
+          items:
+            $ref: '#/components/schemas/RoundFixture'
+          readOnly: true
       required:
       - deadline_at
+      - fixtures
       - id
       - round
     FantasyRoundStatusEnum:
@@ -2494,6 +2504,14 @@ components:
           description: Очки по последним турам серии, от раннего к позднему. Длина
             одинакова у всех игроков, иначе спарклайны не сравнить; null в позиции
             тура — не играл.
+        form_round_numbers:
+          type: array
+          items:
+            type: integer
+          readOnly: true
+          description: 'Номера туров, к которым относятся числа `form`: индексы совпадают.
+            Едут в строке, а не в серии, чтобы очки и их туры нельзя было склеить
+            из разных снимков — клиент кеширует серию и прайс-лист порознь.'
         form_average:
           type:
           - number
@@ -2521,6 +2539,7 @@ components:
       - club
       - form
       - form_average
+      - form_round_numbers
       - id
       - ownership
       - player
@@ -2870,6 +2889,29 @@ components:
       - last_kickoff_at
       - matches
       - round
+    RoundFixture:
+      type: object
+      description: |-
+        Пара клубов в туре серии: кто дома, кто в гостях.
+
+        Клубы — идентификаторами, а не вложенными объектами, и это решение о весе ответа
+        (kickoff этапа 1 недели 10): справочник клубов клиент держит целиком и кеширует
+        (`/api/v1/teams/`), а вложенный `TeamShortSerializer` весит в разы больше самой пары —
+        в нём три языка, логотип и четыре цвета.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        home:
+          type: integer
+          readOnly: true
+        away:
+          type: integer
+          readOnly: true
+      required:
+      - away
+      - home
+      - id
     RoundPoints:
       type: object
       description: |-
@@ -3300,6 +3342,9 @@ components:
         kit_secondary_color:
           type: string
           readOnly: true
+        kit_image_url:
+          type: string
+          readOnly: true
         founded_year:
           type:
           - integer
@@ -3318,6 +3363,7 @@ components:
       required:
       - city
       - id
+      - kit_image_url
       - kit_primary_color
       - kit_secondary_color
       - logo_url
@@ -3401,8 +3447,12 @@ components:
         kit_secondary_color:
           type: string
           readOnly: true
+        kit_image_url:
+          type: string
+          readOnly: true
       required:
       - id
+      - kit_image_url
       - kit_primary_color
       - kit_secondary_color
       - logo_url
