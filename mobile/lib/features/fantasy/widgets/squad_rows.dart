@@ -4,12 +4,13 @@ import 'package:qfl/core/l10n/enum_labels.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
 import 'package:qfl/core/theme/hex_color.dart';
 import 'package:qfl/core/widgets/armband.dart';
+import 'package:qfl/core/widgets/bench_order_mark.dart';
 import 'package:qfl/core/widgets/club_kit.dart';
 import 'package:qfl/core/widgets/position_label.dart';
 import 'package:qfl/core/widgets/section_title.dart';
-import 'package:qfl/features/fantasy/data/round_opponent_label.dart';
 import 'package:qfl/features/fantasy/data/round_opponents.dart';
 import 'package:qfl/features/fantasy/data/squad_layout.dart';
+import 'package:qfl/features/fantasy/widgets/opponent_label.dart';
 import 'package:qfl/l10n/app_l10n.dart';
 
 /// Состав списком: те же пятнадцать, сгруппированные по линиям (§4.1).
@@ -139,13 +140,10 @@ class _SquadRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final l10n = AppL10n.of(context);
     final club = player.club;
     final benchOrder = this.benchOrder;
-    final kit =
-        parseHexColor(club?.kitPrimaryColor) ??
-        theme.colorScheme.surfaceContainerHighest;
+    final kit = clubColor(context, club?.kitPrimaryColor);
 
     // Одним узлом для скринридера, как карточка на поле: фамилия, амплуа,
     // соперник и повязка читаются вместе, а не четырьмя касаниями.
@@ -198,10 +196,7 @@ class _SquadRow extends StatelessWidget {
             // законное состояние (матча в туре нет, справочник не доехал), и
             // тогда подписи просто нет.
             for (final opponent in opponents)
-              Semantics(
-                label: opponent.semanticsLabel(l10n),
-                child: ExcludeSemantics(child: Text(opponent.label(l10n))),
-              ),
+              OpponentLabel(opponent: opponent),
           ],
         ),
         trailing: _Marks(
@@ -233,7 +228,6 @@ class _Marks extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final l10n = AppL10n.of(context);
     final benchOrder = this.benchOrder;
 
@@ -252,17 +246,11 @@ class _Marks extends StatelessWidget {
           ),
         if (benchOrder != null)
           // Цифра глазам, слово — скринридеру: «2» вслух не говорит ничего, а
-          // очередь автозамен — правило, а не украшение.
+          // очередь автозамен — правило, а не украшение. Знак тот же, что на
+          // газоне, без заливки: под ним обычный фон экрана, а не футболка.
           Semantics(
             label: l10n.fantasyBenchOrderSemantics(benchOrder),
-            child: ExcludeSemantics(
-              child: Text(
-                '$benchOrder',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ),
+            child: ExcludeSemantics(child: BenchOrderMark(order: benchOrder)),
           ),
       ],
     );

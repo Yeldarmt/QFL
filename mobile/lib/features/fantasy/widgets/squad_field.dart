@@ -7,16 +7,17 @@ import 'package:qfl/core/theme/app_colors.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
 import 'package:qfl/core/theme/hex_color.dart';
 import 'package:qfl/core/widgets/armband.dart';
+import 'package:qfl/core/widgets/bench_order_mark.dart';
 import 'package:qfl/core/widgets/club_kit.dart';
 import 'package:qfl/core/widgets/notice_card.dart';
 import 'package:qfl/core/widgets/position_label.dart';
 import 'package:qfl/core/widgets/section_title.dart';
-import 'package:qfl/features/fantasy/data/round_opponent_label.dart';
 import 'package:qfl/features/fantasy/data/round_opponents.dart';
 import 'package:qfl/features/fantasy/data/squad_draft.dart';
 import 'package:qfl/features/fantasy/data/squad_layout.dart';
 import 'package:qfl/features/fantasy/data/squad_problem_label.dart';
 import 'package:qfl/features/fantasy/squad_view_providers.dart';
+import 'package:qfl/features/fantasy/widgets/opponent_label.dart';
 import 'package:qfl/features/fantasy/widgets/squad_rows.dart';
 import 'package:qfl/l10n/app_l10n.dart';
 
@@ -857,7 +858,7 @@ class _FilledSlot extends StatelessWidget {
                 child: Semantics(
                   label: l10n.fantasyBenchOrderSemantics(benchOrder),
                   child: ExcludeSemantics(
-                    child: _BenchOrderMark(order: benchOrder),
+                    child: BenchOrderMark(order: benchOrder, onKit: true),
                   ),
                 ),
               ),
@@ -927,19 +928,12 @@ class _FilledSlot extends StatelessWidget {
               spacing: AppSpacing.xs,
               children: [
                 for (final opponent in opponents)
-                  Semantics(
-                    label: opponent.semanticsLabel(l10n),
-                    child: ExcludeSemantics(
-                      child: Text(
-                        opponent.label(l10n),
-                        textAlign: TextAlign.center,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        // Без перекраски: `labelSmall` уже покрашен во
-                        // вторичный цвет в типографике.
-                        style: theme.textTheme.labelSmall,
-                      ),
-                    ),
+                  OpponentLabel(
+                    opponent: opponent,
+                    isTight: true,
+                    // Без перекраски: `labelSmall` уже покрашен во вторичный
+                    // цвет в типографике.
+                    style: theme.textTheme.labelSmall,
                   ),
               ],
             ),
@@ -975,37 +969,6 @@ class _ViceCaptainArmband extends StatelessWidget {
       short: l10n.fantasyViceCaptainShort,
       full: l10n.fantasyViceCaptain,
       onKit: true,
-    );
-  }
-}
-
-/// Очередь автозамены цифрой в углу плитки.
-///
-/// Своя заливка, а не голая цифра: она стоит поверх формы, и число, покрашенное
-/// от темы, на светлой футболке пропало бы — та же причина, по которой повязка
-/// рядом получила контур. Форма у знака при этом другая, круг против
-/// прямоугольника повязки: очередь и повязка стоят в противоположных углах
-/// одной плитки, и различаться им лучше не только местом.
-class _BenchOrderMark extends StatelessWidget {
-  const _BenchOrderMark({required this.order});
-
-  /// Каким по счёту выйдет на замену.
-  final int order;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return Container(
-      alignment: Alignment.center,
-      width: AppSizes.squadSlotMark,
-      height: AppSizes.squadSlotMark,
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest,
-        shape: BoxShape.circle,
-        border: Border.all(color: theme.colorScheme.onSurfaceVariant),
-      ),
-      child: Text('$order', style: theme.textTheme.labelSmall),
     );
   }
 }

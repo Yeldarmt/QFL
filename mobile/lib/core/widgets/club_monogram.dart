@@ -34,7 +34,7 @@ class ClubMonogram extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final background =
-        parseHexColor(colorHex) ?? theme.colorScheme.surfaceContainerHighest;
+        clubColor(context, colorHex);
     final foreground = readableOn(background);
 
     // Монограмма заменяет логотип, а не подписывает клуб: скринридер иначе

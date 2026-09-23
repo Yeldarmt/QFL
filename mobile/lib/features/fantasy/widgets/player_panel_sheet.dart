@@ -9,9 +9,9 @@ import 'package:qfl/core/widgets/notice_card.dart';
 import 'package:qfl/core/widgets/player_avatar.dart';
 import 'package:qfl/core/widgets/section_title.dart';
 import 'package:qfl/features/fantasy/data/player_calendar.dart';
-import 'package:qfl/features/fantasy/data/round_opponent_label.dart';
 import 'package:qfl/features/fantasy/my_team_providers.dart';
 import 'package:qfl/features/fantasy/price_list_providers.dart';
+import 'package:qfl/features/fantasy/widgets/opponent_label.dart';
 import 'package:qfl/features/fantasy/widgets/player_facts.dart';
 import 'package:qfl/l10n/app_l10n.dart';
 
@@ -221,7 +221,16 @@ class _Head extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(player.player.name, style: theme.textTheme.titleMedium),
+                // Имя игрока — заголовок листа и для скринридера, как в
+                // листе фишек и в прайс-листе: без пометки экран для него —
+                // сплошной список без структуры.
+                Semantics(
+                  header: true,
+                  child: Text(
+                    player.player.name,
+                    style: theme.textTheme.titleMedium,
+                  ),
+                ),
                 // Амплуа и клуб одной строкой: порознь они заняли бы две, а
                 // читаются вместе — «нападающий Кайрата».
                 Text(
@@ -432,14 +441,9 @@ class _CalendarRow extends StatelessWidget {
                       spacing: AppSpacing.sm,
                       children: [
                         for (final opponent in round.opponents)
-                          Semantics(
-                            label: opponent.semanticsLabel(l10n),
-                            child: ExcludeSemantics(
-                              child: Text(
-                                opponent.label(l10n),
-                                style: theme.textTheme.bodyMedium,
-                              ),
-                            ),
+                          OpponentLabel(
+                            opponent: opponent,
+                            style: theme.textTheme.bodyMedium,
                           ),
                       ],
                     ),

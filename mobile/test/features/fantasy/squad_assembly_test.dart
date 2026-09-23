@@ -1,8 +1,16 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qfl/api/export.dart';
+import 'package:qfl/core/config/config_provider.dart';
 import 'package:qfl/core/money/money.dart';
+import 'package:qfl/core/theme/app_theme.dart';
+import 'package:qfl/core/widgets/club_kit.dart';
+import 'package:qfl/core/widgets/player_avatar.dart';
 import 'package:qfl/features/fantasy/data/price_catalog.dart';
 import 'package:qfl/features/fantasy/data/squad_assembly.dart';
+import 'package:qfl/features/fantasy/widgets/assembly_field.dart';
+import 'package:qfl/l10n/app_l10n.dart';
 
 /// Бюджет серии — сто, как в `season_2026`.
 const _budget = Money.fromTenths(1000);
@@ -218,6 +226,41 @@ void main() {
       expect(assembly.isFull, isFalse);
       expect(assembly.quotaLeftOf(PositionEnum.gk), 1);
       expect(assembly.spent, const Money.fromTenths(700));
+    });
+
+    testWidgets('на месте линии стоит форма клуба, а не фото игрока', (
+      tester,
+    ) async {
+      // Экран сбора рисует те же `SquadSlot`, что поле «Моей команды» и холст
+      // шеринга, и с неделей 10 показывает форму клуба вместо фотографии.
+      // Решение принято явно (финальные проверки недели 10): человек переходит
+      // со сбора на поле одним сохранением, и две разные карточки в одном
+      // сценарии объяснить было бы нечем. Выбирают игрока не здесь, а в шите
+      // выбора — там фотография осталась.
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            playerPhotosEnabledProvider.overrideWithValue(true),
+            clubKitImagesEnabledProvider.overrideWithValue(true),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.dark,
+            locale: const Locale('kk'),
+            localizationsDelegates: AppL10n.localizationsDelegates,
+            supportedLocales: AppL10n.supportedLocales,
+            home: Scaffold(
+              body: AssemblyField(
+                assembly: _assemble([_price(1, position: PositionEnum.gk)]),
+                onSlot: (_, _) {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ClubKit), findsWidgets);
+      expect(find.byType(PlayerAvatar), findsNothing);
     });
   });
 }
