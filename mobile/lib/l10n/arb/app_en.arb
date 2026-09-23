@@ -1072,5 +1072,14 @@
   "transfersConfirmCancel": "Cancel",
   "transfersConfirmApply": "Confirm",
   "fantasySlotPriceSemantics": "Price: {price}",
-  "fantasyPanelGoToTransfers": "Go to transfers"
+  "fantasyPanelGoToTransfers": "Go to transfers",
+  "fantasyHomeTitle": "Home",
+  "fantasyHomeNoTeamTitle": "No team yet",
+  "fantasyHomeNoTeamBody": "Create a team to join the series.",
+  "fantasyHomeAverage": "Average",
+  "fantasyHomeMyPoints": "My points",
+  "fantasyHomeHighest": "Highest",
+  "fantasyHomePickTeam": "Pick team",
+  "fantasyHomeRecap": "Round recap",
+  "fantasyHomeMore": "More"
 }

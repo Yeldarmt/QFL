@@ -10,6 +10,7 @@ import 'package:qfl/features/auth/sign_in_screen.dart';
 import 'package:qfl/features/catalog/player_screen.dart';
 import 'package:qfl/features/catalog/team_screen.dart';
 import 'package:qfl/features/fantasy/fantasy_screen.dart';
+import 'package:qfl/features/fantasy/home_screen.dart';
 import 'package:qfl/features/fantasy/points_screen.dart';
 import 'package:qfl/features/fantasy/transfers_screen.dart';
 import 'package:qfl/features/leagues/join_league_screen.dart';
@@ -78,10 +79,30 @@ final routerProvider = Provider<GoRouter>((ref) {
                 builder: (context, state) => const FantasyScreen(),
                 routes: [
                   GoRoute(
+                    // Относительным путём, как очки и трансферы: дом
+                    // принадлежит табу, и возврат с него ведёт на «Мою
+                    // команду», а не на стартовый экран. Корнем таба он
+                    // станет, если так решит живое сравнение (гейт 1 недели
+                    // 11) — тогда меняются пути, а не экраны.
+                    path: 'home',
+                    builder: (context, state) => const FantasyHomeScreen(),
+                  ),
+                  GoRoute(
                     // Относительным путём: `go_router` склеит его с
                     // родительским в AppRoutes.fantasyPoints.
                     path: 'points',
                     builder: (context, state) => const PointsScreen(),
+                    routes: [
+                      GoRoute(
+                        // Чужая расшифровка: сюда ведёт стрелка «максимум» с
+                        // дома. Объявлена подроутом очков, а не вторым
+                        // экраном, — это тот же `PointsScreen` с командой
+                        // параметром, как и у лиг.
+                        path: ':team',
+                        builder: (context, state) =>
+                            PointsScreen(team: _idOf(state, 'team')),
+                      ),
+                    ],
                   ),
                   GoRoute(
                     // Относительным путём, как и очки: `go_router` склеит его
@@ -211,5 +232,5 @@ int _idOf(GoRouterState state, String name) =>
 
 /// Ветка нижней навигации из одного экрана.
 StatefulShellBranch _branch(String path, Widget screen) => StatefulShellBranch(
-      routes: [GoRoute(path: path, builder: (context, state) => screen)],
-    );
+  routes: [GoRoute(path: path, builder: (context, state) => screen)],
+);

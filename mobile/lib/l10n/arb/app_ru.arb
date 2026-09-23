@@ -1072,5 +1072,14 @@
   "transfersConfirmCancel": "Отмена",
   "transfersConfirmApply": "Подтвердить",
   "fantasySlotPriceSemantics": "Цена: {price}",
-  "fantasyPanelGoToTransfers": "Перейти к трансферам"
+  "fantasyPanelGoToTransfers": "Перейти к трансферам",
+  "fantasyHomeTitle": "Главная",
+  "fantasyHomeNoTeamTitle": "Команды ещё нет",
+  "fantasyHomeNoTeamBody": "Заведите команду, чтобы играть в серии.",
+  "fantasyHomeAverage": "Среднее",
+  "fantasyHomeMyPoints": "Мои очки",
+  "fantasyHomeHighest": "Максимум",
+  "fantasyHomePickTeam": "Выбрать состав",
+  "fantasyHomeRecap": "Итоги тура",
+  "fantasyHomeMore": "Ещё"
 }

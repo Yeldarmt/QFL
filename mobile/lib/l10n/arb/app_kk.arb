@@ -2006,5 +2006,41 @@
   "fantasyPanelGoToTransfers": "Трансферлерге өту",
   "@fantasyPanelGoToTransfers": {
     "description": "Кнопка панели игрока на «Моей команде»: уводит на экран трансферов. Не «заменить» (fantasyReplacePlayer) намеренно — кнопка не меняет игрока, а открывает соседний экран, и пообещать ею действие значило бы соврать о том, что случится по нажатию."
+  },
+  "fantasyHomeTitle": "Басты бет",
+  "@fantasyHomeTitle": {
+    "description": "Заголовок дома фэнтези — экрана, с которого начинается таб. Не повторяет имя таба («Фэнтези»): пока корень таба — «Моя команда», одинаковые подписи спорили бы в шапке и в нижней навигации."
+  },
+  "fantasyHomeNoTeamTitle": "Команда әлі жоқ",
+  "@fantasyHomeNoTeamTitle": {
+    "description": "Дом фэнтези у того, кто ещё не завёл команду."
+  },
+  "fantasyHomeNoTeamBody": "Серияға қосылу үшін команда құрыңыз.",
+  "@fantasyHomeNoTeamBody": {
+    "description": "Пояснение под приглашением завести команду на доме фэнтези."
+  },
+  "fantasyHomeAverage": "Орташа",
+  "@fantasyHomeAverage": {
+    "description": "Среднее очков тура по серии — левое число тройки на доме."
+  },
+  "fantasyHomeMyPoints": "Менің ұпайым",
+  "@fantasyHomeMyPoints": {
+    "description": "Свой итог за тур — среднее число тройки на доме; открывает расшифровку."
+  },
+  "fantasyHomeHighest": "Ең жоғары",
+  "@fantasyHomeHighest": {
+    "description": "Лучший итог тура в серии — правое число тройки на доме; открывает чужую расшифровку."
+  },
+  "fantasyHomePickTeam": "Құрамды таңдау",
+  "@fantasyHomePickTeam": {
+    "description": "Кнопка дома, уводящая на «Мою команду»."
+  },
+  "fantasyHomeRecap": "Тур қорытындысы",
+  "@fantasyHomeRecap": {
+    "description": "Кнопка дома, уводящая в расшифровку очков за тур."
+  },
+  "fantasyHomeMore": "Тағы",
+  "@fantasyHomeMore": {
+    "description": "Заголовок списка ссылок на доме фэнтези."
   }
 }
