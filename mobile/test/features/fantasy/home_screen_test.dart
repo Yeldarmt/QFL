@@ -249,6 +249,31 @@ void main() {
     expect(asked, isNotEmpty);
   });
 
+  testWidgets('дом открыт ПОСЛЕ дедлайна — кнопки правки неактивны сразу', (
+    tester,
+  ) async {
+    // Найдено финальным ревью недели 11 при сведении трёх копий правила в
+    // одно: отсчёт зовёт `onExpired` на ПЕРЕХОДЕ, а у дома, открытого после
+    // дедлайна, перехода не будет — кнопка трансферов оставалась живой и вела
+    // на экран, который уже только читается.
+    final backend = _backend(
+      deadlineAt: _now.subtract(const Duration(minutes: 5)).toIso8601String(),
+    );
+    await _openHome(tester, backend);
+
+    expect(
+      tester
+          .widget<OutlinedButton>(
+            find.widgetWithText(OutlinedButton, 'Трансферлер'),
+          )
+          .onPressed,
+      isNull,
+      reason: 'дедлайн позади, а кнопка трансферов активна',
+    );
+    expect(find.text('Тур жабылды'), findsOneWidget);
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('дедлайн прошёл при открытом доме — кнопки правки гаснут', (
     tester,
   ) async {

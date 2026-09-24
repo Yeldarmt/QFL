@@ -11,6 +11,7 @@ import 'package:qfl/core/widgets/section_title.dart';
 import 'package:qfl/core/widgets/status_view.dart';
 import 'package:qfl/core/widgets/team_emblem.dart';
 import 'package:qfl/features/fantasy/data/round_choice.dart';
+import 'package:qfl/features/fantasy/data/round_lock.dart';
 import 'package:qfl/features/fantasy/my_team_providers.dart';
 import 'package:qfl/features/fantasy/price_list_providers.dart';
 import 'package:qfl/features/fantasy/round_summary_providers.dart';
@@ -100,18 +101,36 @@ class _NoTeam extends StatelessWidget {
 /// нельзя. Сервер об этом не спрашивают, момент известен и так, а перечитывать
 /// команду в эту секунду хуже — на слабой сети дом замер бы с живыми кнопками
 /// ровно тогда, когда тур уже закрыт.
-class _Team extends StatefulWidget {
+class _Team extends ConsumerStatefulWidget {
   const _Team({required this.team});
 
   final MyTeam team;
 
   @override
-  State<_Team> createState() => _TeamState();
+  ConsumerState<_Team> createState() => _TeamState();
 }
 
-class _TeamState extends State<_Team> {
-  /// Дедлайн прошёл, пока дом был открыт.
-  bool _isLocked = false;
+class _TeamState extends ConsumerState<_Team> {
+  /// Дедлайн уже прошёл: либо был позади при открытии, либо прошёл на глазах.
+  late bool _isLocked;
+
+  @override
+  void initState() {
+    super.initState();
+    // Начальное состояние берётся у часов, а не только у отсчёта: отсчёт зовёт
+    // `onExpired` на ПЕРЕХОДЕ, а у дома, открытого после дедлайна, перехода не
+    // будет — и кнопка трансферов оставалась живой (финальное ревью недели 11).
+    _isLocked = roundLockedNow(widget.team.round, ref.read(clockProvider)());
+  }
+
+  @override
+  void didUpdateWidget(_Team oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Приехал другой тур — прежняя заморозка к нему не относится.
+    if (oldWidget.team.round?.id != widget.team.round?.id) {
+      _isLocked = roundLockedNow(widget.team.round, ref.read(clockProvider)());
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -354,10 +373,16 @@ class _Opens extends StatelessWidget {
     final onTap = this.onTap;
     if (onTap == null) return child;
 
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(AppRadius.sm),
-      child: child,
+    // Кнопкой для скринридера, а не просто нажимаемой областью: факт «максимум
+    // тура» открывает чужую расшифровку, и вслух это обязано называться
+    // действием — иначе о нём узнают только те, кто видит подсветку нажатия.
+    return Semantics(
+      button: true,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        child: child,
+      ),
     );
   }
 }

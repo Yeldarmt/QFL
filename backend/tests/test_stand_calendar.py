@@ -14,7 +14,9 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.utils import timezone
+from pytest_django.fixtures import SettingsWrapper
 
 from apps.matches.models import Match
 from apps.providers.fixtures.loader import load_fixtures
@@ -100,8 +102,9 @@ def test_details_move_with_their_matches() -> None:
 
 
 @pytest.mark.django_db
-def test_fresh_seed_puts_the_nearest_round_ahead() -> None:
+def test_fresh_seed_puts_the_nearest_round_ahead(settings: SettingsWrapper) -> None:
     """`seed_mock --fresh` оставляет ближайший тур впереди — стенд не протухает за сутки."""
+    settings.DEBUG = True
     call_command("seed_mock", fresh=True, lead_days=3)
 
     upcoming = Match.objects.filter(status=Match.Status.SCHEDULED).order_by("kickoff_at").first()
@@ -117,7 +120,7 @@ def test_fresh_seed_puts_the_nearest_round_ahead() -> None:
 
 
 @pytest.mark.django_db
-def test_fresh_seed_moves_played_rounds_by_the_same_delta() -> None:
+def test_fresh_seed_moves_played_rounds_by_the_same_delta(settings: SettingsWrapper) -> None:
     """Сыгранные туры сдвигаются ВМЕСТЕ с будущими — календарь едет целиком.
 
     Тест на конкретную ошибку, а не на инвариант вообще: загрузка сыгранного тура идёт через
@@ -126,6 +129,7 @@ def test_fresh_seed_moves_played_rounds_by_the_same_delta() -> None:
     есть проверка «сыгранное позади» такую ошибку пропускает — расходится именно расстояние
     между прошлым и настоящим.
     """
+    settings.DEBUG = True
     call_command("seed_mock", fresh=True, lead_days=3)
 
     fixtures = {match.external_id: match for match in load_fixtures().matches}
@@ -151,6 +155,22 @@ def test_seed_without_the_flag_keeps_fixture_dates() -> None:
     assert first.kickoff_at is not None
     stored = Match.objects.get(external_ids__mock=first.external_id)
     assert stored.kickoff_at == first.kickoff_at
+
+
+@pytest.mark.django_db
+def test_fresh_refuses_outside_debug(settings: SettingsWrapper) -> None:
+    """Сдвиг календаря — инструмент стенда: вне разработки он отбирает окно правки состава.
+
+    Проверяется именно ФЛАГ, а не команда: сама загрузка фикстур гарда не имеет намеренно —
+    она добавляет, а не переписывает, и на бете `DEBUG` выключен.
+    """
+    settings.DEBUG = False
+
+    with pytest.raises(CommandError, match="--fresh"):
+        call_command("seed_mock", fresh=True)
+
+    call_command("seed_mock")
+    assert Match.objects.exists(), "без флага команда работает и при выключенном DEBUG"
 
 
 def test_default_lead_is_days_not_hours() -> None:

@@ -55,12 +55,14 @@ class _TransferConfirm extends StatelessWidget {
                 0,
               ),
               // Заголовок листа — заголовок и для скринридера, как в листе
-              // фишек, выбора игрока и панели.
+              // фишек, выбора игрока и панели. Кеглем тоже как у них
+              // (`titleMedium`): шесть листов проекта подписаны одинаково, и
+              // седьмой, крупнее остальных, читался бы как лист другого рода.
               child: Semantics(
                 header: true,
                 child: Text(
                   l10n.transfersConfirmTitle,
-                  style: theme.textTheme.titleLarge,
+                  style: theme.textTheme.titleMedium,
                 ),
               ),
             ),

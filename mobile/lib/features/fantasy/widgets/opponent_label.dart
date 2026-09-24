@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qfl/api/export.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
 import 'package:qfl/core/theme/hex_color.dart';
+import 'package:qfl/core/widgets/scale_badge.dart';
 import 'package:qfl/features/fantasy/data/round_opponent_label.dart';
 import 'package:qfl/features/fantasy/data/round_opponents.dart';
 import 'package:qfl/features/fantasy/fixture_difficulty_providers.dart';
@@ -76,11 +77,10 @@ class OpponentLabel extends ConsumerWidget {
   }
 }
 
-/// Плашка сложности: число 1–5 на цвете уровня.
+/// Плашка сложности: число уровня на его цвете.
 ///
-/// Цвет — знак для глаза и только для него: вслух уровень называется словом
-/// («Қиын», «Орташа»), потому что цвет скринридер не произносит, а
-/// дальтонику не говорит ничего.
+/// Тонкой обёрткой над общим `ScaleBadge`: сам знак — тот же, что показывает
+/// форму клуба в таблице, а своё здесь только то, откуда берутся цвет и слово.
 class _DifficultyBadge extends StatelessWidget {
   const _DifficultyBadge({required this.level});
 
@@ -88,35 +88,16 @@ class _DifficultyBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    // Цвет приходит из БД и законно бывает неразобранным — тогда плашка стоит
-    // нейтральной, а не пропадает: число само по себе уже говорит о сложности.
+    // Цвет приходит из БД и законно бывает неразобранным — тогда знак стоит
+    // нейтральным, а не пропадает: число само по себе уже говорит о сложности.
     final background =
-        parseHexColor(level.color) ?? theme.colorScheme.surfaceContainerHighest;
+        parseHexColor(level.color) ??
+        Theme.of(context).colorScheme.surfaceContainerHighest;
 
-    return Semantics(
-      label: AppL10n.of(context).fantasyOpponentDifficulty(level.name),
-      child: ExcludeSemantics(
-        child: Container(
-          width: AppSizes.fixtureDifficulty,
-          height: AppSizes.fixtureDifficulty,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: background,
-            borderRadius: BorderRadius.circular(AppRadius.sm / 2),
-          ),
-          child: Text(
-            '${level.level}',
-            style: theme.textTheme.labelSmall?.copyWith(
-              // Цвет букв считается от заливки, а не берётся из темы: уровни
-              // идут от тёмно-бордового до светло-зелёного, и одна и та же
-              // подпись на них читалась бы через раз.
-              color: readableOn(background),
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ),
-      ),
+    return ScaleBadge(
+      value: '${level.level}',
+      color: background,
+      semanticsLabel: AppL10n.of(context).fantasyOpponentDifficulty(level.name),
     );
   }
 }

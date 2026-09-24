@@ -8,13 +8,13 @@ import 'package:qfl/core/l10n/error_labels.dart';
 import 'package:qfl/core/money/money.dart';
 import 'package:qfl/core/router/app_routes.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
-import 'package:qfl/core/time/countdown.dart';
 import 'package:qfl/core/time/time_providers.dart';
 import 'package:qfl/core/widgets/busy_filled_button.dart';
 import 'package:qfl/core/widgets/load_failure_view.dart';
 import 'package:qfl/core/widgets/status_view.dart';
 import 'package:qfl/features/fantasy/data/pick_refusal_label.dart';
 import 'package:qfl/features/fantasy/data/price_catalog.dart';
+import 'package:qfl/features/fantasy/data/round_lock.dart';
 import 'package:qfl/features/fantasy/data/transfer_diff.dart';
 import 'package:qfl/features/fantasy/my_team_providers.dart';
 import 'package:qfl/features/fantasy/price_list_providers.dart';
@@ -309,10 +309,6 @@ class _BoardState extends ConsumerState<_Board> {
   ).showSnackBar(SnackBar(content: Text(message)));
 
   /// Тур закрыт прямо сейчас.
-  bool _lockedNow() {
-    final round = widget.team.round;
-    if (round == null) return false;
-    return remainingUntil(round.deadlineAt, ref.read(clockProvider)()) ==
-        Duration.zero;
-  }
+  bool _lockedNow() =>
+      roundLockedNow(widget.team.round, ref.read(clockProvider)());
 }

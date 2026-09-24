@@ -8,13 +8,13 @@ import 'package:qfl/core/auth/session_providers.dart';
 import 'package:qfl/core/l10n/error_labels.dart';
 import 'package:qfl/core/router/app_routes.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
-import 'package:qfl/core/time/countdown.dart';
 import 'package:qfl/core/time/time_providers.dart';
 import 'package:qfl/core/widgets/load_failure_view.dart';
 import 'package:qfl/core/widgets/scrollable_status.dart';
 import 'package:qfl/core/widgets/status_view.dart';
 import 'package:qfl/features/fantasy/data/pick_refusal_label.dart';
 import 'package:qfl/features/fantasy/data/price_catalog.dart';
+import 'package:qfl/features/fantasy/data/round_lock.dart';
 import 'package:qfl/features/fantasy/data/squad_draft.dart';
 import 'package:qfl/features/fantasy/data/squad_layout.dart';
 import 'package:qfl/features/fantasy/data/squad_problem_label.dart';
@@ -416,12 +416,8 @@ class _TeamState extends ConsumerState<_Team> {
   /// Тура нет — считается открытым: экран в этом случае показывает «нет
   /// открытого тура», и замок поверх него был бы вторым объяснением одного
   /// состояния.
-  bool _lockedNow() {
-    final round = widget.team.round;
-    if (round == null) return false;
-    return remainingUntil(round.deadlineAt, ref.read(clockProvider)()) ==
-        Duration.zero;
-  }
+  bool _lockedNow() =>
+      roundLockedNow(widget.team.round, ref.read(clockProvider)());
 }
 
 /// Полоса под шапкой: идёт обмен, ждём второго игрока.

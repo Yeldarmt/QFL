@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:qfl/core/theme/app_colors.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
+import 'package:qfl/core/widgets/scale_badge.dart';
 import 'package:qfl/l10n/app_l10n.dart';
 
 /// Форма последних матчей: до пяти бейджей W/D/L (§2.2).
@@ -72,29 +73,18 @@ class _Badge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final l10n = AppL10n.of(context);
 
-    return Semantics(
-      label: result.label(l10n),
-      child: Container(
-        width: 18,
-        height: 18,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: result.color,
-          borderRadius: BorderRadius.circular(AppRadius.sm / 2),
-        ),
-        child: ExcludeSemantics(
-          child: Text(
-            result.letter(l10n),
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: Colors.white,
-              fontSize: 10,
-            ),
-          ),
-        ),
-      ),
+    // Общим `ScaleBadge`, а не своей копией: тот же знак показывает сложность
+    // соперника, и две копии одного рецепта разошлись бы при первой правке.
+    // Цвет букв теперь считается от заливки общим правилом (`readableOn`), а не
+    // зашит белым, — на нынешней тройке цветов оно даёт те же белые буквы, то
+    // есть таблица выглядит как прежде. Размер берётся у `labelSmall` вместо
+    // прежнего ручного `fontSize: 10`.
+    return ScaleBadge(
+      value: result.letter(l10n),
+      color: result.color,
+      semanticsLabel: result.label(l10n),
     );
   }
 }

@@ -10,6 +10,7 @@
 from datetime import timedelta
 from typing import Any
 
+from django.conf import settings
 from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
@@ -59,6 +60,7 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args: Any, **options: Any) -> None:
+        self._refuse_fresh_outside_debug(options)
         fixtures = load_fixtures()
         provider = self._provider(options)
         source = provider.source_key
@@ -105,6 +107,22 @@ class Command(BaseCommand):
             f"матчей {Match.objects.count()}, заявок {Lineup.objects.count()}, "
             f"событий {MatchEvent.objects.count()}, строк таблицы {Standing.objects.count()}"
         )
+
+    def _refuse_fresh_outside_debug(self, options: dict[str, Any]) -> None:
+        """Не дать сдвигу календаря отработать вне разработки.
+
+        Сама загрузка фикстур гарда не имеет намеренно: она добавляет, а не переписывает, и
+        на бете (§10) `DEBUG` выключен. `--fresh` — другое дело: он переписывает время начала
+        УЖЕ ЗАГРУЖЕННЫХ матчей, а от него считаются дедлайны туров, заморозка составов и
+        напоминания (§4.1, §6.4). В боевой базе это сдвинуло бы живым пользователям окно
+        правки состава.
+        """
+        if options["fresh"] and not settings.DEBUG:
+            raise CommandError(
+                "--fresh сдвигает календарь уже загруженных матчей, а DEBUG выключен. "
+                "От времени начала матча считаются дедлайны туров и заморозка составов — "
+                "в боевой базе это отберёт у людей окно правки. Флаг только для стенда."
+            )
 
     def _provider(self, options: dict[str, Any]) -> MockProvider:
         """Провайдер стенда: с `--fresh` — со сдвинутым к «сейчас» календарём.

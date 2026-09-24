@@ -1642,7 +1642,7 @@
   },
   "leagueCardSummary": "{members} · {place}",
   "@leagueCardSummary": {
-    "description": "Подпись строки лиги: участники и своё место. Шаблоном в ARB, а не склейкой в коде, по тому же правилу, что `leagueSeasonSummary` и `fantasyTransferSummary`: разделитель — часть оформления строки, и место для него одно.",
+    "description": "Подпись строки лиги: участники и своё место. Шаблоном в ARB, а не склейкой в коде, по тому же правилу, что `leagueSeasonSummary`: разделитель — часть оформления строки, и место для него одно.",
     "placeholders": {
       "members": {
         "type": "String"

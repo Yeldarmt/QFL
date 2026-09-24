@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:qfl/api/export.dart';
 import 'package:qfl/core/l10n/enum_labels.dart';
-import 'package:qfl/core/money/money.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
 import 'package:qfl/core/theme/hex_color.dart';
 import 'package:qfl/core/widgets/armband.dart';
@@ -13,6 +12,7 @@ import 'package:qfl/features/fantasy/data/price_catalog.dart';
 import 'package:qfl/features/fantasy/data/round_opponents.dart';
 import 'package:qfl/features/fantasy/data/squad_layout.dart';
 import 'package:qfl/features/fantasy/widgets/opponent_label.dart';
+import 'package:qfl/features/fantasy/widgets/player_price_label.dart';
 import 'package:qfl/l10n/app_l10n.dart';
 
 /// Состав списком: те же пятнадцать, сгруппированные по линиям (§4.1).
@@ -210,8 +210,7 @@ class _SquadRow extends StatelessWidget {
             // один матч из двух значило бы соврать о туре. Пустой список —
             // законное состояние (матча в туре нет, справочник не доехал), и
             // тогда подписи просто нет.
-            for (final opponent in opponents)
-              OpponentLabel(opponent: opponent),
+            for (final opponent in opponents) OpponentLabel(opponent: opponent),
           ],
         ),
         trailing: Row(
@@ -223,16 +222,9 @@ class _SquadRow extends StatelessWidget {
             // подзаголовок к сопернику значило бы смешать факт серии с фактом
             // тура.
             if (price case final price?)
-              Semantics(
-                label: l10n.fantasySlotPriceSemantics(
-                  Money.parse(price.price).format(l10n.localeName),
-                ),
-                child: ExcludeSemantics(
-                  child: Text(
-                    Money.parse(price.price).format(l10n.localeName),
-                    style: Theme.of(context).textTheme.labelLarge,
-                  ),
-                ),
+              PlayerPriceLabel(
+                price: price.price,
+                style: Theme.of(context).textTheme.labelLarge,
               ),
             _Marks(
               isCaptain: isCaptain,

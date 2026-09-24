@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:qfl/api/export.dart';
 import 'package:qfl/core/l10n/enum_labels.dart';
-import 'package:qfl/core/money/money.dart';
 import 'package:qfl/core/theme/app_colors.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
 import 'package:qfl/core/theme/hex_color.dart';
@@ -20,6 +19,7 @@ import 'package:qfl/features/fantasy/data/squad_layout.dart';
 import 'package:qfl/features/fantasy/data/squad_problem_label.dart';
 import 'package:qfl/features/fantasy/squad_view_providers.dart';
 import 'package:qfl/features/fantasy/widgets/opponent_label.dart';
+import 'package:qfl/features/fantasy/widgets/player_price_label.dart';
 import 'package:qfl/features/fantasy/widgets/squad_rows.dart';
 import 'package:qfl/l10n/app_l10n.dart';
 
@@ -851,20 +851,11 @@ class _FilledSlot extends StatelessWidget {
             width: double.infinity,
             color: theme.colorScheme.surfaceContainerHighest,
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
-            child: Semantics(
-              label: l10n.fantasySlotPriceSemantics(
-                Money.parse(price.price).format(l10n.localeName),
-              ),
-              child: ExcludeSemantics(
-                child: Text(
-                  Money.parse(price.price).format(l10n.localeName),
-                  textAlign: TextAlign.center,
-                  maxLines: 1,
-                  // Без перекраски: `labelSmall` уже покрашен во вторичный
-                  // цвет в типографике.
-                  style: theme.textTheme.labelSmall,
-                ),
-              ),
+            // Без перекраски: `labelSmall` уже покрашен во вторичный цвет в
+            // типографике.
+            child: PlayerPriceLabel(
+              price: price.price,
+              style: theme.textTheme.labelSmall,
             ),
           ),
         Stack(
