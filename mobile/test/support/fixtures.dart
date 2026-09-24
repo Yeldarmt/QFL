@@ -91,6 +91,7 @@ Map<String, Object?> round(int number, {bool isCurrent = false}) => {
 Map<String, Object?> config({
   int? currentRound = 2,
   List<Map<String, Object?>> zones = const [],
+  List<Map<String, Object?>> difficulty = const [],
   bool clubLogosEnabled = false,
   bool clubKitImagesEnabled = false,
   bool playerPhotosEnabled = false,
@@ -115,6 +116,7 @@ Map<String, Object?> config({
       'current_round': currentRound,
       'rounds_total': 26,
       'standing_zones': zones,
+      'fixture_difficulty': difficulty,
     };
 
 /// Строка турнирной таблицы.
@@ -165,6 +167,21 @@ Map<String, Object?> standingZone({
       'color': color,
       'position_from': from,
       'position_to': to,
+    };
+
+/// Уровень шкалы сложности соперника в ответе `/config/`.
+Map<String, Object?> difficultyLevel({
+  required int level,
+  required String name,
+  required String color,
+}) =>
+    {
+      'level': level,
+      'name': name,
+      'name_kk': name,
+      'name_ru': name,
+      'name_en': name,
+      'color': color,
     };
 
 /// Клуб целиком, как его отдаёт `/teams/` и `/teams/{id}/`.

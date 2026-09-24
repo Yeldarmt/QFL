@@ -4,7 +4,12 @@ from rest_framework import serializers
 
 from apps.catalog.models import Player
 from apps.catalog.serializers import PlayerSerializer, TeamShortSerializer
-from apps.standings.models import PlayerSeasonStats, Standing, StandingZone
+from apps.standings.models import (
+    FixtureDifficultyLevel,
+    PlayerSeasonStats,
+    Standing,
+    StandingZone,
+)
 
 
 class StandingSerializer(serializers.ModelSerializer[Standing]):
@@ -54,6 +59,22 @@ class StandingZoneSerializer(serializers.ModelSerializer[StandingZone]):
             "position_from",
             "position_to",
         )
+
+
+class FixtureDifficultyLevelSerializer(serializers.ModelSerializer[FixtureDifficultyLevel]):
+    """Уровень шкалы сложности: число, цвет и подпись — то, чем клиент красит плашку.
+
+    Диапазона мест в ответе нет намеренно: место в уровень переводит бэкенд (`difficulty.py`),
+    и клиент, получивший пороги, мог бы посчитать сложность вторым способом — ровно то, от
+    чего этап и уходил, сводя три экрана к одному источнику. Подпись отдаётся тремя языками,
+    как везде: смена языка в офлайне иначе покажет старое слово (§3.4).
+    """
+
+    name = serializers.CharField(read_only=True)
+
+    class Meta:
+        model = FixtureDifficultyLevel
+        fields = ("level", "name", "name_kk", "name_ru", "name_en", "color")
 
 
 class PlayerSeasonStatsSerializer(serializers.ModelSerializer[PlayerSeasonStats]):

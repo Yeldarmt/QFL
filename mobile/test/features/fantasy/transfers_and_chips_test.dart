@@ -7,6 +7,7 @@ import 'package:qfl/api/models/token_pair.dart';
 import '../../support/app_harness.dart';
 import '../../support/fake_analytics.dart';
 import '../../support/fake_backend.dart';
+import '../../support/fantasy_nav.dart';
 import '../../support/fixtures.dart';
 import '../../support/picker.dart';
 
@@ -15,6 +16,7 @@ const _pricesPath = '/api/v1/fantasy/players/';
 const _seriesPath = '/api/v1/fantasy/series/current/';
 const _teamsPath = '/api/v1/teams/';
 const _chipPath = '/api/v1/fantasy/my-team/chip/';
+const _squadPath = '/api/v1/fantasy/my-team/squad/';
 const _tokens = TokenPair(access: 'a1', refresh: 'r1');
 
 final _now = DateTime.utc(2026, 9, 1, 12);
@@ -73,6 +75,8 @@ Map<String, Object?> _price(int id) => {
 Map<String, Object?> _myTeam({
   String? chip,
   Map<String, int> chipsUsed = const {},
+  bool locked = false,
+  bool assembled = true,
 }) => {
   'id': 7,
   'name': 'Менің командам',
@@ -82,15 +86,19 @@ Map<String, Object?> _myTeam({
   'emblem_symbol': 'shield',
   'emblem_color': 'gold',
   'round': fantasyRound(
-    deadlineAt: _now.add(const Duration(days: 3)).toIso8601String(),
-    status: 'upcoming',
+    deadlineAt: locked
+        ? _now.subtract(const Duration(minutes: 5)).toIso8601String()
+        : _now.add(const Duration(days: 3)).toIso8601String(),
+    status: locked ? 'locked' : 'upcoming',
   ),
   'squad': {
-    'rows': [
-      for (final id in _starters) _row(id, starter: true),
-      for (final (index, id) in _bench.indexed)
-        _row(id, starter: false, benchOrder: index + 1),
-    ],
+    'rows': assembled
+        ? [
+            for (final id in _starters) _row(id, starter: true),
+            for (final (index, id) in _bench.indexed)
+              _row(id, starter: false, benchOrder: index + 1),
+          ]
+        : <Map<String, Object?>>[],
     'is_inherited': false,
   },
   'free_transfers': 1,
@@ -118,16 +126,30 @@ Map<String, Object?> _series({bool wildcard = false}) => {
   ],
 };
 
+/// Ответ `PUT /my-team/squad/`: цена правки и остаток бюджета.
+Map<String, Object?> _squadUpdated({int transfers = 2, int cost = 4}) => {
+  'transfers': {'transfers': transfers, 'cost': cost, 'free_left': 0},
+  'budget_left': '25.0',
+};
+
 FakeBackend _backend({
   String? chip,
   Map<String, int> chipsUsed = const {},
   bool wildcard = false,
+  bool locked = false,
+  bool assembled = true,
 }) => FakeBackend({
-  _myTeamPath: _myTeam(chip: chip, chipsUsed: chipsUsed),
+  _myTeamPath: _myTeam(
+    chip: chip,
+    chipsUsed: chipsUsed,
+    locked: locked,
+    assembled: assembled,
+  ),
   _pricesPath: [for (var id = 1; id <= 21; id++) _price(id)],
   _seriesPath: _series(wildcard: wildcard),
   _teamsPath: <Map<String, Object?>>[],
   _chipPath: _myTeam(chip: 'triple_captain'),
+  _squadPath: _squadUpdated(),
 });
 
 Future<void> _open(
@@ -146,7 +168,15 @@ Future<void> _open(
     now: () => _now,
     analytics: analytics,
   );
-  await tester.tap(find.text('Фэнтези').last);
+  await openMyTeam(tester);
+}
+
+/// Уходит на экран трансферов — единственное место, где меняют игрока.
+///
+/// С недели 11 замена живёт только здесь: на «Моей команде» её нет вовсе
+/// (решение kickoff этапа 1), и панель оттуда лишь ведёт сюда.
+Future<void> _openTransfers(WidgetTester tester) async {
+  await tester.tap(find.byTooltip('Трансферлер'));
   await tester.pumpAndSettle();
 }
 
@@ -178,19 +208,20 @@ void main() {
     ) async {
       final backend = _backend();
       await _open(tester, backend);
+      await _openTransfers(tester);
 
       await _replace(tester, 3, 17);
 
       expect(find.text('Номер17'), findsOneWidget);
       expect(find.text('Номер3'), findsNothing);
       // Бесплатных было одно — трансфер его потратил, но очков не стоил.
-      expect(find.text('1 трансфер'), findsOneWidget);
+      expect(find.text('Тегін'), findsOneWidget);
       expect(find.text('0'), findsWidgets);
 
       await _replace(tester, 4, 18);
 
       // Критерий приёмки: цену в очках человек видит ДО подтверждения.
-      expect(find.text('2 трансфер · −4 ұпай'), findsOneWidget);
+      expect(find.text('−4 ұпай'), findsOneWidget);
       // Состав на сервер при этом не уходил — платит он только за сохранённое.
       expect(backend.requestsTo('/api/v1/fantasy/my-team/squad/'), 0);
     },
@@ -198,16 +229,19 @@ void main() {
 
   testWidgets('Wildcard в туре обнуляет цену трансферов', (tester) async {
     await _open(tester, _backend(chip: 'wildcard', wildcard: true));
+    await _openTransfers(tester);
 
     await _replace(tester, 3, 17);
     await _replace(tester, 4, 18);
 
-    expect(find.text('2 трансфер'), findsOneWidget);
+    // Два трансфера при одном бесплатном — и всё равно ноль очков.
+    expect(find.text('Тегін'), findsOneWidget);
     expect(find.textContaining('ұпай'), findsNothing);
   });
 
   testWidgets('замена не выпускает за бюджет и лимит клуба', (tester) async {
     await _open(tester, _backend());
+    await _openTransfers(tester);
 
     await tester.tap(find.text('Номер3'));
     await tester.pumpAndSettle();
@@ -311,5 +345,122 @@ void main() {
 
     expect(find.text('Wildcard'), findsOneWidget);
     expect(find.text('Осы турда трансферлер тегін.'), findsOneWidget);
+  });
+
+  testWidgets('без правок подтверждать нечего, с правкой кнопка оживает', (
+    tester,
+  ) async {
+    await _open(tester, _backend());
+    await _openTransfers(tester);
+
+    // Кнопка стоит и погашена, а не спрятана: человек, сделавший замену, не
+    // должен искать её глазами по экрану.
+    final idle = tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, 'Әрі қарай'),
+    );
+    expect(idle.onPressed, isNull);
+
+    await _replace(tester, 3, 17);
+
+    final armed = tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, 'Әрі қарай'),
+    );
+    expect(armed.onPressed, isNotNull);
+  });
+
+  testWidgets('состав уходит на сервер только после подтверждения листа', (
+    tester,
+  ) async {
+    final backend = _backend();
+    await _open(tester, backend);
+    await _openTransfers(tester);
+
+    await _replace(tester, 3, 17);
+    await _replace(tester, 4, 18);
+    await tester.tap(find.widgetWithText(FilledButton, 'Әрі қарай'));
+    await tester.pumpAndSettle();
+
+    // Лист называет обе стороны правки поимённо и её цену: штраф списывается
+    // очками и не возвращается ничем, поэтому последнее слово человек говорит
+    // глядя на имена, а не на поле.
+    expect(find.text('Кетеді'), findsOneWidget);
+    expect(find.text('Келеді'), findsOneWidget);
+    expect(find.text('Игрок Номер3'), findsOneWidget);
+    expect(find.text('Игрок Номер17'), findsOneWidget);
+    expect(find.text('2 трансфер'), findsOneWidget);
+    expect(find.text('−4 ұпай'), findsWidgets);
+    // До подтверждения на сервер не ушло ничего.
+    expect(backend.requestsTo(_squadPath), 0);
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Растау'));
+    await tester.pumpAndSettle();
+
+    expect(backend.requestsTo(_squadPath), 1);
+    expect(find.text('Құрам сақталды'), findsOneWidget);
+  });
+
+  testWidgets('закрытый лист оставляет правки на экране, а не откатывает их', (
+    tester,
+  ) async {
+    final backend = _backend();
+    await _open(tester, backend);
+    await _openTransfers(tester);
+
+    await _replace(tester, 3, 17);
+    await tester.tap(find.widgetWithText(FilledButton, 'Әрі қарай'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Болдырмау'));
+    await tester.pumpAndSettle();
+
+    // Правку человек набирал — терять её молча хуже, чем оставить
+    // несохранённой.
+    expect(find.text('Номер17'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Әрі қарай'), findsOneWidget);
+    expect(backend.requestsTo(_squadPath), 0);
+  });
+
+  testWidgets('карточка места показывает цену игрока', (tester) async {
+    await _open(tester, _backend());
+
+    // На «Моей команде» цен нет: там решают о расстановке и повязке.
+    expect(find.text('5,0'), findsNothing);
+
+    await _openTransfers(tester);
+
+    // На трансферах цена — предмет выбора, и стоит она на каждой карточке.
+    expect(find.text('5,0'), findsWidgets);
+  });
+
+  testWidgets('на закрытом туре трансферы только читаются', (tester) async {
+    await _open(tester, _backend(locked: true));
+    await _openTransfers(tester);
+
+    expect(find.text('Тур жабылды'), findsWidgets);
+    expect(find.text('Әрі қарай'), findsNothing);
+
+    await tester.tap(find.text('Номер3'));
+    await tester.pumpAndSettle();
+
+    // Панель открывается и после дедлайна — по ней выбирают состав следующего
+    // тура, — но замены в ней нет.
+    expect(find.text('Ауыстыру'), findsNothing);
+    expect(find.text('Толық профиль'), findsOneWidget);
+  });
+
+  testWidgets('несобранный состав менять не на что, и это сказано словами', (
+    tester,
+  ) async {
+    await _open(tester, _backend(assembled: false));
+    await _openTransfers(tester);
+
+    expect(find.text('Құрам әлі жиналмаған'), findsOneWidget);
+    // Сбор живёт на «Моей команде»: экран не заводит второй вход в него, а
+    // уводит туда.
+    await tester.tap(find.widgetWithText(FilledButton, 'Құрамға өту'));
+    await tester.pumpAndSettle();
+
+    // Ушли на «Мою команду» — там состав и собирают, и шапка команды на месте.
+    expect(find.text('Менің командам'), findsWidgets);
+    expect(find.text('Құрам әлі жиналмаған'), findsNothing);
   });
 }

@@ -10,6 +10,7 @@ import 'package:qfl/features/fantasy/widgets/squad_field.dart';
 import '../../support/app_harness.dart';
 import '../../support/fake_analytics.dart';
 import '../../support/fake_backend.dart';
+import '../../support/fantasy_nav.dart';
 import '../../support/fixtures.dart';
 import '../../support/picker.dart';
 
@@ -151,8 +152,7 @@ Future<void> _open(
     // кеше» оказывается стартом на пустом.
     database: database,
   );
-  await tester.tap(find.text('Фэнтези').last);
-  await tester.pumpAndSettle();
+  await openMyTeam(tester);
 }
 
 /// Открывает прайс-лист с [slot]-го свободного места поля.

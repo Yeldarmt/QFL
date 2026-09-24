@@ -25,10 +25,12 @@ from apps.fantasy.models import (
     FantasyTeam,
 )
 from apps.fantasy.price_list import PriceRow
+from apps.fantasy.rounds import RoundSummary
 from apps.fantasy.teams import MyTeam, RoundPoints, RoundSquad, SquadRow
 from apps.fantasy.transfers import Chip, TransferOutcome, wildcard_available
 from apps.matches.models import Match
 from apps.matches.serializers import MatchListSerializer
+from apps.standings.difficulty import DifficultyScale, scale_for
 from apps.standings.serializers import PlayerSeasonStatsSerializer
 
 
@@ -43,12 +45,38 @@ class RoundFixtureSerializer(serializers.ModelSerializer[Match]):
 
     home = serializers.IntegerField(source="home_team_id", read_only=True)
     away = serializers.IntegerField(source="away_team_id", read_only=True)
+    home_difficulty = serializers.SerializerMethodField()
+    away_difficulty = serializers.SerializerMethodField()
 
     class Meta:
         model = Match
         # Идентификатор матча нужен не паре, а экрану матча: из карточки состава человек
         # идёт смотреть игру, и без него клиенту пришлось бы искать матч по двум клубам.
-        fields = ("id", "home", "away")
+        fields = ("id", "home", "away", "home_difficulty", "away_difficulty")
+
+    def get_home_difficulty(self, obj: Match) -> int | None:
+        """Насколько тяжёл этот матч для ХОЗЯЕВ — то есть уровень гостя (FDR, §4.4).
+
+        Поле у каждой стороны своё, потому что сложность — свойство не пары, а взгляда на
+        неё: лидер, приехавший к аутсайдеру, видит лёгкий матч, аутсайдер в той же паре —
+        тяжёлый. Сдвоенный тур своего признака не требует и здесь: клуб встречается в списке
+        пар дважды, и у каждой пары своё число.
+        """
+        return self._scale().of(obj.away_team_id)
+
+    def get_away_difficulty(self, obj: Match) -> int | None:
+        """Насколько тяжёл этот матч для ГОСТЕЙ — то есть уровень хозяина."""
+        return self._scale().of(obj.home_team_id)
+
+    def _scale(self) -> DifficultyScale:
+        """Шкала сезона, посчитанная туром-родителем.
+
+        Пустая шкала — законное состояние, а не сбой настройки: пару сериализуют и там, где
+        сложность никого не интересует, и платить за неё запросом в базу такой вызов не
+        должен.
+        """
+        scale = self.context.get("difficulty")
+        return scale if isinstance(scale, DifficultyScale) else DifficultyScale()
 
 
 class FantasyRoundShortSerializer(serializers.ModelSerializer[FantasyRound]):
@@ -84,7 +112,25 @@ class FantasyRoundShortSerializer(serializers.ModelSerializer[FantasyRound]):
             (link.match for link in obj.matches.all()),
             key=lambda match: (match.kickoff_at is None, match.kickoff_at, match.pk),
         )
-        return [dict(RoundFixtureSerializer(match).data) for match in matches]
+        context = {**self.context, "difficulty": self._difficulty_scale(obj)}
+        return [dict(RoundFixtureSerializer(match, context=context).data) for match in matches]
+
+    def _difficulty_scale(self, obj: FantasyRound) -> DifficultyScale:
+        """Шкала сложности сезона — одна на весь ответ, а не на каждый тур.
+
+        Кеш лежит в контексте, то есть живёт ровно один запрос: пороги правятся из админки, и
+        переживи он запрос — администратор двигал бы границы, а приложение показывало бы
+        старые цвета до перезапуска. Серия у туров ответа одна, поэтому ключ — её
+        идентификатор: туров в серии восемь, и без кеша каждый сходил бы в базу за одной и
+        той же таблицей.
+        """
+        cache: dict[int, DifficultyScale] = self.context.setdefault("difficulty_scales", {})
+        scale = cache.get(obj.series_id)
+        if scale is None:
+            series = obj.series
+            scale = scale_for(series.tournament_id, series.season)
+            cache[obj.series_id] = scale
+        return scale
 
 
 class FantasySeriesSerializer(serializers.ModelSerializer[FantasySeries]):
@@ -128,7 +174,7 @@ class FantasySeriesSerializer(serializers.ModelSerializer[FantasySeries]):
         fantasy_round = series_selectors.current_round(obj)
         if fantasy_round is None:
             return None
-        return dict(FantasyRoundShortSerializer(fantasy_round).data)
+        return dict(FantasyRoundShortSerializer(fantasy_round, context=self.context).data)
 
     @extend_schema_field(FantasyRoundShortSerializer(many=True))
     def get_rounds(self, obj: FantasySeries) -> list[dict[str, object]]:
@@ -139,8 +185,11 @@ class FantasySeriesSerializer(serializers.ModelSerializer[FantasySeries]):
         нельзя — между `start_round` и `end_round` есть номера, у которых тура серии нет, и
         лента строила бы чипы, ведущие на 404 (решение kickoff этапа 6 недели 6).
         """
+        # Контекст передаётся детям явно: без него у каждого тура свой пустой контекст, а
+        # вместе с ним — свой поход в базу за одной и той же шкалой сложности.
         return [
-            dict(FantasyRoundShortSerializer(item).data) for item in series_selectors.rounds_of(obj)
+            dict(FantasyRoundShortSerializer(item, context=self.context).data)
+            for item in series_selectors.rounds_of(obj)
         ]
 
     def get_wildcard_available(self, obj: FantasySeries) -> bool:
@@ -587,6 +636,37 @@ class RoundPointsSerializer(serializers.Serializer[RoundPoints]):
             "captain_multiplier": obj.score.captain_multiplier,
             "substitutions": obj.score.substitutions,
         }
+
+
+class RoundSummarySerializer(serializers.Serializer[RoundSummary]):
+    """Сводка тура: среднее и максимум по серии рядом со своим итогом (§6.3).
+
+    Тур здесь — номером, а не вложенным объектом, в отличие от расшифровки и «Моей команды».
+    Вложенный тур везёт с собой дедлайн, статус и пары клубов всех восьми матчей, а сводку
+    спрашивают ради трёх чисел на доме — и тур, о котором спросили, клиент к этому моменту
+    уже знает: он назвал его номером в самом запросе.
+
+    Пустые `average` и `highest` означают «итогов за тур не записано ни у кого», а не ноль:
+    ноль на доме читался бы как «все сыграли и не набрали».
+    """
+
+    round = serializers.IntegerField(source="fantasy_round.round", read_only=True)
+    average = serializers.IntegerField(
+        read_only=True,
+        allow_null=True,
+        help_text="Среднее очков за тур, округлённое до целого.",
+    )
+    highest = serializers.IntegerField(read_only=True, allow_null=True)
+    highest_team = TeamRefSerializer(read_only=True, allow_null=True)
+    my_total = serializers.IntegerField(
+        read_only=True,
+        allow_null=True,
+        help_text="Итог спрашивающего за этот тур. Пусто, если команды в серии нет.",
+    )
+    teams = serializers.IntegerField(
+        read_only=True,
+        help_text="Сколько команд вошло в выборку — тех, у кого за тур есть итог.",
+    )
 
 
 class LeagueSerializer(serializers.Serializer[LeagueCard]):

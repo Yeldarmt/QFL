@@ -19,8 +19,11 @@ from rest_framework.response import Response
 from apps.catalog.models import Tournament
 from apps.catalog.serializers import TournamentSerializer
 from apps.matches import services
-from apps.standings.models import StandingZone
-from apps.standings.serializers import StandingZoneSerializer
+from apps.standings.models import FixtureDifficultyLevel, StandingZone
+from apps.standings.serializers import (
+    FixtureDifficultyLevelSerializer,
+    StandingZoneSerializer,
+)
 
 
 class ConfigView(views.APIView):
@@ -42,6 +45,7 @@ class ConfigView(views.APIView):
                 "current_round": serializers.IntegerField(allow_null=True),
                 "rounds_total": serializers.IntegerField(allow_null=True),
                 "standing_zones": StandingZoneSerializer(many=True),
+                "fixture_difficulty": FixtureDifficultyLevelSerializer(many=True),
             },
         )
     )
@@ -77,8 +81,21 @@ class ConfigView(views.APIView):
                     self._zones(season),
                     many=True,
                 ).data,
+                # Шкала сложности соперника едет тем же ответом, что и зоны таблицы: это
+                # снова «цвет и подпись, настроенные администратором», и второй запрос ради
+                # пяти строк на слабой сети (§3.2) заметен. Само число сложности лежит у
+                # пары тура — здесь только то, чем его красят.
+                "fixture_difficulty": FixtureDifficultyLevelSerializer(
+                    self._difficulty(season),
+                    many=True,
+                ).data,
             }
         )
+
+    def _difficulty(self, season: int | None) -> QuerySet[FixtureDifficultyLevel]:
+        if season is None:
+            return FixtureDifficultyLevel.objects.none()
+        return FixtureDifficultyLevel.objects.filter(season=season).order_by("level")
 
     def _zones(self, season: int | None) -> QuerySet[StandingZone]:
         if season is None:

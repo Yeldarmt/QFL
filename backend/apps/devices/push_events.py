@@ -37,7 +37,11 @@ from apps.devices.push_categories import PushCategory
 FALLBACK_LANGUAGE = "kk"
 
 # Схема диплинков приложения. Разбор на клиенте готов с недели 6 и правок не требует:
-# `qfl://fantasy` превращается в адрес `/fantasy` (`mobile/lib/core/deeplinks/deep_link.dart`).
+# `qfl://fantasy/team` превращается в адрес `/fantasy/team`
+# (`mobile/lib/core/deeplinks/deep_link.dart`).
+#
+# Пуш о дедлайне ведёт на СОСТАВ, а не в корень таба: с недели 11 корень — дом фэнтези
+# (сводка тура и входы), а «закрепите состав» обязано открывать то, что закрепляют.
 DEEP_LINK_SCHEME = "qfl"
 
 
@@ -100,7 +104,7 @@ class PushEvent:
 DEADLINE_24H_SET = PushEvent(
     code="deadline_24h_set",
     category=PushCategory.DEADLINE_24H,
-    link=f"{DEEP_LINK_SCHEME}://fantasy",
+    link=f"{DEEP_LINK_SCHEME}://fantasy/team",
     topic="fantasy_deadline",
     params=("round",),
     texts={
@@ -122,7 +126,7 @@ DEADLINE_24H_SET = PushEvent(
 DEADLINE_24H_CARRIED = PushEvent(
     code="deadline_24h_carried",
     category=PushCategory.DEADLINE_24H,
-    link=f"{DEEP_LINK_SCHEME}://fantasy",
+    link=f"{DEEP_LINK_SCHEME}://fantasy/team",
     topic="fantasy_deadline",
     params=("round",),
     texts={
@@ -144,7 +148,7 @@ DEADLINE_24H_CARRIED = PushEvent(
 DEADLINE_24H_EMPTY = PushEvent(
     code="deadline_24h_empty",
     category=PushCategory.DEADLINE_24H,
-    link=f"{DEEP_LINK_SCHEME}://fantasy",
+    link=f"{DEEP_LINK_SCHEME}://fantasy/team",
     topic="fantasy_deadline",
     params=("round",),
     texts={
@@ -166,7 +170,7 @@ DEADLINE_24H_EMPTY = PushEvent(
 DEADLINE_1H_SET = PushEvent(
     code="deadline_1h_set",
     category=PushCategory.DEADLINE_1H,
-    link=f"{DEEP_LINK_SCHEME}://fantasy",
+    link=f"{DEEP_LINK_SCHEME}://fantasy/team",
     topic="fantasy_deadline",
     params=("round",),
     texts={
@@ -188,7 +192,7 @@ DEADLINE_1H_SET = PushEvent(
 DEADLINE_1H_CARRIED = PushEvent(
     code="deadline_1h_carried",
     category=PushCategory.DEADLINE_1H,
-    link=f"{DEEP_LINK_SCHEME}://fantasy",
+    link=f"{DEEP_LINK_SCHEME}://fantasy/team",
     topic="fantasy_deadline",
     params=("round",),
     texts={
@@ -210,7 +214,7 @@ DEADLINE_1H_CARRIED = PushEvent(
 DEADLINE_1H_EMPTY = PushEvent(
     code="deadline_1h_empty",
     category=PushCategory.DEADLINE_1H,
-    link=f"{DEEP_LINK_SCHEME}://fantasy",
+    link=f"{DEEP_LINK_SCHEME}://fantasy/team",
     topic="fantasy_deadline",
     params=("round",),
     texts={

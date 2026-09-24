@@ -32,6 +32,7 @@ import 'package:qfl/core/widgets/club_monogram.dart';
 import 'package:qfl/features/fantasy/widgets/squad_field.dart';
 import 'package:qfl/l10n/app_l10n.dart';
 
+import 'support/home_flow.dart';
 import 'support/picker_flow.dart';
 import 'support/team_flow.dart';
 
@@ -55,6 +56,8 @@ void main() {
 
     await openFantasy(tester, l10n);
     await signInIfNeeded(tester, l10n);
+    // Корень таба — дом (этап 3 недели 11), состав открывается с него.
+    await openMyTeam(tester, l10n);
     await createTeamIfNeeded(tester, l10n);
 
     // --- Открыть выбор игрока -------------------------------------------

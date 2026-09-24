@@ -1,5 +1,6 @@
 """Таблица и сезонная статистика игроков."""
 
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
 from apps.catalog.models import Player, Team, Tournament
@@ -104,6 +105,69 @@ class StandingZone(TimestampedModel):
         Наследовать `LocalizedNameModel` нельзя — Django не разрешает переопределять поля
         абстрактного родителя, а здесь названия обязательны, а не `blank=True`.
         """
+        return localized_name(self.name_kk, self.name_ru, self.name_en)
+
+
+class FixtureDifficultyLevel(TimestampedModel):
+    """Уровень сложности соперника (FDR, §4.4): число 1–5, цвет и подпись.
+
+    Шкала живёт в БД по той же причине, что и цветовые зоны таблицы: пороги — данные, а не
+    правило игры. Формат лиги меняется (шестнадцать клубов не навсегда), и «первые три места
+    — самые тяжёлые» перестаёт быть верным без единой строчки кода. Менять это деплоем — то
+    же, что хардкод, от которого предостерегает §11.
+
+    Диапазон — места в ТАБЛИЦЕ СЕЗОНА, а не что-то ещё: решение kickoff этапа 4 недели 11.
+    Форма последних матчей отвергнута как шумная, очки за матч — как порог, который
+    администратор читает числами вместо мест.
+
+    Своего кода у уровня нет, в отличие от `StandingZone`: кодом служит само число, которое
+    человек видит на плашке, и второй идентификатор того же развёл бы подпись с цветом.
+
+    Со `StandingZone` эта модель намеренно схожа — диапазон мест, цвет, три имени, — и пока
+    справочников такого рода два, общий предок был бы абстракцией на одном примере. Появится
+    третий — выносить `position_from/position_to`, `color`, имена, `contains()` и `name` в
+    `apps/models_base.py` (замечание pro-review этапа 4 недели 11).
+    """
+
+    tournament = models.ForeignKey(
+        "catalog.Tournament", on_delete=models.CASCADE, related_name="fixture_difficulty_levels"
+    )
+    season = models.PositiveSmallIntegerField()
+    # Число на плашке. Шкала «чем больше, тем тяжелее» — как на снимке FPL, с которого
+    # неделя и срисована: 5 у лидера таблицы, 1 у аутсайдера.
+    level = models.PositiveSmallIntegerField(
+        validators=[MinValueValidator(1), MaxValueValidator(5)]
+    )
+    name_kk = models.CharField(max_length=120)
+    name_ru = models.CharField(max_length=120)
+    name_en = models.CharField(max_length=120, blank=True)
+    color = models.CharField(max_length=7)
+    position_from = models.PositiveSmallIntegerField()
+    position_to = models.PositiveSmallIntegerField()
+
+    class Meta:
+        verbose_name = "уровень сложности соперника"
+        verbose_name_plural = "шкала сложности соперника"
+        ordering = ["tournament", "-season", "position_from"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tournament", "season", "level"], name="fixturedifficulty_unique_level"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(position_to__gte=models.F("position_from")),
+                name="fixturedifficulty_positions_ordered",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.level}: {self.position_from}–{self.position_to}"
+
+    def contains(self, position: int) -> bool:
+        return self.position_from <= position <= self.position_to
+
+    @property
+    def name(self) -> str:
+        """Подпись уровня на языке запроса — её и произносит скринридер вместо цвета."""
         return localized_name(self.name_kk, self.name_ru, self.name_en)
 
 

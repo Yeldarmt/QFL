@@ -12,12 +12,14 @@ import 'package:qfl/core/widgets/club_kit.dart';
 import 'package:qfl/core/widgets/notice_card.dart';
 import 'package:qfl/core/widgets/position_label.dart';
 import 'package:qfl/core/widgets/section_title.dart';
+import 'package:qfl/features/fantasy/data/price_catalog.dart';
 import 'package:qfl/features/fantasy/data/round_opponents.dart';
 import 'package:qfl/features/fantasy/data/squad_draft.dart';
 import 'package:qfl/features/fantasy/data/squad_layout.dart';
 import 'package:qfl/features/fantasy/data/squad_problem_label.dart';
 import 'package:qfl/features/fantasy/squad_view_providers.dart';
 import 'package:qfl/features/fantasy/widgets/opponent_label.dart';
+import 'package:qfl/features/fantasy/widgets/player_price_label.dart';
 import 'package:qfl/features/fantasy/widgets/squad_rows.dart';
 import 'package:qfl/l10n/app_l10n.dart';
 
@@ -62,6 +64,7 @@ class SquadField extends StatelessWidget {
     required this.isLocked,
     this.mode = SquadViewMode.pitch,
     this.opponents = RoundOpponents.empty,
+    this.prices = PriceCatalog.empty,
     this.onPlayer,
     this.editing,
     this.problem,
@@ -88,6 +91,15 @@ class SquadField extends StatelessWidget {
   /// пользователя доезжает не мгновенно, и до него карточка обходится без
   /// строки, а не показывает пустую скобку.
   final RoundOpponents opponents;
+
+  /// Цены игроков серии; пустой каталог — цен на карточках нет.
+  ///
+  /// Каталогом, а не ценой в строке состава: цена принадлежит серии, а не
+  /// игроку (`SquadPlayer` её не несёт вовсе), и пятнадцать карточек читают
+  /// один и тот же прайс-лист. Пустой каталог — рабочее состояние: «Моя
+  /// команда» цен не показывает вовсе, а на экране трансферов прайс-лист
+  /// может ещё не доехать, и тогда карточка обходится без строки.
+  final PriceCatalog prices;
 
   /// Дедлайн тура прошёл: состав уже зафиксирован.
   final bool isLocked;
@@ -180,6 +192,7 @@ class SquadField extends StatelessWidget {
           SquadRows(
             layout: layout,
             opponents: opponents,
+            prices: prices,
             selectedId: editing?.selectedId,
             onPlayer: onPlayer,
           )
@@ -220,6 +233,7 @@ class SquadField extends StatelessWidget {
     Widget slot(SlotHighlight highlight) => SquadSlot(
       player: player,
       opponents: opponents.of(player.club?.id),
+      price: prices[id],
       isCaptain: layout.captainId == id,
       isViceCaptain: layout.viceCaptainId == id,
       benchOrder: benchOrder,
@@ -608,6 +622,7 @@ class SquadSlot extends StatelessWidget {
   const SquadSlot({
     this.player,
     this.opponents = const [],
+    this.price,
     this.isCaptain = false,
     this.isViceCaptain = false,
     this.benchOrder,
@@ -629,6 +644,13 @@ class SquadSlot extends StatelessWidget {
   /// недели 10). Пустой список — и «матча нет», и «справочник ещё не доехал»:
   /// в обоих случаях подписывать нечем.
   final List<Opponent> opponents;
+
+  /// Цена игрока в серии; `null` — карточка цену не показывает.
+  ///
+  /// Показывают её трансферы, где цена и есть предмет выбора (снимок
+  /// `17.17.50.jpg`), а «Моя команда» — нет: там решают о расстановке и
+  /// повязке, и пятнадцать чисел на газоне отвлекали бы от неё.
+  final PlayerPrice? price;
 
   /// На игроке повязка капитана.
   ///
@@ -741,6 +763,7 @@ class SquadSlot extends StatelessWidget {
                   : _FilledSlot(
                       player: player,
                       opponents: opponents,
+                      price: price,
                       kit: kit,
                       trim: trim,
                       isCaptain: isCaptain,
@@ -782,6 +805,7 @@ class _FilledSlot extends StatelessWidget {
   const _FilledSlot({
     required this.player,
     required this.opponents,
+    required this.price,
     required this.kit,
     required this.trim,
     required this.isCaptain,
@@ -794,6 +818,7 @@ class _FilledSlot extends StatelessWidget {
 
   final SquadPlayer player;
   final List<Opponent> opponents;
+  final PlayerPrice? price;
   final Color kit;
   final Color? trim;
   final bool isCaptain;
@@ -816,6 +841,23 @@ class _FilledSlot extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
+        // Цена — над футболкой, как в FPL (`17.17.50.jpg`): на трансферах по
+        // ней принимают решение, и стоять она обязана там, куда падает взгляд
+        // первым, — до фамилии, а не под ней.
+        //
+        // Цифра глазам, подпись — скринридеру: «4,5» вслух не значит ничего.
+        if (price case final price?)
+          Container(
+            width: double.infinity,
+            color: theme.colorScheme.surfaceContainerHighest,
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+            // Без перекраски: `labelSmall` уже покрашен во вторичный цвет в
+            // типографике.
+            child: PlayerPriceLabel(
+              price: price.price,
+              style: theme.textTheme.labelSmall,
+            ),
+          ),
         Stack(
           children: [
             ClubKit(

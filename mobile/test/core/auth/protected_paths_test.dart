@@ -15,6 +15,7 @@ void main() {
     '/api/v1/fantasy/my-team/squad/',
     '/api/v1/fantasy/my-team/chip/',
     '/api/v1/fantasy/rounds/25/points/',
+    '/api/v1/fantasy/rounds/25/summary/',
     '/api/v1/fantasy/leagues/',
     '/api/v1/fantasy/leagues/join/',
     '/api/v1/fantasy/leagues/7/standings/',
@@ -79,6 +80,7 @@ void main() {
     // `/players/` справочника и `/fantasy/players/` прайс-листа различаются
     // одним сегментом, а по правам — полностью.
     expect(requiresAccount('/api/v1/fantasy/rounds/'), isFalse);
+    expect(requiresAccount('/api/v1/fantasy/rounds/25/'), isFalse);
     expect(requiresAccount('/api/v1/fantasy/leagues/join'), isFalse);
     expect(requiresAccount('/api/v1/fantasy/my-team/history/'), isFalse);
   });

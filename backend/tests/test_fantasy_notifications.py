@@ -211,7 +211,7 @@ class TestDeadlineReminders:
         send_deadline_reminders(now=_before(DEADLINE, hours=20))
 
         assert "24" in _titles(sender)[0]
-        assert sender.sent[0].data["link"] == "qfl://fantasy"
+        assert sender.sent[0].data["link"] == "qfl://fantasy/team"
 
 
 @pytest.mark.django_db

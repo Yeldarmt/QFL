@@ -6,10 +6,12 @@ import 'package:qfl/api/models/token_pair.dart';
 import 'package:qfl/core/cache/cache_database.dart';
 import 'package:qfl/features/fantasy/widgets/assembly_field.dart';
 import 'package:qfl/features/fantasy/widgets/squad_field.dart';
+import 'package:qfl/features/fantasy/widgets/team_header.dart';
 
 import '../../support/app_harness.dart';
 import '../../support/fake_analytics.dart';
 import '../../support/fake_backend.dart';
+import '../../support/fantasy_nav.dart';
 import '../../support/fixtures.dart';
 
 const _myTeamPath = '/api/v1/fantasy/my-team/';
@@ -79,11 +81,9 @@ Map<String, Object?> _refusal(String code) => {
   'fields': null,
 };
 
-/// Открывает таб фэнтези тем же путём, что и пользователь.
-Future<void> _openFantasy(WidgetTester tester) async {
-  await tester.tap(find.text('Фэнтези').last);
-  await tester.pumpAndSettle();
-}
+/// Открывает «Мою команду» тем же путём, что и пользователь: таб → дом →
+/// кнопка состава (корень таба — дом, гейт 1 недели 11).
+Future<void> _openFantasy(WidgetTester tester) => openMyTeam(tester);
 
 Future<void> _open(
   WidgetTester tester,
@@ -148,7 +148,15 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Команда құру'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Менің командам'), findsOneWidget);
+    // Имя команды ищется в шапке, а не по всему экрану: с недели 11 у «Моей
+    // команды» тот же заголовок, и просто `find.text` нашёл бы оба.
+    expect(
+      find.descendant(
+        of: find.byType(TeamHeader),
+        matching: find.text('Менің командам'),
+      ),
+      findsOneWidget,
+    );
     // §9: с этого события начинается ступень воронки «собран состав» — та
     // самая, на которой она чаще всего и проваливается. Разница между ним и
     // `squad_saved` — ровно те, кто не довёл сборку пятнадцати до конца.
@@ -412,14 +420,20 @@ void main() {
 
     final backend = FakeBackend({_myTeamPath: _myTeam()});
     await _open(tester, backend, database: database);
-    expect(find.text('Менің командам'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(TeamHeader),
+        matching: find.text('Менің командам'),
+      ),
+      findsOneWidget,
+    );
 
     backend.offline = true;
     await tester.pumpWidget(const SizedBox.shrink());
     await _open(tester, backend, database: database);
 
     expect(find.text('Байланыс жоқ'), findsOneWidget);
-    expect(find.text('Менің командам'), findsNothing);
+    expect(find.byType(TeamHeader), findsNothing);
     expect(find.textContaining('Деректер'), findsNothing);
   });
 }

@@ -4,8 +4,8 @@ import 'package:qfl/core/money/money.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
 import 'package:qfl/core/widgets/busy_filled_button.dart';
 import 'package:qfl/core/widgets/team_emblem.dart';
-import 'package:qfl/features/fantasy/data/transfer_preview.dart';
 import 'package:qfl/features/fantasy/widgets/deadline_countdown.dart';
+import 'package:qfl/features/fantasy/widgets/header_fact.dart';
 import 'package:qfl/l10n/app_l10n.dart';
 
 /// Шапка «Моей команды»: бюджет, трансферы и обратный отсчёт.
@@ -24,7 +24,6 @@ class TeamHeader extends StatelessWidget {
     this.onChips,
     this.onEmblem,
     this.budgetLeft,
-    this.preview,
     super.key,
   });
 
@@ -65,10 +64,6 @@ class TeamHeader extends StatelessWidget {
   /// иначе человек выбирает, глядя на деньги, которых у него уже нет.
   final Money? budgetLeft;
 
-  /// Во что обойдётся правка, если сохранить её сейчас; `null` — считать
-  /// нечего.
-  final TransferPreview? preview;
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -79,11 +74,12 @@ class TeamHeader extends StatelessWidget {
     // форматирования в репозитории.
     final locale = l10n.localeName;
     final round = team.round;
-    final preview = this.preview;
-    // Остаток бесплатных — из предпросмотра, а не из ответа сервера: сервер
-    // называет их числом НА ВХОДЕ в тур (`free_transfers_for`), то есть без
-    // учёта правки, которую человек делает прямо сейчас.
-    final transfers = preview?.freeLeft ?? team.freeTransfers;
+    // Число сервера как есть: остаток бесплатных НА ВХОДЕ в тур
+    // (`free_transfers_for`). Правку состава, которая его тратит, эта шапка
+    // больше не видит — трансфер делается на своём экране (решение kickoff
+    // этапа 1 недели 11), и остаток, посчитанный с учётом несохранённого,
+    // показывает шапка там.
+    final transfers = team.freeTransfers;
 
     return Material(
       color: theme.colorScheme.surfaceContainerHighest,
@@ -125,7 +121,7 @@ class TeamHeader extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
-                  child: _Fact(
+                  child: HeaderFact(
                     label: l10n.fantasyBudgetLabel,
                     // Бюджет приходит строкой и разбирается `Money`: копить
                     // его в double значило бы показать 99,99999 там, где
@@ -139,16 +135,14 @@ class TeamHeader extends StatelessWidget {
                 // числа ноль значило бы соврать — их не «израсходовали».
                 if (transfers != null)
                   Expanded(
-                    child: _Fact(
+                    child: HeaderFact(
                       label: l10n.fantasyTransfersLabel,
                       value: '$transfers',
-                      hint: _priceOf(preview, l10n),
-                      isAlert: !(preview?.isFree ?? true),
                     ),
                   ),
                 if (round != null)
                   Expanded(
-                    child: _Fact(
+                    child: HeaderFact(
                       label: l10n.fantasyDeadlineLabel,
                       child: DeadlineCountdown(
                         deadline: round.deadlineAt,
@@ -204,80 +198,6 @@ class _Emblem extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-/// Цена правки словами; `null` — правка ничего не меняет.
-///
-/// Показывается всегда, когда трансферы есть, а не только когда они платные:
-/// «1 трансфер» без цены — это подтверждение, что бесплатный ещё не потрачен.
-String? _priceOf(TransferPreview? preview, AppL10n l10n) {
-  if (preview == null || preview.transfers == 0) return null;
-
-  final made = l10n.fantasyTransfersMade(preview.transfers);
-  return preview.isFree
-      ? made
-      : l10n.fantasyTransferSummary(
-          made,
-          l10n.fantasyTransferCost(preview.cost),
-        );
-}
-
-/// Подпись и значение одного факта шапки.
-///
-/// Не `FactRow` из `core/widgets`: та строит строку «подпись слева, значение
-/// справа» на всю ширину, а здесь три факта стоят колонками рядом, и один из
-/// них — тикающий виджет, а не текст.
-class _Fact extends StatelessWidget {
-  const _Fact({
-    required this.label,
-    this.value,
-    this.child,
-    this.hint,
-    this.isAlert = false,
-  });
-
-  final String label;
-  final String? value;
-  final Widget? child;
-
-  /// Строка под значением: чем правка обернётся; `null` — нечем.
-  final String? hint;
-
-  /// Подсказка про потерю очков, а не про состояние: другой цвет.
-  final bool isAlert;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final value = this.value;
-    final hint = this.hint;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: theme.textTheme.labelSmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: AppSpacing.xs),
-        if (value != null)
-          Text(value, style: theme.textTheme.titleMedium)
-        else
-          ?child,
-        if (hint != null)
-          Text(
-            hint,
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: isAlert
-                  ? theme.colorScheme.error
-                  : theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-      ],
     );
   }
 }

@@ -8,9 +8,11 @@ import 'package:qfl/core/widgets/bench_order_mark.dart';
 import 'package:qfl/core/widgets/club_kit.dart';
 import 'package:qfl/core/widgets/position_label.dart';
 import 'package:qfl/core/widgets/section_title.dart';
+import 'package:qfl/features/fantasy/data/price_catalog.dart';
 import 'package:qfl/features/fantasy/data/round_opponents.dart';
 import 'package:qfl/features/fantasy/data/squad_layout.dart';
 import 'package:qfl/features/fantasy/widgets/opponent_label.dart';
+import 'package:qfl/features/fantasy/widgets/player_price_label.dart';
 import 'package:qfl/l10n/app_l10n.dart';
 
 /// Состав списком: те же пятнадцать, сгруппированные по линиям (§4.1).
@@ -25,7 +27,10 @@ import 'package:qfl/l10n/app_l10n.dart';
 /// соперника: отличается он плотностью, а не набором фактов (решение kickoff
 /// этапа 5 недели 10). Цифры игрока лежат уровнем глубже, в панели, и
 /// повторять их в строке значило бы платить высотой строки за то, ради чего
-/// список и заведён, — за состав, помещающийся в экран целиком.
+/// список и заведён, — за состав, помещающийся в экран целиком. Исключение
+/// одно и оно приходит снаружи: цена, когда список показывают трансферы. Там
+/// она не «ещё одна цифра игрока», а предмет выбора, и стоит в строке ровно
+/// потому же, почему стоит на карточке поля.
 ///
 /// Своего клуба строка НЕ называет, как не называет его и карточка поля: имя
 /// клуба рядом с именем соперника, в одном стиле и в одной строке, читалось
@@ -39,6 +44,7 @@ class SquadRows extends StatelessWidget {
     required this.layout,
     required this.opponents,
     required this.onPlayer,
+    this.prices = PriceCatalog.empty,
     this.selectedId,
     super.key,
   });
@@ -48,6 +54,12 @@ class SquadRows extends StatelessWidget {
 
   /// Соперники клубов в этом туре.
   final RoundOpponents opponents;
+
+  /// Цены игроков серии; пустой каталог — цен в строках нет.
+  ///
+  /// Те же цены, что на карточках поля, и по той же причине: список — второе
+  /// представление одного состава, и набор фактов у них общий.
+  final PriceCatalog prices;
 
   /// Тап по строке; `null` — строки не нажимаются.
   final void Function(SquadPlayer player)? onPlayer;
@@ -102,6 +114,7 @@ class SquadRows extends StatelessWidget {
     return _SquadRow(
       player: player,
       opponents: opponents.of(player.club?.id),
+      price: prices[id],
       isCaptain: layout.captainId == id,
       isViceCaptain: layout.viceCaptainId == id,
       benchOrder: benchOrder,
@@ -123,6 +136,7 @@ class _SquadRow extends StatelessWidget {
   const _SquadRow({
     required this.player,
     required this.opponents,
+    required this.price,
     required this.isCaptain,
     required this.isViceCaptain,
     required this.benchOrder,
@@ -132,6 +146,7 @@ class _SquadRow extends StatelessWidget {
 
   final SquadPlayer player;
   final List<Opponent> opponents;
+  final PlayerPrice? price;
   final bool isCaptain;
   final bool isViceCaptain;
   final int? benchOrder;
@@ -195,14 +210,28 @@ class _SquadRow extends StatelessWidget {
             // один матч из двух значило бы соврать о туре. Пустой список —
             // законное состояние (матча в туре нет, справочник не доехал), и
             // тогда подписи просто нет.
-            for (final opponent in opponents)
-              OpponentLabel(opponent: opponent),
+            for (final opponent in opponents) OpponentLabel(opponent: opponent),
           ],
         ),
-        trailing: _Marks(
-          isCaptain: isCaptain,
-          isViceCaptain: isViceCaptain,
-          benchOrder: benchOrder,
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: AppSpacing.sm,
+          children: [
+            // Цена — перед знаками, у самого края: в списке по ней читают тех
+            // же игроков, что на поле (снимок `17.17.50.jpg`), и ставить её в
+            // подзаголовок к сопернику значило бы смешать факт серии с фактом
+            // тура.
+            if (price case final price?)
+              PlayerPriceLabel(
+                price: price.price,
+                style: Theme.of(context).textTheme.labelLarge,
+              ),
+            _Marks(
+              isCaptain: isCaptain,
+              isViceCaptain: isViceCaptain,
+              benchOrder: benchOrder,
+            ),
+          ],
         ),
       ),
     );

@@ -66,7 +66,15 @@ const _astana = Team(
 
 /// Тур, в котором «Кайрат» играет в гостях у «Астаны».
 final _opponents = RoundOpponents.of(
-  fixtures: const [RoundFixture(id: 1, home: 2, away: 1)],
+  fixtures: const [
+    RoundFixture(
+      id: 1,
+      home: 2,
+      away: 1,
+      homeDifficulty: null,
+      awayDifficulty: null,
+    ),
+  ],
   clubs: const [_astana],
 );
 
@@ -77,8 +85,20 @@ final _opponents = RoundOpponents.of(
 /// соперника на этапах 3 и 4.
 final _doubleOpponents = RoundOpponents.of(
   fixtures: const [
-    RoundFixture(id: 1, home: 2, away: 1),
-    RoundFixture(id: 2, home: 1, away: 2),
+    RoundFixture(
+      id: 1,
+      home: 2,
+      away: 1,
+      homeDifficulty: null,
+      awayDifficulty: null,
+    ),
+    RoundFixture(
+      id: 2,
+      home: 1,
+      away: 2,
+      homeDifficulty: null,
+      awayDifficulty: null,
+    ),
   ],
   clubs: const [_astana],
 );

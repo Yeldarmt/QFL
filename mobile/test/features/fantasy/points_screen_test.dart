@@ -5,6 +5,7 @@ import 'package:qfl/api/models/token_pair.dart';
 import '../../support/app_harness.dart';
 import '../../support/fake_analytics.dart';
 import '../../support/fake_backend.dart';
+import '../../support/fantasy_nav.dart';
 import '../../support/fixtures.dart';
 
 /// Экран очков с расшифровкой по игроку (§4.3, DoD недели 6).
@@ -183,40 +184,45 @@ Future<void> _open(
     now: () => _now,
     analytics: analytics,
   );
-  await tester.tap(find.text('Фэнтези').last);
-  await tester.pumpAndSettle();
-  await tester.tap(find.byTooltip('Ұпайлар'));
+  // Через дом: он корень таба, и расшифровка открывается его кнопкой
+  // «Тур қорытындысы» (гейт 1 недели 11).
+  await openFantasyTab(tester);
+  await tester.tap(find.widgetWithText(OutlinedButton, 'Тур қорытындысы'));
   await tester.pumpAndSettle();
 }
 
 void main() {
-  testWidgets('гостю иконки очков в шапке нет', (tester) async {
-    // Без токенов: таб фэнтези закрыт `AccountGuard`. Иконка вела бы из
-    // требования аккаунта в требование аккаунта на уровень глубже — тупика
-    // нет, но предлагать её тому, кто ей воспользоваться не может, незачем.
+  testWidgets('гостю входа в очки нет', (tester) async {
+    // Без токенов таб закрыт `AccountGuard` (§4.5): гость видит на доме
+    // приглашение войти, а не кнопки, ведущие из требования аккаунта в
+    // требование аккаунта на уровень глубже.
     await pumpApp(tester);
-    await tester.tap(find.text('Фэнтези').last);
-    await tester.pumpAndSettle();
+    await openFantasyTab(tester);
 
     expect(find.text('Аккаунт қажет'), findsOneWidget);
     expect(find.byTooltip('Ұпайлар'), findsNothing);
   });
 
-  testWidgets('вошедшему иконка очков в шапке есть', (tester) async {
-    // `_open` здесь не подходит: он этой иконкой и уходит на экран очков, где
-    // «Ұпайлар» — уже заголовок, а не подсказка кнопки. Проверять надо до
-    // перехода, на самой «Моей команде».
+  testWidgets('вошедшему вход в очки есть и с дома, и из шапки состава', (
+    tester,
+  ) async {
+    // Обратная половина проверки выше: гейт закрывает вход по отсутствию
+    // сессии, а не вообще. Входов у расшифровки два — кнопка дома и иконка в
+    // шапке «Моей команды», — и оба обязаны быть на месте у вошедшего.
     await pumpApp(
       tester,
       backend: _backend(),
       tokens: _tokens,
       now: () => _now,
     );
-    await tester.tap(find.text('Фэнтези').last);
-    await tester.pumpAndSettle();
+    await openFantasyTab(tester);
+    expect(
+      find.widgetWithText(OutlinedButton, 'Тур қорытындысы'),
+      findsOneWidget,
+    );
 
-    // Обратная половина: гейт скрывает иконку по отсутствию сессии, а не
-    // вообще. Без этой проверки скрытие могло бы задеть и вошедшего.
+    await tester.tap(find.widgetWithText(FilledButton, 'Құрамды таңдау'));
+    await tester.pumpAndSettle();
     expect(find.byTooltip('Ұпайлар'), findsOneWidget);
   });
 

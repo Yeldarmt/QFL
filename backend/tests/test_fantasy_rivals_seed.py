@@ -268,3 +268,73 @@ def test_command_refuses_to_run_outside_debug(
 
     assert not FantasyTeam.objects.filter(user__phone__startswith=RIVAL_PHONE_PREFIX).exists()
     assert FantasyRound.objects.get(series=priced_series, round=23).deadline_at == deadline_before
+
+
+@pytest.mark.django_db
+def test_played_round_is_adopted_instead_of_eating_the_future(
+    priced_series: FantasySeries, match: Match
+) -> None:
+    """Критерий этапа 5 недели 11: прошедший тур заводится рецептом, а будущее остаётся.
+
+    Без `--played-round` посчитанным становится ПОСЛЕДНИЙ тур серии — и вместе с ним у стенда
+    пропадают ближайшие матчи, то есть то место, где панель игрока показывает сложность
+    соперника. Раньше такой тур заводили руками, и он переживал ровно до следующей пересборки.
+    """
+    upcoming = FantasyRound.objects.create(
+        series=priced_series,
+        round=24,
+        deadline_at=timezone.now() + timedelta(days=5),
+    )
+
+    call_command(
+        "seed_fantasy_rivals",
+        priced_series.pk,
+        rivals=2,
+        scored_rounds=1,
+        played_round=match.round,
+    )
+
+    adopted = FantasyRound.objects.get(series=priced_series, round=match.round)
+    assert adopted.deadline_at < timezone.now()
+    assert list(
+        FantasyRoundMatch.objects.filter(round=adopted).values_list("match_id", flat=True)
+    ) == [match.pk]
+    assert FantasyRoundScore.objects.filter(round=adopted).exists(), "тур посчитан"
+
+    upcoming.refresh_from_db()
+    assert upcoming.deadline_at > timezone.now(), "будущий тур остался будущим"
+    assert not FantasyRoundMatch.objects.filter(round=upcoming).exists()
+
+
+@pytest.mark.django_db
+def test_frozen_round_is_recalculated_and_refrozen(
+    priced_series: FantasySeries, match: Match
+) -> None:
+    """Зафиксированный тур на стенде пересчитывается, а фиксация возвращается на место.
+
+    Грабля этапа 2 недели 11: seed отдал «начислений 0», потому что тур стоял `final`, а
+    зафиксированный тур пересчёт не трогает намеренно. Полчаса ушло на поиски в пересчёте,
+    который был ни при чём.
+    """
+    frozen = played_round(priced_series, match, number=match.round, days=2)
+    frozen.status = FantasyRound.Status.FINAL
+    frozen.save(update_fields=["status"])
+
+    call_command("seed_fantasy_rivals", priced_series.pk, rivals=2, scored_rounds=1)
+
+    frozen.refresh_from_db()
+    assert frozen.status == FantasyRound.Status.FINAL, "фиксация вернулась"
+    assert FantasyRoundScore.objects.filter(round=frozen).exists(), "и тур всё же посчитан"
+
+
+@pytest.mark.django_db
+def test_played_round_without_finished_matches_is_a_loud_refusal(
+    priced_series: FantasySeries, match: Match
+) -> None:
+    """§11: начислять нечему — сказать об этом, а не завести пустой тур."""
+    played_round(priced_series, match, number=23, days=2)
+
+    with pytest.raises(CommandError, match="нет сыгранных матчей"):
+        call_command(
+            "seed_fantasy_rivals", priced_series.pk, rivals=2, scored_rounds=1, played_round=99
+        )
