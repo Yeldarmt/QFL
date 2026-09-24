@@ -52,6 +52,9 @@ class Command(BaseCommand):
             raise CommandError(f"Фикстуры не загрузились: {exc}") from exc
 
         call_command("setup_standing_zones", season=fixtures.season)
+        # Шкала сложности соперника — наши пороги, а не данные источника (§4.4): без них
+        # соперник показывается без цвета, и стенд нечем было бы проверить глазами.
+        call_command("setup_fixture_difficulty", season=fixtures.season)
         # Родительный падеж названий — не данные источника, а наши (§3.1): без них пуш о
         # голе обходится формулировкой без склонения, и локальная проверка этого не показала бы.
         call_command("setup_team_genitives")

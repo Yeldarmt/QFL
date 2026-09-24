@@ -24,6 +24,7 @@ export 'models/fantasy_round_status_enum.dart';
 export 'models/fantasy_series.dart';
 export 'models/fantasy_series_status_enum.dart';
 export 'models/field_type_enum.dart';
+export 'models/fixture_difficulty_level.dart';
 export 'models/language_enum.dart';
 export 'models/league.dart';
 export 'models/league_create.dart';

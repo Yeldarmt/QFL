@@ -19,6 +19,19 @@ abstract class RoundFixture with _$RoundFixture {
     required int id,
     required int home,
     required int away,
+
+    /// Насколько тяжёл этот матч для ХОЗЯЕВ — то есть уровень гостя (FDR, §4.4).
+    ///
+    /// Поле у каждой стороны своё, потому что сложность — свойство не пары, а взгляда на.
+    /// неё: лидер, приехавший к аутсайдеру, видит лёгкий матч, аутсайдер в той же паре —.
+    /// тяжёлый. Сдвоенный тур своего признака не требует и здесь: клуб встречается в списке.
+    /// пар дважды, и у каждой пары своё число.
+    @JsonKey(name: 'home_difficulty')
+    required int? homeDifficulty,
+
+    /// Насколько тяжёл этот матч для ГОСТЕЙ — то есть уровень хозяина.
+    @JsonKey(name: 'away_difficulty')
+    required int? awayDifficulty,
   }) = _RoundFixture;
   
   factory RoundFixture.fromJson(Map<String, Object?> json) => _$RoundFixtureFromJson(json);

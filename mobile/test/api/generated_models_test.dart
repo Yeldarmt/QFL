@@ -43,6 +43,7 @@ void main() {
         'current_round': null,
         'rounds_total': null,
         'standing_zones': <dynamic>[],
+        'fixture_difficulty': <dynamic>[],
       });
 
       expect(config.tournament, isNull);

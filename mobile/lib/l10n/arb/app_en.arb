@@ -263,6 +263,15 @@
       }
     }
   },
+  "fantasyOpponentDifficulty": "Opponent difficulty: {level}",
+  "@fantasyOpponentDifficulty": {
+    "description": "Скринридеру: уровень сложности соперника словом (FDR). Цвет плашки вслух не произносится, поэтому уровень называется именем из справочника — «Қиын», «Орташа».",
+    "placeholders": {
+      "level": {
+        "type": "String"
+      }
+    }
+  },
   "fantasySlotOpponentAwaySemantics": "away to {club}",
   "@fantasySlotOpponentAwaySemantics": {
     "description": "Скринридеру: соперник на карточке места, матч в гостях.",

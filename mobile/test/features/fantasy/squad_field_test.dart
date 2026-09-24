@@ -10,6 +10,7 @@ import 'package:qfl/core/widgets/club_kit.dart';
 import 'package:qfl/core/widgets/position_label.dart';
 import 'package:qfl/features/fantasy/data/round_opponents.dart';
 import 'package:qfl/features/fantasy/data/squad_layout.dart';
+import 'package:qfl/features/fantasy/fixture_difficulty_providers.dart';
 import 'package:qfl/features/fantasy/squad_view_providers.dart';
 import 'package:qfl/features/fantasy/widgets/squad_field.dart';
 import 'package:qfl/l10n/app_l10n.dart';
@@ -59,18 +60,43 @@ const _ordabasy = Team(
 );
 
 /// Тур, где «Кайрат» играет [isAway] у [rival].
-RoundOpponents _round(Team rival, {bool isAway = true, Team? second}) =>
-    RoundOpponents.of(
-      fixtures: [
-        if (isAway)
-          RoundFixture(id: 1, home: rival.id, away: _kairat.id)
-        else
-          RoundFixture(id: 1, home: _kairat.id, away: rival.id),
-        if (second != null)
-          RoundFixture(id: 2, home: _kairat.id, away: second.id),
-      ],
-      clubs: [rival, ?second],
-    );
+///
+/// [difficulty] — сложность матча для «Кайрата»; `null` — таблицы сезона нет и
+/// плашки не будет (по умолчанию: сложность проверяется своими тестами).
+RoundOpponents _round(
+  Team rival, {
+  bool isAway = true,
+  Team? second,
+  int? difficulty,
+}) => RoundOpponents.of(
+  fixtures: [
+    if (isAway)
+      RoundFixture(
+        id: 1,
+        home: rival.id,
+        away: _kairat.id,
+        homeDifficulty: null,
+        awayDifficulty: difficulty,
+      )
+    else
+      RoundFixture(
+        id: 1,
+        home: _kairat.id,
+        away: rival.id,
+        homeDifficulty: difficulty,
+        awayDifficulty: null,
+      ),
+    if (second != null)
+      RoundFixture(
+        id: 2,
+        home: _kairat.id,
+        away: second.id,
+        homeDifficulty: difficulty,
+        awayDifficulty: null,
+      ),
+  ],
+  clubs: [rival, ?second],
+);
 
 PlayerShort _player(int id, PositionEnum position) => PlayerShort(
   id: id,
@@ -132,10 +158,26 @@ Squad _squad({TeamShort? club = _kairat}) {
   );
 }
 
-Widget _wrap(Widget field, {bool kitsEnabled = true}) => ProviderScope(
+/// Шкала сложности, как её отдаёт `/config/`; по умолчанию не настроена.
+const _scale = {
+  5: FixtureDifficultyLevel(
+    level: 5,
+    name: 'Өте қиын',
+    nameKk: 'Өте қиын',
+    nameRu: 'Очень тяжёлый',
+    color: '#80072D',
+  ),
+};
+
+Widget _wrap(
+  Widget field, {
+  bool kitsEnabled = true,
+  Map<int, FixtureDifficultyLevel> scale = const {},
+}) => ProviderScope(
   overrides: [
     playerPhotosEnabledProvider.overrideWithValue(true),
     clubKitImagesEnabledProvider.overrideWithValue(kitsEnabled),
+    fixtureDifficultyProvider.overrideWithValue(scale),
   ],
   child: MaterialApp(
     theme: AppTheme.dark,
@@ -446,6 +488,45 @@ void main() {
     // Коротким именем клуба: карточка шириной 96 точек, и название целиком
     // ужалось бы многоточием.
     expect(find.text('АСТ (Қ)'), findsNWidgets(15));
+  });
+
+  testWidgets('плашка сложности встаёт в карточку, не разрывая линию', (
+    tester,
+  ) async {
+    // Самое узкое место шкалы: плашка добавилась к подписи на карточке в 96
+    // точек, и линия из пяти защитников — предел. `Wrap` переносит лишнее
+    // молча, поэтому проверяется верх карточек, а не `takeException`.
+    await _phone(tester);
+    final wide = Squad(
+      rows: [
+        _row(1, PositionEnum.gk, starter: true),
+        for (var id = 2; id <= 6; id++)
+          _row(id, PositionEnum.def, starter: true),
+        for (var id = 7; id <= 10; id++)
+          _row(id, PositionEnum.mid, starter: true),
+        _row(11, PositionEnum.fwd, starter: true),
+        for (var id = 12; id <= 15; id++)
+          _row(id, PositionEnum.mid, starter: false, benchOrder: id - 11),
+      ],
+      isInherited: false,
+    );
+
+    await tester.pumpWidget(
+      _wrap(
+        SquadField(
+          layout: SquadLayout.of(wide),
+          isLocked: false,
+          // Клуб без короткого имени: подпись длиннее трёх букв — вместе с
+          // плашкой это самая широкая строка соперника, какая бывает.
+          opponents: _round(_ordabasy, difficulty: 5),
+        ),
+        scale: _scale,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(topsOf(tester, [2, 3, 4, 5, 6]).toSet(), hasLength(1));
+    expect(find.text('5'), findsNWidgets(15));
   });
 
   testWidgets('дома и в гостях различаются знаком, а не порядком слов', (

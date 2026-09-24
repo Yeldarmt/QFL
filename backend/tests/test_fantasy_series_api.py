@@ -262,6 +262,10 @@ def test_round_carries_its_fixtures_as_club_pairs(
             "id": Match.objects.get().pk,
             "home": home_team.pk,
             "away": away_team.pk,
+            # Сложности нет: шкала и таблица сезона в этом тесте не заводились, и пара
+            # остаётся парой (FDR — `tests/test_standings_difficulty.py`).
+            "home_difficulty": None,
+            "away_difficulty": None,
         }
     ]
 

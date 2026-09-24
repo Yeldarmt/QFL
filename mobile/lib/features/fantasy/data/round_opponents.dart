@@ -5,7 +5,11 @@ import 'package:qfl/api/export.dart';
 @immutable
 class Opponent {
   /// Создаёт соперника.
-  const Opponent({required this.club, required this.isAway});
+  const Opponent({
+    required this.club,
+    required this.isAway,
+    this.difficulty,
+  });
 
   /// Клуб соперника — из справочника, а не из строки состава.
   ///
@@ -16,6 +20,15 @@ class Opponent {
 
   /// Матч у клуба на чужом поле.
   final bool isAway;
+
+  /// Сложность этого матча, 1–5; `null` — таблицы сезона или шкалы ещё нет.
+  ///
+  /// Число считает бэкенд (`apps/standings/difficulty.py`), клиент только
+  /// красит его: соперника показывают три экрана, и «одинаковое число во всех
+  /// трёх» держится на одном источнике, а не на трёх одинаковых расчётах.
+  /// Сложность СВОЯ у каждой стороны пары — лидер, приехавший к аутсайдеру,
+  /// видит лёгкий матч, аутсайдер в той же паре тяжёлый.
+  final int? difficulty;
 }
 
 /// Соперники клубов в туре — по парам тура и справочнику клубов.
@@ -44,17 +57,36 @@ class RoundOpponents {
     final byId = {for (final club in clubs) club.id: club};
     final byClub = <int, List<Opponent>>{};
 
-    void add(int clubId, int opponentId, {required bool isAway}) {
+    void add(
+      int clubId,
+      int opponentId, {
+      required bool isAway,
+      required int? difficulty,
+    }) {
       final opponent = byId[opponentId];
       if (opponent == null) return;
       byClub
           .putIfAbsent(clubId, () => <Opponent>[])
-          .add(Opponent(club: opponent, isAway: isAway));
+          .add(
+            Opponent(club: opponent, isAway: isAway, difficulty: difficulty),
+          );
     }
 
     for (final fixture in fixtures) {
-      add(fixture.home, fixture.away, isAway: false);
-      add(fixture.away, fixture.home, isAway: true);
+      // Сложность берётся со СТОРОНЫ клуба, а не соперника: `homeDifficulty` —
+      // насколько тяжёл матч хозяевам, то есть каков приехавший к ним гость.
+      add(
+        fixture.home,
+        fixture.away,
+        isAway: false,
+        difficulty: fixture.homeDifficulty,
+      );
+      add(
+        fixture.away,
+        fixture.home,
+        isAway: true,
+        difficulty: fixture.awayDifficulty,
+      );
     }
 
     return RoundOpponents._(byClub);

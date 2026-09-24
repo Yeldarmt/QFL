@@ -4,6 +4,7 @@
 
 import 'package:freezed_annotation/freezed_annotation.dart';
 
+import 'fixture_difficulty_level.dart';
 import 'standing_zone.dart';
 import 'tournament.dart';
 
@@ -38,6 +39,8 @@ abstract class Config with _$Config {
     required int? roundsTotal,
     @JsonKey(name: 'standing_zones')
     required List<StandingZone> standingZones,
+    @JsonKey(name: 'fixture_difficulty')
+    required List<FixtureDifficultyLevel> fixtureDifficulty,
   }) = _Config;
   
   factory Config.fromJson(Map<String, Object?> json) => _$ConfigFromJson(json);

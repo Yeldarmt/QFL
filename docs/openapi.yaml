@@ -1315,12 +1315,17 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/StandingZone'
+        fixture_difficulty:
+          type: array
+          items:
+            $ref: '#/components/schemas/FixtureDifficultyLevel'
       required:
       - club_kit_images_enabled
       - club_logos_enabled
       - current_round
       - current_season
       - default_language
+      - fixture_difficulty
       - languages
       - min_app_version
       - player_photos_enabled
@@ -1653,6 +1658,41 @@ components:
         * `natural` - Естественный газон
         * `artificial` - Искусственный газон
         * `hybrid` - Гибридный газон
+    FixtureDifficultyLevel:
+      type: object
+      description: |-
+        Уровень шкалы сложности: число, цвет и подпись — то, чем клиент красит плашку.
+
+        Диапазона мест в ответе нет намеренно: место в уровень переводит бэкенд (`difficulty.py`),
+        и клиент, получивший пороги, мог бы посчитать сложность вторым способом — ровно то, от
+        чего этап и уходил, сводя три экрана к одному источнику. Подпись отдаётся тремя языками,
+        как везде: смена языка в офлайне иначе покажет старое слово (§3.4).
+      properties:
+        level:
+          type: integer
+          maximum: 5
+          minimum: 1
+        name:
+          type: string
+          readOnly: true
+        name_kk:
+          type: string
+          maxLength: 120
+        name_ru:
+          type: string
+          maxLength: 120
+        name_en:
+          type: string
+          maxLength: 120
+        color:
+          type: string
+          maxLength: 7
+      required:
+      - color
+      - level
+      - name
+      - name_kk
+      - name_ru
     LanguageEnum:
       enum:
       - kk
@@ -2951,9 +2991,29 @@ components:
         away:
           type: integer
           readOnly: true
+        home_difficulty:
+          type:
+          - integer
+          - 'null'
+          description: |-
+            Насколько тяжёл этот матч для ХОЗЯЕВ — то есть уровень гостя (FDR, §4.4).
+
+            Поле у каждой стороны своё, потому что сложность — свойство не пары, а взгляда на
+            неё: лидер, приехавший к аутсайдеру, видит лёгкий матч, аутсайдер в той же паре —
+            тяжёлый. Сдвоенный тур своего признака не требует и здесь: клуб встречается в списке
+            пар дважды, и у каждой пары своё число.
+          readOnly: true
+        away_difficulty:
+          type:
+          - integer
+          - 'null'
+          description: Насколько тяжёл этот матч для ГОСТЕЙ — то есть уровень хозяина.
+          readOnly: true
       required:
       - away
+      - away_difficulty
       - home
+      - home_difficulty
       - id
     RoundPoints:
       type: object

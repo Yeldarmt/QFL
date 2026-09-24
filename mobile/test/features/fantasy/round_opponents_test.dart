@@ -26,7 +26,15 @@ void main() {
 
   test('сторону поля определяет пара, а не строка состава', () {
     final round = RoundOpponents.of(
-      fixtures: const [RoundFixture(id: 1, home: 2, away: 1)],
+      fixtures: const [
+        RoundFixture(
+          id: 1,
+          home: 2,
+          away: 1,
+          homeDifficulty: null,
+          awayDifficulty: null,
+        ),
+      ],
       clubs: [kairat, astana],
     );
 
@@ -41,8 +49,20 @@ void main() {
     // законно встречается в нём дважды, и второй матч терять нельзя.
     final round = RoundOpponents.of(
       fixtures: const [
-        RoundFixture(id: 1, home: 2, away: 1),
-        RoundFixture(id: 2, home: 1, away: 3),
+        RoundFixture(
+          id: 1,
+          home: 2,
+          away: 1,
+          homeDifficulty: null,
+          awayDifficulty: null,
+        ),
+        RoundFixture(
+          id: 2,
+          home: 1,
+          away: 3,
+          homeDifficulty: null,
+          awayDifficulty: null,
+        ),
       ],
       clubs: [kairat, astana, ordabasy],
     );
@@ -53,12 +73,59 @@ void main() {
     ]);
   });
 
+  test('сложность достаётся стороне клуба, а не его сопернику', () {
+    // Самая дорогая ошибка этого этапа и самая тихая: перепутанные стороны
+    // показали бы лидеру лёгкий матч там, где он тяжёлый, — и человек выбрал
+    // бы состав по перевёрнутой подсказке, ничего не заметив.
+    final round = RoundOpponents.of(
+      fixtures: const [
+        RoundFixture(
+          id: 1,
+          home: 2,
+          away: 1,
+          homeDifficulty: 2,
+          awayDifficulty: 5,
+        ),
+      ],
+      clubs: [kairat, astana],
+    );
+
+    expect(round.of(1).single.difficulty, 5, reason: 'гостям тяжело');
+    expect(round.of(2).single.difficulty, 2, reason: 'хозяевам легко');
+  });
+
+  test('сложности нет — соперник остаётся соперником', () {
+    // Таблицы сезона ещё нет: бэкенд отдаёт `null`, и уровень не выдумывается.
+    final round = RoundOpponents.of(
+      fixtures: const [
+        RoundFixture(
+          id: 1,
+          home: 2,
+          away: 1,
+          homeDifficulty: null,
+          awayDifficulty: null,
+        ),
+      ],
+      clubs: [kairat, astana],
+    );
+
+    expect(round.of(1).single.difficulty, isNull);
+  });
+
   test('клуб, которого нет в справочнике, соперником не становится', () {
     // Справочник у нового пользователя доезжает не мгновенно, и подписать
     // соперника в этот момент нечем: пустая скобка читалась бы как потеря
     // данных, а не как «ещё грузится».
     final round = RoundOpponents.of(
-      fixtures: const [RoundFixture(id: 1, home: 2, away: 1)],
+      fixtures: const [
+        RoundFixture(
+          id: 1,
+          home: 2,
+          away: 1,
+          homeDifficulty: null,
+          awayDifficulty: null,
+        ),
+      ],
       clubs: [kairat],
     );
 
@@ -68,7 +135,15 @@ void main() {
 
   test('у клуба без матча и у игрока без клуба соперников нет', () {
     final round = RoundOpponents.of(
-      fixtures: const [RoundFixture(id: 1, home: 2, away: 1)],
+      fixtures: const [
+        RoundFixture(
+          id: 1,
+          home: 2,
+          away: 1,
+          homeDifficulty: null,
+          awayDifficulty: null,
+        ),
+      ],
       clubs: [kairat, astana],
     );
 

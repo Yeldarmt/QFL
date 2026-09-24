@@ -31,6 +31,7 @@ const Map<String, Object?> configBody = {
   'current_round': 22,
   'rounds_total': 26,
   'standing_zones': <Map<String, dynamic>>[],
+  'fixture_difficulty': <Map<String, dynamic>>[],
 };
 
 Future<ProviderContainer> containerWith(
