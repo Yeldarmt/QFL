@@ -48,7 +48,7 @@ class FantasyScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) => Scaffold(
     appBar: AppBar(
-      title: Text(AppL10n.of(context).navFantasy),
+      title: Text(AppL10n.of(context).fantasyMyTeamTitle),
       actions: [
         // Поделиться можно только собранным составом открытого тура: у пустого
         // поля картинка показала бы одиннадцать пустых мест, а без открытого
@@ -56,17 +56,6 @@ class FantasyScreen extends ConsumerWidget {
         if (ref.watch(myTeamProvider).value case final team?
             when team.round != null && (team.squad?.rows.isNotEmpty ?? false))
           SquadShareButton(team: team),
-        // Вход в дом — первым в шапке: пока корень таба «Моя команда», дом
-        // достижим только отсюда, а живое сравнение обоих стартовых экранов
-        // (гейт 1 недели 11) требует, чтобы открывались оба. Когда корень
-        // выберут, эта иконка либо уедет вместе с перестановкой, либо
-        // останется единственным входом в дом.
-        if (ref.watch(sessionProvider))
-          IconButton(
-            onPressed: () => context.push(AppRoutes.fantasyHome),
-            icon: const Icon(Icons.home_outlined),
-            tooltip: AppL10n.of(context).fantasyHomeTitle,
-          ),
         // Вход в трансферы — из шапки, рядом с очками: это соседний экран
         // того же состава, а не действие над ним. С поля он не открывается
         // намеренно — на поле правят расстановку, а не покупают игроков.

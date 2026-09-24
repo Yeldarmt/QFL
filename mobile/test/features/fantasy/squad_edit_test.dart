@@ -13,6 +13,7 @@ import 'package:qfl/features/fantasy/widgets/squad_field.dart';
 import '../../support/app_harness.dart';
 import '../../support/fake_analytics.dart';
 import '../../support/fake_backend.dart';
+import '../../support/fantasy_nav.dart';
 import '../../support/fixtures.dart';
 
 const _myTeamPath = '/api/v1/fantasy/my-team/';
@@ -114,8 +115,7 @@ Future<void> _open(
     now: () => _now,
     analytics: analytics,
   );
-  await tester.tap(find.text('Фэнтези').last);
-  await tester.pumpAndSettle();
+  await openMyTeam(tester);
 }
 
 /// Карточка игрока по фамилии.

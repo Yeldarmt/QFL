@@ -5,6 +5,7 @@ import 'package:qfl/core/widgets/player_avatar.dart';
 
 import '../../support/app_harness.dart';
 import '../../support/fake_backend.dart';
+import '../../support/fantasy_nav.dart';
 import '../../support/fixtures.dart';
 
 /// Панель игрока: то, что открывается тапом по карточке места (§4.1, снимок
@@ -203,8 +204,7 @@ Future<void> _open(WidgetTester tester, FakeBackend backend) async {
   addTearDown(tester.view.reset);
 
   await pumpApp(tester, backend: backend, tokens: _tokens, now: () => _now);
-  await tester.tap(find.text('Фэнтези').last);
-  await tester.pumpAndSettle();
+  await openMyTeam(tester);
 }
 
 /// Открывает панель игрока [id] тапом по его карточке.

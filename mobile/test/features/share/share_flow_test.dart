@@ -10,6 +10,7 @@ import '../../support/app_harness.dart';
 import '../../support/fake_analytics.dart';
 import '../../support/fake_backend.dart';
 import '../../support/fake_share.dart';
+import '../../support/fantasy_nav.dart';
 import '../../support/fixtures.dart';
 
 /// Путь от кнопки «поделиться» до системного листа (§10, этап 8 недели 7).
@@ -201,8 +202,7 @@ Future<void> _openFantasy(
       shareChannelProvider.overrideWithValue(share),
     ],
   );
-  await tester.tap(find.text('Фэнтези').last);
-  await tester.pumpAndSettle();
+  await openMyTeam(tester);
 }
 
 void main() {

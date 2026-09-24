@@ -14,7 +14,7 @@ const _deadline = PushNotification(
   category: 'fantasy_deadline',
   title: 'Тур жабылады',
   body: 'Құрамды бір сағат ішінде бекітіңіз',
-  link: 'qfl://fantasy',
+  link: 'qfl://fantasy/team',
 );
 
 const _goal = PushNotification(
@@ -32,14 +32,15 @@ void main() {
     tester,
   ) async {
     // DoD недели: приложение подняли тапом по нотификации, и первый же экран,
-    // который человек видит, — команда, а не стартовый.
+    // который человек видит, — команда, а не стартовый. С недели 11 корень
+    // таба — дом, поэтому пуш «закрепите состав» ведёт на `fantasy/team`.
     await pumpApp(
       tester,
       tokens: _tokens,
       push: FakePushMessaging(launch: _deadline),
     );
 
-    expect(find.widgetWithText(AppBar, 'Фэнтези'), findsOneWidget);
+    expect(find.widgetWithText(AppBar, 'Менің командам'), findsOneWidget);
   });
 
   testWidgets('тап по пушу в фоне открывает экран из payload', (tester) async {

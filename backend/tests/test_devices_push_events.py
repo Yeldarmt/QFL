@@ -150,7 +150,7 @@ class TestKazakhDeclension:
 class TestDeepLinks:
     def test_deadline_push_opens_the_squad_screen(self) -> None:
         """DoD недели: пуш о дедлайне открывает экран команды."""
-        assert push_events.render("deadline_1h_set", "kk", PARAMS).link == "qfl://fantasy"
+        assert push_events.render("deadline_1h_set", "kk", PARAMS).link == "qfl://fantasy/team"
 
     def test_goal_push_opens_its_match(self) -> None:
         rendered = push_events.render("favorite_team_goal", "kk", PARAMS)

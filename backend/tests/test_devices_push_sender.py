@@ -33,7 +33,7 @@ MESSAGE = PushMessage(
     token="fcm-token-aaa",
     title="12-тур: 1 сағат қалды",
     body="Дедлайннан кейін құрам бекітіледі.",
-    data={"event": "deadline_1h_set", "link": "qfl://fantasy"},
+    data={"event": "deadline_1h_set", "link": "qfl://fantasy/team"},
     urgent=True,
 )
 
@@ -67,7 +67,7 @@ def test_console_channel_prints_the_whole_push(caplog: pytest.LogCaptureFixture)
     assert MESSAGE.token in printed
     assert MESSAGE.title in printed
     assert MESSAGE.body in printed
-    assert "qfl://fantasy" in printed
+    assert "qfl://fantasy/team" in printed
     assert "срочный" in printed
 
 

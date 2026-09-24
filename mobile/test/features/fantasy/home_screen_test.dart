@@ -4,6 +4,7 @@ import 'package:qfl/api/models/token_pair.dart';
 
 import '../../support/app_harness.dart';
 import '../../support/fake_backend.dart';
+import '../../support/fantasy_nav.dart';
 import '../../support/fixtures.dart';
 
 /// Дом фэнтези (§6.3, снимок FPL недели 11).
@@ -132,10 +133,8 @@ Future<void> _openHome(
     tokens: _tokens,
     now: now ?? () => _now,
   );
-  await tester.tap(find.text('Фэнтези').last);
-  await tester.pumpAndSettle();
-  await tester.tap(find.byTooltip('Басты бет'));
-  await tester.pumpAndSettle();
+  // Дом — корень таба (гейт 1 недели 11): открывается самим табом.
+  await openFantasyTab(tester);
 }
 
 void main() {
@@ -191,8 +190,10 @@ void main() {
       find.widgetWithText(OutlinedButton, 'Тур қорытындысы'),
     );
 
-    expect(pickTeam.onPressed, isNull);
     expect(transfers.onPressed, isNull);
+    // Состав открывается всегда: дом — единственный вход в него, и неактивная
+    // кнопка означала бы, что между турами свой состав нельзя посмотреть.
+    expect(pickTeam.onPressed, isNotNull);
     // Расшифровка смотрит в прошлое и открытого тура не требует.
     expect(recap.onPressed, isNotNull);
     // Блока дедлайна без открытого тура нет.
@@ -220,15 +221,15 @@ void main() {
     expect(find.text('Орташа'), findsOneWidget);
   });
 
-  testWidgets('гостю иконки дома в шапке нет', (tester) async {
-    // Без токенов таб закрыт `AccountGuard` (§4.5): иконка вела бы из
-    // требования аккаунта в требование аккаунта на уровень глубже — то же
-    // правило, что у очков и трансферов.
+  testWidgets('гость видит на доме приглашение войти', (tester) async {
+    // Дом — первое, что видит открывший таб (§4.5): без аккаунта это
+    // приглашение войти, а не тройка и не кнопки.
     await pumpApp(tester, backend: _backend());
-    await tester.tap(find.text('Фэнтези').last);
-    await tester.pumpAndSettle();
+    await openFantasyTab(tester);
 
-    expect(find.byTooltip('Басты бет'), findsNothing);
+    expect(find.text('Аккаунт қажет'), findsOneWidget);
+    expect(find.text('Орташа'), findsNothing);
+    expect(find.widgetWithText(FilledButton, 'Құрамды таңдау'), findsNothing);
   });
 
   testWidgets('максимум уводит в расшифровку команды-лидера', (tester) async {
@@ -262,8 +263,8 @@ void main() {
 
     expect(
       tester
-          .widget<FilledButton>(
-            find.widgetWithText(FilledButton, 'Құрамды таңдау'),
+          .widget<OutlinedButton>(
+            find.widgetWithText(OutlinedButton, 'Трансферлер'),
           )
           .onPressed,
       isNotNull,
@@ -276,14 +277,6 @@ void main() {
     // (`DeadlineCountdown._notifyExpired`).
     await tester.pump();
 
-    expect(
-      tester
-          .widget<FilledButton>(
-            find.widgetWithText(FilledButton, 'Құрамды таңдау'),
-          )
-          .onPressed,
-      isNull,
-    );
     expect(
       tester
           .widget<OutlinedButton>(

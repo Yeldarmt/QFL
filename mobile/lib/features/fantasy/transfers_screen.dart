@@ -140,7 +140,7 @@ class _BoardState extends ConsumerState<_Board> {
         title: l10n.transfersNoSquadTitle,
         body: l10n.transfersNoSquadBody,
         action: FilledButton(
-          onPressed: () => context.go(AppRoutes.fantasy),
+          onPressed: () => context.go(AppRoutes.fantasyTeam),
           child: Text(l10n.transfersGoToSquad),
         ),
       );

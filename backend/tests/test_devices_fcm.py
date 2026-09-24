@@ -43,7 +43,7 @@ MESSAGE = PushMessage(
     token=PUSH_TOKEN,
     title="12-тур: 1 сағат қалды",
     body="Дедлайннан кейін құрам бекітіледі.",
-    data={"event": "deadline_1h_set", "link": "qfl://fantasy"},
+    data={"event": "deadline_1h_set", "link": "qfl://fantasy/team"},
     urgent=True,
 )
 
@@ -191,7 +191,7 @@ class TestMessageShape:
         message = json.loads(route.calls[0].request.content)["message"]
         assert message["token"] == PUSH_TOKEN
         assert message["notification"] == {"title": MESSAGE.title, "body": MESSAGE.body}
-        assert message["data"]["link"] == "qfl://fantasy"
+        assert message["data"]["link"] == "qfl://fantasy/team"
 
     @respx.mock
     def test_urgent_push_asks_for_immediate_delivery(self, sender: FcmPushSender) -> None:

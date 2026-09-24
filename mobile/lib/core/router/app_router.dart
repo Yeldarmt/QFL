@@ -76,16 +76,14 @@ final routerProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: AppRoutes.fantasy,
-                builder: (context, state) => const FantasyScreen(),
+                builder: (context, state) => const FantasyHomeScreen(),
                 routes: [
                   GoRoute(
-                    // Относительным путём, как очки и трансферы: дом
-                    // принадлежит табу, и возврат с него ведёт на «Мою
-                    // команду», а не на стартовый экран. Корнем таба он
-                    // станет, если так решит живое сравнение (гейт 1 недели
-                    // 11) — тогда меняются пути, а не экраны.
-                    path: 'home',
-                    builder: (context, state) => const FantasyHomeScreen(),
+                    // Относительным путём: `go_router` склеит его с
+                    // родительским в AppRoutes.fantasyTeam. Состав живёт под
+                    // домом, а не наоборот (гейт 1 недели 11, раскладка FPL).
+                    path: 'team',
+                    builder: (context, state) => const FantasyScreen(),
                   ),
                   GoRoute(
                     // Относительным путём: `go_router` склеит его с

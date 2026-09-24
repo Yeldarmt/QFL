@@ -44,11 +44,9 @@ class FantasyHomeScreen extends StatelessWidget {
 
 /// Уводит на «Мою команду».
 ///
-/// Возвратом, а не переходом: пока корень таба — она сама, а дом открыт поверх
-/// неё (гейт 1 недели 11), и `push` положил бы в стек её второй экземпляр.
-/// Это одна из двух точек, которые меняет перестановка корня; вторая — пути в
-/// роутере.
-void _openMyTeam(BuildContext context) => context.pop();
+/// Переходом: корень таба — дом (гейт 1 недели 11), состав лежит под ним, и
+/// возврат с него ведёт сюда же.
+void _openMyTeam(BuildContext context) => context.push(AppRoutes.fantasyTeam);
 
 class _Home extends ConsumerWidget {
   const _Home();
@@ -152,10 +150,16 @@ class _TeamState extends State<_Team> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               // Порядок со снимка FPL: состав, трансферы, расшифровка.
-              // Первые два правят открытый тур, поэтому без него гаснут;
-              // расшифровка смотрит в прошлое и доступна всегда.
+              //
+              // Состав открывается всегда, даже когда открытого тура нет:
+              // дом — единственный вход в него (он корень таба), и неактивная
+              // кнопка означала бы, что между турами свой состав нельзя даже
+              // посмотреть. Правку там запрещает сам экран — замок «Тур
+              // жабылды» на нём с недели 10. Трансферы гаснут: трансфера в
+              // закрытом туре не существует, а прочитать его можно иконкой из
+              // шапки состава.
               FilledButton(
-                onPressed: isLocked ? null : () => _openMyTeam(context),
+                onPressed: () => _openMyTeam(context),
                 child: Text(l10n.fantasyHomePickTeam),
               ),
               const SizedBox(height: AppSpacing.sm),

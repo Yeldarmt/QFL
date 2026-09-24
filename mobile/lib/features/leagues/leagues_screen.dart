@@ -94,7 +94,7 @@ class _TeamRequiredView extends StatelessWidget {
       body: l10n.leaguesNeedTeamBody,
       // `go`, а не `push`: фэнтези — соседний таб, а не экран поверх этого.
       action: FilledButton(
-        onPressed: () => context.go(AppRoutes.fantasy),
+        onPressed: () => context.go(AppRoutes.fantasyTeam),
         child: Text(l10n.leaguesNeedTeamAction),
       ),
     );

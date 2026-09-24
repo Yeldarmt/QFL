@@ -465,7 +465,7 @@ class TestMessage:
         delivery.deliver(deadline())
 
         data = sender.sent[0].data
-        assert data["link"] == "qfl://fantasy"
+        assert data["link"] == "qfl://fantasy/team"
         assert data["event"] == "deadline_1h_set"
         assert data["category"] == PushCategory.DEADLINE_1H
         assert data["topic"] == "fantasy_deadline"
