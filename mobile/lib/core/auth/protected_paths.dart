@@ -27,7 +27,9 @@ final _protectedPaths = <RegExp>[
   RegExp(r'^/api/v1/me/$'),
   // Сама команда, её состав и фишка серии.
   RegExp(r'^/api/v1/fantasy/my-team/(squad/|chip/)?$'),
-  RegExp(r'^/api/v1/fantasy/rounds/\d+/points/$'),
+  // Расшифровка очков и сводка тура: обе спрашивают «а что у МЕНЯ» —
+  // расшифровка чей состав показывать, сводка чей итог класть в `my_total`.
+  RegExp(r'^/api/v1/fantasy/rounds/\d+/(points|summary)/$'),
   // Список лиг, вступление по коду и таблица конкретной лиги.
   RegExp(r'^/api/v1/fantasy/leagues/(join/|\d+/standings/)?$'),
   // Отвязка устройства при выходе из аккаунта (§4.5).
