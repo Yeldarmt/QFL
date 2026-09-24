@@ -23,12 +23,15 @@ def counts() -> dict[str, int]:
 
 
 @pytest.mark.django_db
-def test_seed_mock_loads_sixteen_clubs_and_three_rounds() -> None:
+def test_seed_mock_loads_sixteen_clubs_and_six_rounds() -> None:
     call_command("seed_mock")
 
     assert Team.objects.count() == 16
     assert Tournament.objects.filter(slug="premier-league").exists()
-    assert sorted(Match.objects.values_list("round", flat=True).distinct()) == [1, 2, 23]
+    # Туры 24–26 дописаны на этапе 5 недели 11: без будущих туров у панели игрока нет
+    # ближайших матчей, то есть сложность соперника непроверяема на стенде глазами.
+    rounds = sorted(Match.objects.values_list("round", flat=True).distinct())
+    assert rounds == [1, 2, 23, 24, 25, 26]
     assert Standing.objects.count() == 16
 
 
@@ -58,7 +61,7 @@ def test_upcoming_round_is_scheduled_so_deadlines_can_be_tested() -> None:
     """Без матча в статусе scheduled дедлайны фэнтези на моке не проверить (неделя 4)."""
     call_command("seed_mock")
 
-    upcoming = Match.objects.filter(round=23)
+    upcoming = Match.objects.filter(round__gte=23)
     assert upcoming.exists()
     assert all(match.status == Match.Status.SCHEDULED for match in upcoming)
     assert all(match.home_score is None for match in upcoming)
@@ -128,7 +131,7 @@ def test_partial_override_keeps_other_fixtures() -> None:
 
     provider = MockProvider(player_stats=[])
 
-    assert len(provider.get_matches("premier-league", 2026)) == 24
+    assert len(provider.get_matches("premier-league", 2026)) == 48
     assert provider.get_player_stats(2026) == []
 
 

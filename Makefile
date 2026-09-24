@@ -36,6 +36,16 @@ seed-mock-media: ## Нарисовать фото игроков для стен
 seed-kit-images: ## Разложить формы клубов для стенда из готовых PNG (KIT_SOURCE=media/kits-source)
 	$(BACKEND) python manage.py seed_team_kit_images --source $(KIT_SOURCE)
 
+# Стенд фэнтези целиком, одной командой. Медиа НЕ трогается: фото, логотипы и формы собраны
+# вручную и лежат вне git — `seed-mock-media` их затирает (грабля недели 10). Серия задаётся
+# переменной: SERIES=2 make seed-stand.
+SERIES ?= 1
+seed-stand: ## Разложить стенд фэнтези заново: календарь к «сейчас», цены, соперники, сыгранный тур
+	$(BACKEND) python manage.py seed_mock --fresh
+	$(BACKEND) python manage.py setup_fantasy_rounds $(SERIES)
+	$(BACKEND) python manage.py seed_fantasy_prices $(SERIES)
+	$(BACKEND) python manage.py seed_fantasy_rivals $(SERIES) --played-round 2 --scored-rounds 1
+
 schedule: ## Создать/обновить расписание задач ingest в БД (§6.4), идемпотентно
 	$(BACKEND) python manage.py setup_ingest_schedule
 
@@ -87,4 +97,4 @@ gen-api-only: ## Перегенерировать Dart-клиент из docs/op
 landing-dev: ## Dev-сервер лендинга
 	cd landing && yarn dev
 
-.PHONY: help up down logs migrate makemigrations superuser seed-mock seed-mock-media seed-kit-images schedule zones backfill ingest-once shell lint fmt type test schema gen-api gen-api-only gen-l10n landing-dev
+.PHONY: help up down logs migrate makemigrations superuser seed-mock seed-mock-media seed-kit-images seed-stand schedule zones backfill ingest-once shell lint fmt type test schema gen-api gen-api-only gen-l10n landing-dev

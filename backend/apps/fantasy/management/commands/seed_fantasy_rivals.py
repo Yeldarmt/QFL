@@ -62,7 +62,8 @@ from apps.fantasy.models import (
     FantasySquad,
     FantasyTeam,
 )
-from apps.fantasy.recalculation import recalculate_round
+from apps.fantasy.recalculation import RoundRecalculation, recalculate_round
+from apps.fantasy.schedule import DEADLINE_LEAD
 from apps.fantasy.scoring import SeriesPlayer, series_players
 from apps.matches.models import Match
 
@@ -121,6 +122,17 @@ class Command(BaseCommand):
             ),
         )
         parser.add_argument(
+            "--played-round",
+            type=int,
+            default=None,
+            help=(
+                "Календарный тур с сыгранными матчами, который заводится в серию как уже "
+                "сыгранный. Без него посчитанным становится ПОСЛЕДНИЙ тур серии — то есть "
+                "будущее съедается прошлым, и на стенде не остаётся ближайших матчей. На "
+                "стенде недели 11 это тур 2 (раньше заводился руками)."
+            ),
+        )
+        parser.add_argument(
             "--full-league",
             action="store_true",
             help=f"Набить мини-лигу до предела в {MINI_LEAGUE_LIMIT} участников (§4.4)",
@@ -146,6 +158,8 @@ class Command(BaseCommand):
         with transaction.atomic():
             teams = self._rivals(series, wanted)
             self._favorites(series, teams)
+            if options["played_round"] is not None:
+                self._adopt_played_round(series, options["played_round"])
             rounds = self._scored_rounds(series, options["scored_rounds"])
             written = self._squads(teams, rounds, roster, series.budget)
             leagues = self._mini_leagues(series, teams, full=options["full_league"])
@@ -153,13 +167,83 @@ class Command(BaseCommand):
         # Пересчёт — вне транзакции соперников: он сам транзакционен по туру, и держать
         # открытой одну огромную было бы платой за ничто.
         for fantasy_round in rounds:
-            outcome = recalculate_round(fantasy_round)
+            outcome = self._recalculate(fantasy_round)
             self.stdout.write(
                 f"  тур {fantasy_round.round}: начислений {outcome.entries}, "
                 f"итог изменился у {len(outcome.changed)} команд, статус {outcome.status}"
             )
 
         self._report(series, teams, rounds, written, leagues)
+
+    def _adopt_played_round(self, series: FantasySeries, number: int) -> None:
+        """Завести в серию календарный тур [number] как уже сыгранный.
+
+        Рецептом, а не руками: на этапе 1 недели 11 такой тур заводили вручную ради базы
+        сравнения трансферов — без прошлого состава любая замена читается как сбор команды и
+        стоит ноль. Руками это переживало ровно до следующей пересборки стенда.
+
+        Отдельным туром, а не донором из будущего: донор забирает ПОСЛЕДНИЙ тур серии, и
+        вместе с ним у стенда пропадают ближайшие матчи — то самое, чем панель игрока
+        показывает сложность соперника.
+        """
+        matches = list(
+            Match.objects.filter(
+                tournament=series.tournament,
+                season=series.season,
+                round=number,
+                status=Match.Status.FINISHED,
+            )
+        )
+        if not matches:
+            raise CommandError(
+                f"У календарного тура {number} нет сыгранных матчей — начисляться нечему. "
+                "Загрузите календарь: make seed-mock."
+            )
+
+        # Дедлайн — за час до первого матча, как и у обычного тура (§4.1). Он в прошлом по
+        # построению: матчи сыграны.
+        deadline = min(match.kickoff_at for match in matches if match.kickoff_at) - DEADLINE_LEAD
+        fantasy_round, created = FantasyRound.objects.update_or_create(
+            series=series,
+            round=number,
+            defaults={"deadline_at": deadline},
+        )
+        # Статус не трогается у существующего тура: зафиксированный останется зафиксированным,
+        # а пересчёт снимет фиксацию сам и вернёт её на место.
+        if created:
+            fantasy_round.status = FantasyRound.Status.PROVISIONAL
+            fantasy_round.save(update_fields=["status", "updated_at"])
+
+        FantasyRoundMatch.objects.filter(round=fantasy_round).delete()
+        FantasyRoundMatch.objects.bulk_create(
+            FantasyRoundMatch(series=series, round=fantasy_round, match=match) for match in matches
+        )
+        self.stdout.write(
+            f"  тур {number} заведён в серию как сыгранный: {len(matches)} матчей, "
+            f"дедлайн {deadline:%Y-%m-%d %H:%M}"
+        )
+
+    def _recalculate(self, fantasy_round: FantasyRound) -> RoundRecalculation:
+        """Пересчёт тура, в том числе зафиксированного.
+
+        Зафиксированный тур пересчёт не трогает намеренно (`recalculation.py`): итог `final`
+        — это обещание пользователю, что очки больше не поедут. На стенде обещание держать
+        не перед кем, а грабля реальная: на этапе 2 недели 11 seed отдал «начислений 0»
+        ровно потому, что тур стоял `final`, и это стоило получаса поисков в пересчёте,
+        который был ни при чём. Фиксация снимается на время расчёта и возвращается обратно.
+        """
+        frozen = fantasy_round.status == FantasyRound.Status.FINAL
+        if frozen:
+            fantasy_round.status = FantasyRound.Status.PROVISIONAL
+            fantasy_round.save(update_fields=["status", "updated_at"])
+
+        outcome = recalculate_round(fantasy_round)
+
+        if frozen:
+            fantasy_round.status = FantasyRound.Status.FINAL
+            fantasy_round.save(update_fields=["status", "updated_at"])
+            self.stdout.write("    фиксация тура снималась на время пересчёта и возвращена")
+        return outcome
 
     def _refuse_outside_debug(self) -> None:
         """Не дать команде отработать вне разработки.
