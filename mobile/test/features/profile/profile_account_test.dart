@@ -153,6 +153,40 @@ void main() {
       expect(find.text('1280 очков'), findsOneWidget);
     });
 
+    testWidgets('смена языка меняет название ступени без перезапроса',
+        (tester) async {
+      // Дефект, найденный на прогоне этапа 5: подпись и число переключались,
+      // а название ступени оставалось казахским. `meProvider` зависит только
+      // от сессии и профиль не перезапрашивает, поэтому готовое `name` с
+      // сервера так и оставалось бы прежним до следующего входа. Бэкенд здесь
+      // отвечает ОДИН раз — если строка меняется, значит клиент выбрал её из
+      // трёх полей контракта, а не сходил в сеть.
+      final backend = FakeBackend({
+        _mePath: me(
+          phone: '+77012345678',
+          level: accountLevel(
+            level: 1,
+            name: 'Қосалқы құрам',
+            nameRu: 'Резерв',
+            nameEn: 'Reserve',
+            pointsFrom: 0,
+            nextPointsFrom: 40,
+            totalPoints: 10,
+          ),
+        ),
+      });
+      await pumpApp(tester, backend: backend, tokens: _saved, language: 'kk');
+      await _openTab(tester, 'Профиль');
+      expect(find.text('Қосалқы құрам'), findsOneWidget);
+
+      await tester.tap(find.text('Русский'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Резерв'), findsOneWidget);
+      expect(find.text('Қосалқы құрам'), findsNothing);
+      expect(backend.requests.where((r) => r.path == _mePath).length, 1);
+    });
+
     testWidgets('гостю уровня нет — он живёт в блоке аккаунта',
         (tester) async {
       await pumpApp(tester, backend: _backend());

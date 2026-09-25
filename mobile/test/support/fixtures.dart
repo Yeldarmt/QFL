@@ -567,18 +567,24 @@ Map<String, Object?> squadRow(
 /// По умолчанию — не крайняя ступень: у крайних своё поведение (у верхней нет
 /// следующего порога), и фикстура, стоящая на краю, проверяла бы частный
 /// случай вместо обычного.
+/// Три языка по умолчанию совпадают: экрану чаще важно само наличие подписи, а
+/// не её перевод. Тест про смену языка задаёт [nameRu] и [nameEn] явно.
 Map<String, Object?> accountLevel({
   int level = 2,
   String name = 'Негізгі құрам',
+  String? nameRu,
+  String? nameEn,
   int pointsFrom = 40,
   int? nextPointsFrom = 120,
   int totalPoints = 47,
 }) => {
+  // `name` сервер отдаёт уже на языке запроса; три поля рядом — то, из чего
+  // профиль выбирает сам, потому что не перезапрашивается при смене языка.
   'level': level,
   'name': name,
   'name_kk': name,
-  'name_ru': name,
-  'name_en': name,
+  'name_ru': nameRu ?? name,
+  'name_en': nameEn ?? name,
   'points_from': pointsFrom,
   'next_points_from': nextPointsFrom,
   'total_points': totalPoints,
