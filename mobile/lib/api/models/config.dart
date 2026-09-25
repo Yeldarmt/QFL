@@ -26,6 +26,10 @@ abstract class Config with _$Config {
     required bool playerPhotosEnabled,
     @JsonKey(name: 'club_kit_images_enabled')
     required bool clubKitImagesEnabled,
+    @JsonKey(name: 'telegram_client_id')
+    required String telegramClientId,
+    @JsonKey(name: 'telegram_sign_in_platforms')
+    required List<String> telegramSignInPlatforms,
     required List<String> languages,
     @JsonKey(name: 'default_language')
     required String defaultLanguage,

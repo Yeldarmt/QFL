@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:qfl/core/api/api_exception.dart';
+import 'package:qfl/core/config/config_provider.dart';
 import 'package:qfl/core/l10n/error_labels.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
 import 'package:qfl/core/time/countdown.dart';
@@ -17,6 +18,11 @@ import 'package:qfl/l10n/app_l10n.dart';
 /// Экран живёт поверх оболочки и открывается требованием аккаунта, поэтому
 /// закрывается он `pop` — пользователь возвращается в тот таб, из которого
 /// пришёл, а не на стартовый экран.
+///
+/// Кнопка Telegram (неделя 12) живёт рядом с вводом номера и показывается
+/// только тогда, когда сервер назвал эту платформу в `/config/`
+/// (`telegramSignInAvailableProvider`) — на iPhone её нет, нативный вход там
+/// не зарегистрирован.
 ///
 /// Кнопки Apple здесь нет — ни виджета, ни флага (решение kickoff этапа 3
 /// недели 6). `QFL_APPLE_CLIENT_IDS` на бэкенде пуст, и системная проверка
@@ -113,6 +119,7 @@ class _PhoneStepState extends ConsumerState<_PhoneStep> {
               state.isBusy || _phone.text.trim().isEmpty ? null : _submit,
           child: Text(l10n.signInRequestCode),
         ),
+        if (ref.watch(telegramSignInAvailableProvider)) const _TelegramStep(),
       ],
     );
   }
@@ -284,7 +291,86 @@ class _ResendButtonState extends ConsumerState<_ResendButton> {
   }
 }
 
-/// Подпись отказа под формой; для отказа по полю — пусто, его показывает поле.
+/// Второй способ войти — через Telegram (§4.5, неделя 12).
+///
+/// Показывается только на платформе, которую назвал сервер, и стоит ПОД
+/// входом по номеру, а не над ним: основной способ в Казахстане — телефон
+/// (§4.5), и Telegram здесь альтернатива, а не замена.
+class _TelegramStep extends ConsumerWidget {
+  const _TelegramStep();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppL10n.of(context);
+    final state = ref.watch(signInProvider);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Отбивка руками, а не идиомой репо `Divider(height: AppSpacing.xl)`:
+        // ту высоту `Divider` держит сам, а здесь полосу разрывает подпись,
+        // и высоту строки задаёт уже она — заданная дивайдеру высота в `Row`
+        // ничего не отбила бы. Зазор `md`, а не `lg`: `lg` — поля экрана, а
+        // это расстояние между смысловыми блоками, и в сумме со строкой
+        // подписи выходит примерно те же 24 pt, что даёт идиома.
+        const SizedBox(height: AppSpacing.md),
+        Row(
+          children: [
+            const Expanded(child: Divider()),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+              child: Text(
+                l10n.signInOr,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+            const Expanded(child: Divider()),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.md),
+        if (state.telegramFailed) _FailureLine(l10n.signInTelegramFailed),
+        OutlinedButton(
+          onPressed: state.isBusy ? null : () => _signIn(context, ref),
+          child: Text(l10n.signInWithTelegram),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _signIn(BuildContext context, WidgetRef ref) async {
+    final signedIn = await ref.read(signInProvider.notifier)
+        .signInWithTelegram();
+    // Экран закрывается тем же `pop`, что и после кода из SMS: он открыт
+    // поверх таба, и человек возвращается туда, откуда пришёл.
+    if (signedIn && context.mounted) context.pop();
+  }
+}
+
+/// Готовая строка отказа: цвет, кегль и отступ — одни на оба способа входа.
+///
+/// Рисует ТОЛЬКО переданный текст. Что именно сказать пользователю по отказу
+/// бэкенда, решает [_FailureText] — он же этой строкой и печатает.
+class _FailureLine extends StatelessWidget {
+  const _FailureLine(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.md),
+      child: Text(
+        text,
+        style: theme.textTheme.bodyMedium
+            ?.copyWith(color: theme.colorScheme.error),
+      ),
+    );
+  }
+}
+
+/// Выбор подписи по отказу бэкенда; для отказа по полю — пусто, его
+/// показывает само поле ввода.
 class _FailureText extends StatelessWidget {
   const _FailureText(this.failure, {required this.field});
 
@@ -301,22 +387,16 @@ class _FailureText extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
-    final theme = Theme.of(context);
     final l10n = AppL10n.of(context);
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.md),
-      child: Text(
-        switch (failure) {
-          // Отказ по правилу назван кодом — подпись к нему есть в ARB.
-          final ApiDomainError refusal => refusal.label(l10n),
-          // Помочь может сам пользователь, поэтому случай отделён от прочих.
-          ApiUnavailable() || ApiTimeout() => l10n.offlineTitle,
-          _ => l10n.signInFailed,
-        },
-        style: theme.textTheme.bodyMedium
-            ?.copyWith(color: theme.colorScheme.error),
-      ),
+    return _FailureLine(
+      switch (failure) {
+        // Отказ по правилу назван кодом — подпись к нему есть в ARB.
+        final ApiDomainError refusal => refusal.label(l10n),
+        // Помочь может сам пользователь, поэтому случай отделён от прочих.
+        ApiUnavailable() || ApiTimeout() => l10n.offlineTitle,
+        _ => l10n.signInFailed,
+      },
     );
   }
 }

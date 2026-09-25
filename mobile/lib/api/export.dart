@@ -78,6 +78,7 @@ export 'models/team.dart';
 export 'models/team_name.dart';
 export 'models/team_ref.dart';
 export 'models/team_short.dart';
+export 'models/telegram_sign_in.dart';
 export 'models/token_pair.dart';
 export 'models/token_refresh_request.dart';
 export 'models/tournament.dart';

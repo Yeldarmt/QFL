@@ -77,6 +77,7 @@ extension ApiDomainErrorLabel on ApiDomainError {
     'code_expired' => l10n.errorCodeExpired,
     'code_invalid' => l10n.errorCodeInvalid,
     'apple_token_invalid' => l10n.errorAppleTokenInvalid,
+    'telegram_token_invalid' => l10n.errorTelegramTokenInvalid,
     // Ставка на адрес, а не на номер: `sms_quota_exceeded` выше считает
     // сам телефон (три кода в час), а этот код приходит от throttle DRF
     // `sms_code` — пять запросов в час с одного адреса, ответ 429. Разные

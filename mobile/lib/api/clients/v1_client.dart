@@ -42,6 +42,7 @@ import '../models/standing.dart';
 import '../models/status.dart';
 import '../models/team.dart';
 import '../models/team_name.dart';
+import '../models/telegram_sign_in.dart';
 import '../models/token_pair.dart';
 import '../models/token_refresh_request.dart';
 
@@ -78,6 +79,12 @@ abstract class V1Client {
   @POST('/api/v1/auth/refresh/')
   Future<TokenPair> v1AuthRefreshCreate({
     @Body() required TokenRefreshRequest body,
+  });
+
+  /// Вход через Telegram Login (§4.5, механика недели 12).
+  @POST('/api/v1/auth/telegram/')
+  Future<TokenPair> v1AuthTelegramCreate({
+    @Body() required TelegramSignIn body,
   });
 
   @GET('/api/v1/config/')

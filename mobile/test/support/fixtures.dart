@@ -98,6 +98,8 @@ Map<String, Object?> config({
   String minAppVersion = '1.0.0',
   String storeUrlIos = '',
   String storeUrlAndroid = '',
+  String telegramClientId = '',
+  List<String> telegramSignInPlatforms = const [],
 }) =>
     {
       'min_app_version': minAppVersion,
@@ -108,6 +110,11 @@ Map<String, Object?> config({
       'club_logos_enabled': clubLogosEnabled,
       'club_kit_images_enabled': clubKitImagesEnabled,
       'player_photos_enabled': playerPhotosEnabled,
+      // Пусто по умолчанию — так отвечает бэкенд без `QFL_TELEGRAM_CLIENT_ID`,
+      // и кнопки входа через Telegram на экране нет. Тесты кнопки заполняют
+      // оба поля явно: показывает её сервер, а не сборка.
+      'telegram_client_id': telegramClientId,
+      'telegram_sign_in_platforms': telegramSignInPlatforms,
       'languages': ['kk', 'ru', 'en'],
       'default_language': 'kk',
       'timezone': 'Asia/Almaty',

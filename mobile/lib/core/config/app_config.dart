@@ -33,6 +33,23 @@ abstract final class AppConfig {
     defaultValue: 'qfl://leagues/join/',
   );
 
+  /// Адрес возврата после входа через Telegram (§4.5, неделя 12).
+  ///
+  /// Сборочной константой по той же причине, что [inviteLinkBase], и обратно
+  /// решению про `telegram_client_id`: сам Client ID приходит из `/config/`,
+  /// потому что им сервер включает и выключает вход, а вот схема возврата
+  /// вкомпилирована в `intent-filter` (Android) и сменить её сервер не может
+  /// — присланный им другой адрес дал бы возврат, который молча не открывает
+  /// приложение.
+  ///
+  /// Адрес зарегистрирован в BotFather как Redirect URI бота. Когда появится
+  /// домен и Universal Links, сборка получит
+  /// `--dart-define=QFL_TELEGRAM_REDIRECT_URI=https://<домен>/telegram-login`.
+  static const telegramRedirectUri = String.fromEnvironment(
+    'QFL_TELEGRAM_REDIRECT_URI',
+    defaultValue: 'qfl://telegram-login',
+  );
+
   /// Версия приложения — то же, что `versionName` в сторе.
   ///
   /// Константой сборки, а не пакетом: прочитать НАСТОЯЩУЮ версию установленного

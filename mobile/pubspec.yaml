@@ -80,6 +80,21 @@ environment:
 #     не видит, и ради них пакет и взят; политика персональных данных своя, не умолчание SDK
 #     (`lib/core/monitoring/sentry_scrub.dart`). Самая дорогая пара недели по весу — разбор
 #     в `checks/stage-9-metrics.md`.
+#
+# Неделя 12, этап 6 добавила telegram_login (1.2.1, релиз 2026-04-27, издатель khode.io,
+# MIT) — вход через Telegram. Двадцатью строками не решается и самодельным потоком тоже:
+# у Telegram обмен кода авторизации на токен идёт с Basic-авторизацией `client_id:secret`,
+# то есть свой поток через браузер положил бы СЕКРЕТ БОТА в клиент. Плагин этот обмен
+# делает нативно, наружу отдаёт готовый ID-токен, и секрета в конфигурации нет вовсе
+# (`features/auth/telegram_auth.dart` — только clientId, redirectUri и скоупы).
+#   Чем пакет является на самом деле, раз это путь входа: на Android под ним
+#   `io.khode:telegram-login-sdk:1.0.0` — переиздание SDK Telegram тем же издателем на
+#   Maven Central (сам Telegram Maven-артефакта не публикует), на iOS — системный
+#   `ASWebAuthenticationSession`, а не SDK. Издатель проверенный, но небольшой: 5 лайков,
+#   один мейнтейнер. Риск сопровождения назван в `checks/stage-6-deps-audit.md`.
+# Транзитивно не приносит ничего нового: `equatable` и `plugin_platform_interface` в
+# лок-файле уже были. Потолок платформ не поднимает — плагину нужны minSdk 24 и iOS 15,
+# у проекта ровно столько же.
 dependencies:
   dio: ^5.11.0
   drift: ^2.34.3
@@ -102,6 +117,7 @@ dependencies:
   sentry_flutter: ^9.29.0
   share_plus: ^13.3.0
   shared_preferences: ^2.5.5
+  telegram_login: ^1.2.1
   url_launcher: ^6.3.2
 
 # build_runner + freezed + json_serializable + retrofit_generator доводят до .g.dart

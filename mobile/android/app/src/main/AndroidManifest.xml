@@ -66,6 +66,31 @@
                 <category android:name="android.intent.category.DEFAULT"/>
                 <data android:scheme="qfl"/>
             </intent-filter>
+
+            <!-- Возврат после входа через Telegram (§4.5, неделя 12):
+                 qfl://telegram-login?code=... Этот адрес зарегистрирован в
+                 BotFather как Redirect URI бота.
+
+                 Своим фильтром, а не за счёт общего выше, ровно из-за
+                 BROWSABLE: возврат приходит из браузера — нативный SDK
+                 открывает окно Telegram, а когда приложения Telegram на
+                 устройстве нет, поток идёт через Custom Tab, и без этой
+                 категории ссылка из браузера приложение не откроет. Общему
+                 фильтру BROWSABLE давать нельзя: он ловит ВСЮ схему, и тогда
+                 любой адрес qfl:// со страницы в интернете начинал бы
+                 открывать приложение. Здесь же хост один и известный.
+
+                 Роутер этот адрес узнаёт и экраном не считает
+                 (`isTelegramCallback`, `core/router/app_router.dart`):
+                 Flutter доставляет ссылку и в SDK, и в роутер, и без проверки
+                 человек, вернувшись из Telegram, увидел бы «адрес не
+                 найден». -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="qfl" android:host="telegram-login"/>
+            </intent-filter>
         </activity>
         <!-- Firebase Analytics по умолчанию собирает рекламный идентификатор Android (AAID).
              Продукту он не нужен: воронка §9 строится на анонимном instance id самого

@@ -737,6 +737,22 @@
   "@errorCodeInvalid": {
     "description": "Отказ: код введён неверно, попытки ещё остались."
   },
+  "signInOr": "немесе",
+  "@signInOr": {
+    "description": "Разделитель между входом по номеру и входом через Telegram."
+  },
+  "signInWithTelegram": "Telegram арқылы кіру",
+  "@signInWithTelegram": {
+    "description": "Кнопка входа через Telegram. Показывается только на платформах из telegram_sign_in_platforms."
+  },
+  "signInTelegramFailed": "Telegram арқылы кіру сәтсіз аяқталды. Қайталап көріңіз немесе нөмір арқылы кіріңіз",
+  "@signInTelegramFailed": {
+    "description": "Отказ входа через Telegram на стороне SDK: до бэкенда запрос не дошёл."
+  },
+  "errorTelegramTokenInvalid": "Telegram арқылы кіру сәтсіз аяқталды",
+  "@errorTelegramTokenInvalid": {
+    "description": "Отказ: ID-токен Telegram не прошёл проверку на бэкенде."
+  },
   "errorAppleTokenInvalid": "Apple арқылы кіру сәтсіз аяқталды",
   "@errorAppleTokenInvalid": {
     "description": "Отказ: identity-токен Apple не прошёл проверку."

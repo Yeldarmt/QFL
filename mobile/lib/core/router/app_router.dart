@@ -7,6 +7,7 @@ import 'package:qfl/core/router/app_routes.dart';
 import 'package:qfl/core/router/app_shell.dart';
 import 'package:qfl/core/router/route_not_found_screen.dart';
 import 'package:qfl/features/auth/sign_in_screen.dart';
+import 'package:qfl/features/auth/telegram_auth.dart';
 import 'package:qfl/features/catalog/player_screen.dart';
 import 'package:qfl/features/catalog/team_screen.dart';
 import 'package:qfl/features/fantasy/club_battle_screen.dart';
@@ -42,6 +43,14 @@ final routerProvider = Provider<GoRouter>((ref) {
   return GoRouter(
     initialLocation: start,
     redirect: (context, state) {
+      // Возврат из Telegram адресом экрана не является: это та же схема
+      // `qfl://`, но ведёт она не на экран, а в нативный SDK, которому
+      // Android доставил тот же intent. Человека возвращаем на вход — он
+      // оттуда и ушёл, и там его ждёт незавершённый запрос токенов.
+      if (isTelegramCallback(state.uri)) {
+        return AppRoutes.signIn;
+      }
+
       // Ссылка своей схемы приходит целиком, и её надо привести к адресу
       // экрана: у `qfl://leagues/join/ABC` первый сегмент пути съеден
       // authority.

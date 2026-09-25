@@ -122,6 +122,34 @@ paths:
               schema:
                 $ref: '#/components/schemas/ApiError'
           description: ''
+  /api/v1/auth/telegram/:
+    post:
+      operationId: v1_auth_telegram_create
+      description: Вход через Telegram Login (§4.5, механика недели 12).
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TelegramSignIn'
+        required: true
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenPair'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
   /api/v1/config/:
     get:
       operationId: v1_config_retrieve
@@ -1522,6 +1550,12 @@ components:
           type: boolean
         club_kit_images_enabled:
           type: boolean
+        telegram_client_id:
+          type: string
+        telegram_sign_in_platforms:
+          type: array
+          items:
+            type: string
         languages:
           type: array
           items:
@@ -1568,6 +1602,8 @@ components:
       - standing_zones
       - store_url_android
       - store_url_ios
+      - telegram_client_id
+      - telegram_sign_in_platforms
       - timezone
       - tournament
     Device:
@@ -3943,6 +3979,17 @@ components:
       - logo_url
       - name
       - name_ru
+    TelegramSignIn:
+      type: object
+      description: 'Вход через Telegram: ID-токен, полученный приложением от нативного
+        SDK.'
+      properties:
+        id_token:
+          type: string
+          description: ID-токен Telegram Login. Проверяется по публичным ключам Telegram.
+          maxLength: 8192
+      required:
+      - id_token
     TokenPair:
       type: object
       description: Пара токенов. `access` живёт минуты, `refresh` — месяцы (см. `SIMPLE_JWT`).

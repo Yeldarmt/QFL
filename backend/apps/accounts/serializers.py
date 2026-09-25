@@ -43,6 +43,19 @@ class AppleSignInSerializer(serializers.Serializer[dict[str, str]]):
     )
 
 
+class TelegramSignInSerializer(serializers.Serializer[dict[str, str]]):
+    """Вход через Telegram: ID-токен, полученный приложением от нативного SDK."""
+
+    id_token = serializers.CharField(
+        # Имя поля — `id_token`, как его зовёт сам Telegram и OIDC, а не `identity_token`
+        # по образцу Apple: у Apple это название взято из его собственного SDK, и одинаковые
+        # имена для разных поставщиков экономили бы строку ценой путаницы в документации.
+        max_length=8192,
+        trim_whitespace=True,
+        help_text="ID-токен Telegram Login. Проверяется по публичным ключам Telegram.",
+    )
+
+
 class TokenRefreshRequestSerializer(serializers.Serializer[dict[str, str]]):
     """Обновление пары: на вход только `refresh`.
 
