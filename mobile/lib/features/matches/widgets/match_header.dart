@@ -7,6 +7,7 @@ import 'package:qfl/core/router/app_routes.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
 import 'package:qfl/core/time/time_providers.dart';
 import 'package:qfl/core/widgets/club_logo.dart';
+import 'package:qfl/core/widgets/score_text.dart';
 import 'package:qfl/l10n/app_l10n.dart';
 
 /// Шапка матча: клубы, счёт, время и статус (§2.1).
@@ -139,22 +140,14 @@ class _Score extends StatelessWidget {
   final MatchDetail match;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final l10n = AppL10n.of(context);
-    final home = match.homeScore;
-    final away = match.awayScore;
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-      child: Text(
-        // Счёт — одна строка из ARB, а не две цифры со склейкой в коде:
-        // разделитель это тоже текст, и в коде ему не место (CLAUDE.md).
-        home == null || away == null
-            ? l10n.valueMissing
-            : l10n.matchScore(home, away),
-        style: theme.textTheme.headlineSmall,
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+    // Общим `ScoreText`, а не своим `Text`: тот же счёт печатает встреча битвы
+    // клубов, и копии успели разойтись разделителем (ds-parity, неделя 12).
+    child: ScoreText(
+      home: match.homeScore,
+      away: match.awayScore,
+      style: Theme.of(context).textTheme.headlineSmall,
+    ),
+  );
 }

@@ -128,7 +128,7 @@ class _TeamColumn extends StatelessWidget {
                       name: row.team.name,
                       logoUrl: row.team.logoUrl,
                       colorHex: row.team.primaryColor,
-                      size: 24,
+                      size: AppSizes.clubLogoTable,
                     ),
                     const SizedBox(width: AppSpacing.sm),
                     Expanded(

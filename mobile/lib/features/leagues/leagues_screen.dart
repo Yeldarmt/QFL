@@ -131,10 +131,10 @@ class _LeagueList extends ConsumerWidget {
               ),
             )
           : ListView(
-            // Физика задаётся явно, иначе жест «потянуть вниз» не работает:
-            // `RefreshIndicator` не срабатывает, когда содержимое короче
-            // экрана и прокручивать нечего.
-            physics: const AlwaysScrollableScrollPhysics(),
+              // Физика задаётся явно, иначе жест «потянуть вниз» не работает:
+              // `RefreshIndicator` не срабатывает, когда содержимое короче
+              // экрана и прокручивать нечего.
+              physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.only(bottom: AppSpacing.xl),
               children: [
                 SectionTitle(title: l10n.leaguesMiniSection),
@@ -149,6 +149,7 @@ class _LeagueList extends ConsumerWidget {
                   (league) => league.kind == LeagueKindEnum.club,
                 ))
                   const _NoClubLeagueNote(),
+                const _ClubBattleCard(),
               ],
             ),
     );
@@ -158,6 +159,34 @@ class _LeagueList extends ConsumerWidget {
     league: league,
     onTap: () => context.push(AppRoutes.league(league.id)),
   );
+}
+
+/// Вход в битву клубов (неделя 12).
+///
+/// Рядом с клубной лигой, а не вместо неё: лига — таблица болельщиков одного
+/// клуба, битва — встреча клубов между собой по календарю КПЛ, и это разные
+/// соревнования на одних и тех же людях.
+///
+/// Показывается и без выбранного клуба: встречи тура и таблица серии на экране
+/// есть в любом случае, а звать выбрать клуб он умеет сам.
+class _ClubBattleCard extends StatelessWidget {
+  const _ClubBattleCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppL10n.of(context);
+
+    return Card(
+      margin: leagueCardMargin,
+      child: ListTile(
+        onTap: () => context.push(AppRoutes.clubBattle),
+        leading: const Icon(Icons.shield_outlined),
+        title: Text(l10n.clubBattleTitle),
+        subtitle: Text(l10n.clubBattleEntryBody),
+        trailing: const Icon(Icons.chevron_right),
+      ),
+    );
+  }
 }
 
 /// Мини-лиг нет: зовём завести свою или вступить по коду.

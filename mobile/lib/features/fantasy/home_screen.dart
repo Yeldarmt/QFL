@@ -201,6 +201,14 @@ class _TeamState extends ConsumerState<_Team> {
         // Changes» и «Player Statistics» закрыты гейтами 3 и 5 недели 11,
         // сложность соперника придёт своим этапом.
         ListTile(
+          leading: const Icon(Icons.shield_outlined),
+          title: Text(l10n.clubBattleTitle),
+          trailing: const Icon(Icons.chevron_right),
+          // `go`, а не `push`: битва живёт в ветке лиг, и переход обязан
+          // переключить таб, а не положить её поверх дома.
+          onTap: () => context.go(AppRoutes.clubBattle),
+        ),
+        ListTile(
           leading: const Icon(Icons.calendar_month_outlined),
           title: Text(l10n.navMatches),
           trailing: const Icon(Icons.chevron_right),

@@ -1091,5 +1091,21 @@
   "fantasyHomePickTeam": "Выбрать состав",
   "fantasyHomeRecap": "Итоги тура",
   "fantasyHomeMore": "Ещё",
-  "fantasyMyTeamTitle": "Моя команда"
+  "fantasyMyTeamTitle": "Моя команда",
+  "clubBattleTitle": "Битва клубов",
+  "clubBattleEntryBody": "Ваш клуб встречается с соперником по календарю КПЛ",
+  "clubBattleMyMeeting": "Встреча моего клуба",
+  "clubBattleOtherMeetings": "Остальные встречи тура",
+  "clubBattleRoundMeetings": "Встречи тура",
+  "clubBattleTable": "Таблица серии",
+  "clubBattleFans": "{count,plural,one{{count} болельщик}few{{count} болельщика}many{{count} болельщиков}other{{count} болельщика}}",
+  "clubBattleSkipped": "Встреча не состоялась: клубу нужно не меньше {threshold,plural,one{{threshold} сыгравшего болельщика}few{{threshold} сыгравших болельщиков}many{{threshold} сыгравших болельщиков}other{{threshold} сыгравших болельщиков}}",
+  "clubBattleUpcoming": "Тур ещё не сыгран",
+  "clubBattleOpenMatch": "Открыть матч",
+  "clubBattleClubIdle": "{club} в этом туре не играет",
+  "clubBattleEmptyTitle": "Встреч в туре нет",
+  "clubBattleEmptyBody": "В этом туре клубы не встречаются. Выберите другой тур.",
+  "clubBattleNoClubTitle": "Любимый клуб не выбран",
+  "clubBattleNoClubBody": "Выберите клуб в профиле — и будете играть за него против болельщиков других клубов.",
+  "clubBattleNoClubAction": "Выбрать клуб"
 }

@@ -1091,5 +1091,21 @@
   "fantasyHomePickTeam": "Pick team",
   "fantasyHomeRecap": "Round recap",
   "fantasyHomeMore": "More",
-  "fantasyMyTeamTitle": "My team"
+  "fantasyMyTeamTitle": "My team",
+  "clubBattleTitle": "Club battle",
+  "clubBattleEntryBody": "Your club meets its rival on the KPL calendar",
+  "clubBattleMyMeeting": "My club's meeting",
+  "clubBattleOtherMeetings": "Other meetings of the round",
+  "clubBattleRoundMeetings": "Meetings of the round",
+  "clubBattleTable": "Series table",
+  "clubBattleFans": "{count,plural,one{{count} fan}other{{count} fans}}",
+  "clubBattleSkipped": "No meeting: a club needs at least {threshold,plural,one{{threshold} fan}other{{threshold} fans}} who played",
+  "clubBattleUpcoming": "The round has not been played yet",
+  "clubBattleOpenMatch": "Open the match",
+  "clubBattleClubIdle": "{club} does not play in this round",
+  "clubBattleEmptyTitle": "No meetings this round",
+  "clubBattleEmptyBody": "Clubs do not meet in this round. Pick another round.",
+  "clubBattleNoClubTitle": "No favourite club",
+  "clubBattleNoClubBody": "Pick a club in your profile and you will play for it against other clubs' fans.",
+  "clubBattleNoClubAction": "Pick a club"
 }
