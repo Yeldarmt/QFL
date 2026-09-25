@@ -59,6 +59,19 @@ class BattleMeeting {
     _ => null,
   };
 
+  /// Встреча состоялась, и её средние идут в зачёт.
+  ///
+  /// Средние приходят и у НЕсостоявшейся встречи — бэкенд считает их по тем
+  /// болельщикам, что сыграли, и только потом отбрасывает встречу по порогу
+  /// (`battle._meetings`). Показывать их счётом нельзя: экран говорил бы
+  /// «35:19» и тут же «встреча не состоялась» — найдено на user-review этапа 3.
+  bool get isCounted => switch (outcome) {
+    OutcomeEnum.home || OutcomeEnum.away || OutcomeEnum.draw => true,
+    OutcomeEnum.upcoming ||
+    OutcomeEnum.skipped ||
+    OutcomeEnum.$unknown => false,
+  };
+
   /// Исход глазами клуба [clubId]; `null` — считать нечего.
   ///
   /// Нечего считать в трёх случаях, и все три штатные: тур ещё не сыгран,

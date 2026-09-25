@@ -163,8 +163,11 @@ void main() {
     // По скольким людям посчитано: вопрос, который человек задаёт первым.
     expect(find.text('12 жанкүйер'), findsOneWidget);
     expect(find.text('9 жанкүйер'), findsOneWidget);
-    // Чужая встреча тура не потерялась и стоит ниже своей.
+    // Чужая встреча тура не потерялась и стоит ниже своей, и клуб в ней
+    // назван так же, как на остальных экранах, — именем, а не латинским
+    // кодом `short_name` источника (user-review этапа 3).
     expect(find.text('Турдың қалған кездесулері'), findsOneWidget);
+    expect(find.text('Тобыл'), findsWidgets);
     expect(find.text('Серия кестесі'), findsOneWidget);
   });
 
@@ -211,13 +214,18 @@ void main() {
       _backend(
         battle: _battle(
           meetings: [
+            // Средние у несостоявшейся встречи приезжают НЕПУСТЫМИ — так их
+            // отдаёт бэкенд: он считает их по сыгравшим и только потом
+            // отбрасывает встречу по порогу. Прежняя фикстура клала сюда
+            // `null` и прятала дефект — экран показывал счёт несостоявшейся
+            // встречи (user-review этапа 3).
             _meeting(
               match: 11,
               home: 1,
               away: 2,
               outcome: 'skipped',
-              homeSide: _side(1, average: null, fans: 3),
-              awaySide: _side(2, average: null, fans: 9),
+              homeSide: _side(1, average: 35, fans: 3),
+              awaySide: _side(2, average: 19, fans: 9),
             ),
           ],
         ),
@@ -231,8 +239,10 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('3 жанкүйер'), findsOneWidget);
-    // Счёта нет — прочерк, а не ноль.
+    // Счёта нет — прочерк, хотя средние в ответе есть: встреча не состоялась,
+    // и её числа в зачёт не идут.
     expect(find.text('—'), findsWidgets);
+    expect(find.text('35:19'), findsNothing);
   });
 
   testWidgets('клуб выбран, но в туре не играет', (tester) async {

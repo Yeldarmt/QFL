@@ -136,21 +136,24 @@ void main() {
 
   group('BattleMeeting.resultFor', () {
     /// Встреча 1:2, разобранная так же, как её разбирает экран.
-    BattleMeeting parsed(OutcomeEnum outcome) => BattleRound.of(
-      battle: battle(
-        meetings: [
-          meeting(
-            match: 11,
-            home: 1,
-            away: 2,
-            outcome: outcome,
-            homeAverage: outcome == OutcomeEnum.home ? 52 : null,
-            awayAverage: outcome == OutcomeEnum.home ? 38 : null,
-          ),
-        ],
-      ),
-      clubs: clubs,
-    ).mine!;
+    BattleMeeting parsed(OutcomeEnum outcome, {bool withAverages = false}) {
+      final counted = withAverages || outcome == OutcomeEnum.home;
+      return BattleRound.of(
+        battle: battle(
+          meetings: [
+            meeting(
+              match: 11,
+              home: 1,
+              away: 2,
+              outcome: outcome,
+              homeAverage: counted ? 52 : null,
+              awayAverage: counted ? 38 : null,
+            ),
+          ],
+        ),
+        clubs: clubs,
+      ).mine!;
+    }
 
     test('победа хозяев читается победой у них и поражением у гостей', () {
       final game = parsed(OutcomeEnum.home);
@@ -177,6 +180,19 @@ void main() {
       for (final outcome in [OutcomeEnum.upcoming, OutcomeEnum.skipped]) {
         expect(parsed(outcome).resultFor(1), isNull, reason: outcome.name);
       }
+    });
+
+    test('несостоявшаяся встреча в зачёт не идёт, хотя средние у неё есть', () {
+      // Бэкенд считает средние по сыгравшим и только потом отбрасывает встречу
+      // по порогу, поэтому `average` у неё непустой. Экран обязан различать эти
+      // два состояния сам.
+      final skipped = parsed(OutcomeEnum.skipped, withAverages: true);
+
+      expect(skipped.isCounted, isFalse);
+      expect(skipped.home.average, isNotNull);
+      expect(parsed(OutcomeEnum.upcoming).isCounted, isFalse);
+      expect(parsed(OutcomeEnum.home).isCounted, isTrue);
+      expect(parsed(OutcomeEnum.draw).isCounted, isTrue);
     });
 
     test('чужой клуб исхода этой встречи не получает', () {

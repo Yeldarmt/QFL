@@ -146,7 +146,7 @@ class _Row extends StatelessWidget {
                   const SizedBox(width: AppSpacing.sm),
                   Expanded(
                     child: Text(
-                      standing.club.shortName ?? standing.club.name,
+                      standing.club.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: style,

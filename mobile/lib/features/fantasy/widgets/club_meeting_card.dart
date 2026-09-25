@@ -191,8 +191,10 @@ class _Score extends StatelessWidget {
       child: Column(
         children: [
           ScoreText(
-            home: meeting.home.average,
-            away: meeting.away.average,
+            // Средние несостоявшейся встречи в счёт не идут: `isCounted`
+            // объясняет, почему они вообще приезжают непустыми.
+            home: meeting.isCounted ? meeting.home.average : null,
+            away: meeting.isCounted ? meeting.away.average : null,
             style: theme.textTheme.headlineSmall,
           ),
           if (result case final result?) ...[

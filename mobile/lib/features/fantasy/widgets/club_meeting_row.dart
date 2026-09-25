@@ -50,8 +50,8 @@ class ClubMeetingRow extends StatelessWidget {
             SizedBox(
               width: _scoreWidth,
               child: ScoreText(
-                home: meeting.home.average,
-                away: meeting.away.average,
+                home: meeting.isCounted ? meeting.home.average : null,
+                away: meeting.isCounted ? meeting.away.average : null,
                 style: theme.textTheme.titleSmall,
               ),
             ),
@@ -82,10 +82,11 @@ class _Club extends StatelessWidget {
       const SizedBox(width: AppSpacing.sm),
       Expanded(
         child: Text(
-          // Короткое название, потому что в строке их два: полные сталкиваются
-          // на телефоне уже на «Алтай Өскемен» — по нему же подобрана ширина
-          // клубной колонки таблицы сезона (`_teamColumnWidth`).
-          side.club.shortName ?? side.club.name,
+          // Полное название, как на остальных экранах. `shortName` держит
+          // ЛАТИНСКИЙ трёхбуквенный код источника («ATY», «AKT»), и в казахском
+          // интерфейсе клубы читались бы латиницей — найдено на user-review
+          // этапа 3. Длинное имя обрезается многоточием, это дешевле кода.
+          side.club.name,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           textAlign: isReversed ? TextAlign.end : TextAlign.start,
