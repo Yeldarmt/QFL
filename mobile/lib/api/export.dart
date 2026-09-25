@@ -22,6 +22,7 @@ export 'models/device_token.dart';
 export 'models/emblem_color_enum.dart';
 export 'models/emblem_symbol_enum.dart';
 export 'models/event_type_enum.dart';
+export 'models/fantasy_phase.dart';
 export 'models/fantasy_round_short.dart';
 export 'models/fantasy_round_status_enum.dart';
 export 'models/fantasy_series.dart';

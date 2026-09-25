@@ -366,6 +366,11 @@ paths:
         description: Нәтижелер қайтарылатын бастапқы индекс.
         schema:
           type: integer
+      - in: query
+        name: phase
+        schema:
+          type: integer
+        description: Фаза рейтинга; без параметра — за всю серию
       tags:
       - v1
       security:
@@ -1692,6 +1697,42 @@ components:
         * `second_yellow` - Вторая жёлтая
         * `red_card` - Красная карточка
         * `substitution` - Замена
+    FantasyPhase:
+      type: object
+      description: |-
+        Фаза рейтинга: имя и её края номерами туров.
+
+        Номера, а не идентификаторы туров: подпись фазы в переключателе — это имя месяца, а
+        подсказка под ним — «туры 23–26», то есть ровно те числа, которыми тур зовут везде.
+        Идентификаторы клиенту не нужны ни для чего: фильтр таблицы берёт `id` самой фазы.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        name_kk:
+          type: string
+          maxLength: 200
+        name_ru:
+          type: string
+          maxLength: 200
+        name_en:
+          type: string
+          maxLength: 200
+        first_round:
+          type: integer
+          readOnly: true
+        last_round:
+          type: integer
+          readOnly: true
+      required:
+      - first_round
+      - id
+      - last_round
+      - name
+      - name_ru
     FantasyRoundShort:
       type: object
       description: 'Тур серии там, где он вложен: номер, дедлайн, статус очков и пары
@@ -1805,6 +1846,11 @@ components:
           items:
             $ref: '#/components/schemas/FantasyRoundShort'
           readOnly: true
+        phases:
+          type: array
+          items:
+            $ref: '#/components/schemas/FantasyPhase'
+          readOnly: true
       required:
       - budget
       - current_round
@@ -1813,6 +1859,7 @@ components:
       - injuries_supported
       - name
       - name_ru
+      - phases
       - rounds
       - season
       - start_round

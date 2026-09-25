@@ -17,9 +17,10 @@ from apps.fantasy.adjustments import ADJUSTMENT_CODE
 from apps.fantasy.availability import Availability, Origin, injuries_supported
 from apps.fantasy.battle import BattleRow, ClubMeeting, ClubSide, Outcome, RoundBattle
 from apps.fantasy.emblem import EmblemColor, EmblemSymbol
-from apps.fantasy.leagues import LeagueCard
+from apps.fantasy.leagues import LeagueCard, phases_of
 from apps.fantasy.models import (
     FantasyLeague,
+    FantasyPhase,
     FantasyPointsEntry,
     FantasyRound,
     FantasySeries,
@@ -134,6 +135,23 @@ class FantasyRoundShortSerializer(serializers.ModelSerializer[FantasyRound]):
         return scale
 
 
+class FantasyPhaseSerializer(serializers.ModelSerializer[FantasyPhase]):
+    """Фаза рейтинга: имя и её края номерами туров.
+
+    Номера, а не идентификаторы туров: подпись фазы в переключателе — это имя месяца, а
+    подсказка под ним — «туры 23–26», то есть ровно те числа, которыми тур зовут везде.
+    Идентификаторы клиенту не нужны ни для чего: фильтр таблицы берёт `id` самой фазы.
+    """
+
+    name = serializers.CharField(read_only=True)
+    first_round = serializers.IntegerField(source="first_round.round", read_only=True)
+    last_round = serializers.IntegerField(source="last_round.round", read_only=True)
+
+    class Meta:
+        model = FantasyPhase
+        fields = ("id", "name", "name_kk", "name_ru", "name_en", "first_round", "last_round")
+
+
 class FantasySeriesSerializer(serializers.ModelSerializer[FantasySeries]):
     """Серия целиком: витрина, обратный отсчёт и доступность Wildcard в одном ответе.
 
@@ -145,6 +163,7 @@ class FantasySeriesSerializer(serializers.ModelSerializer[FantasySeries]):
     name = serializers.CharField(read_only=True)
     current_round = serializers.SerializerMethodField()
     rounds = serializers.SerializerMethodField()
+    phases = serializers.SerializerMethodField()
     wildcard_available = serializers.SerializerMethodField()
     injuries_supported = serializers.SerializerMethodField()
 
@@ -165,6 +184,7 @@ class FantasySeriesSerializer(serializers.ModelSerializer[FantasySeries]):
             "injuries_supported",
             "current_round",
             "rounds",
+            "phases",
         )
 
     # Тип вычисляемого поля схема сама не выводит: без подсказки `current_round` попал бы в
@@ -191,6 +211,21 @@ class FantasySeriesSerializer(serializers.ModelSerializer[FantasySeries]):
         return [
             dict(FantasyRoundShortSerializer(item, context=self.context).data)
             for item in series_selectors.rounds_of(obj)
+        ]
+
+    @extend_schema_field(FantasyPhaseSerializer(many=True))
+    def get_phases(self, obj: FantasySeries) -> list[dict[str, object]]:
+        """Начавшиеся фазы рейтинга — то, между чем переключается таблица лиги.
+
+        Едет вместе с серией по той же причине, что и список туров: фаз единицы, внутри
+        серии они почти не меняются, а серию клиент тянет всегда. Своей точкой это стоило бы
+        второго запроса на каждом открытии таблицы.
+
+        Не начавшиеся фазы сюда не попадают (`leagues.phases_of`): предложенная фаза без
+        единого сыгранного тура открывалась бы таблицей из нулей.
+        """
+        return [
+            dict(FantasyPhaseSerializer(item, context=self.context).data) for item in phases_of(obj)
         ]
 
     def get_wildcard_available(self, obj: FantasySeries) -> bool:

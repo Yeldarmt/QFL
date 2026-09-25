@@ -714,6 +714,22 @@
       }
     }
   },
+  "leaguePhaseWholeSeries": "Whole series",
+  "@leaguePhaseWholeSeries": {
+    "description": "Первая позиция переключателя фаз в таблице лиги: таблица за всю серию. На сервере это не фаза, а отсутствие фильтра, поэтому и подпись своя, а не имя записи из базы."
+  },
+  "leaguePhaseRounds": "rounds {first}–{last}",
+  "@leaguePhaseRounds": {
+    "description": "Края фазы номерами туров — подсказка под именем месяца. Фаза из одного тура тоже печатается диапазоном: «туры 23–23» честнее, чем отдельная форма ради одного случая.",
+    "placeholders": {
+      "first": {
+        "type": "int"
+      },
+      "last": {
+        "type": "int"
+      }
+    }
+  },
   "leagueMyPlace": "place {place}",
   "@leagueMyPlace": {
     "description": "Место команды пользователя в этой лиге — считается по сумме очков за серию (§4.4).",

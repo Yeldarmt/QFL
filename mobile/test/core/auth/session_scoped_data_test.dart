@@ -78,13 +78,18 @@ void main() {
 
   test('таблица лиги не доживает до выхода из аккаунта', () async {
     final container = await signedIn();
-    container.listen(leagueTableProvider(1), (_, _) {}, fireImmediately: true);
-    await container.read(leagueTableProvider(1).future);
+    const table = (league: 1, phase: null);
+    container.listen(
+      leagueTableProvider(table),
+      (_, _) {},
+      fireImmediately: true,
+    );
+    await container.read(leagueTableProvider(table).future);
 
     // Предусловие, без которого тест был бы вакуумным: данные РЕАЛЬНО есть,
     // и дальше проверяется их исчезновение, а не их отсутствие с самого начала.
     expect(
-      hasData(container.read(leagueTableProvider(1))),
+      hasData(container.read(leagueTableProvider(table))),
       isTrue,
       reason: 'предусловие: до выхода таблица загружена',
     );
@@ -93,7 +98,7 @@ void main() {
 
     // Состав участников мини-лиги виден только её участникам, поэтому таблица
     // обязана исчезнуть вместе с сессией, а не дожить в keep-alive-семействе.
-    expect(hasData(container.read(leagueTableProvider(1))), isFalse);
+    expect(hasData(container.read(leagueTableProvider(table))), isFalse);
   });
 
   test('вход другим номером не получает прежнюю расшифровку очков', () async {

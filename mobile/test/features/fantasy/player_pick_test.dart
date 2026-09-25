@@ -71,27 +71,19 @@ List<Map<String, Object?>> _prices() => [
 ];
 
 Map<String, Object?> _series({bool wildcard = false, bool injuries = false}) =>
-    {
-      'id': 1,
-      'name': 'Күзгі сериясы',
-      'name_ru': 'Осенняя серия',
-      'season': 2026,
-      'start_round': 23,
-      'end_round': 30,
-      'budget': '100.0',
-      'wildcard_available': wildcard,
-      'injuries_supported': injuries,
-      'current_round': null,
+    fantasySeries(
+      wildcardAvailable: wildcard,
+      injuriesSupported: injuries,
       // Туры серии: их список нужен ленте выбора тура на экране очков (§4.3).
       // Здесь один — экран очков эти тесты не открывают, а разбор ответа
       // требует поля.
-      'rounds': [
+      rounds: [
         fantasyRound(
           deadlineAt: '2026-09-04T12:00:00.000Z',
           status: 'upcoming',
         ),
       ],
-    };
+    );
 
 /// Команда без состава: с неё начинают все (§10 DoD).
 Map<String, Object?> _myTeam() => {

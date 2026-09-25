@@ -4,6 +4,7 @@
 правятся администратором без релиза (§4.2, §11). Модели знают только коды правил.
 """
 
+from datetime import datetime
 from typing import Any
 
 from django.conf import settings
@@ -222,6 +223,111 @@ class FantasyRound(TimestampedModel):
             .order_by("-deadline_at")
             .first()
         )
+
+
+class FantasyPhase(LocalizedNameModel, TimestampedModel):
+    """Фаза рейтинга — отрезок серии, по которому таблица лиги считается отдельно.
+
+    Зачем: серия из восьми туров идёт два месяца, и человек, начавший играть в середине,
+    видит в общей таблице разрыв, который ему уже не отыграть. Фаза даёт ему таблицу, в
+    которой все стартовали вместе (образец — `phases` в FPL, `PROPOSALS.md` §2).
+
+    Границы — ДВЕ ССЫЛКИ НА ТУРЫ, а принадлежность тура фазе считается по окну их дедлайнов
+    (решение kickoff этапа 4 недели 12). Предложение §2 повторяло FPL буквально — диапазон
+    по номерам туров, — но у FPL туры идут по порядку, а у нас нет: тур 23 сезона-2026
+    играется между 28-м и 29-м, и это уже трижды учтено в коде (`leagues.py`, `series.py`,
+    `price_list.py`). Фаза «Қыркүйек = туры 23–26» по номерам затянула бы в сентябрь тур,
+    сыгранный в ноябре, и месячное имя, ради которого фазы и заводятся, соврало бы.
+
+    Ссылками, а не парой дат: администратор выбирает границы из списка туров, то есть из
+    того, что существует, — дата же позволяет поставить границу в промежуток между турами,
+    где её смысл зависит от того, с какой стороны на неё посмотреть. Правка границ действует
+    сразу и без релиза: таблица считается запросом, ничего не материализуется.
+
+    Фазы НЕ обязаны покрывать серию целиком, и их суммы не обязаны сходиться с суммой за всю
+    серию (принято на том же kickoff). «За всю серию» — не строка этой таблицы, в отличие от
+    Overall у FPL: такая строка дублировала бы `start_round`/`end_round` серии и разъезжалась
+    бы с ними при первом же переносе календаря.
+
+    `PROTECT` у обеих границ: снятый тур оставил бы фазу без края, то есть с окном, которое
+    молча разъехалось бы на соседние туры.
+    """
+
+    series = models.ForeignKey(FantasySeries, on_delete=models.CASCADE, related_name="phases")
+    first_round = models.ForeignKey(
+        FantasyRound, on_delete=models.PROTECT, related_name="phases_started"
+    )
+    last_round = models.ForeignKey(
+        FantasyRound, on_delete=models.PROTECT, related_name="phases_ended"
+    )
+
+    class Meta:
+        verbose_name = "фаза рейтинга"
+        verbose_name_plural = "фазы рейтинга"
+        # По дедлайну первой границы — в том порядке, в каком фазы идут в жизни. Сортировка
+        # по номеру тура показала бы их в порядке, которого не было (см. докстроку).
+        ordering = ["series", "first_round__deadline_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["series", "first_round"], name="fantasyphase_unique_start"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.name_ru} ({self.first_round_id}–{self.last_round_id})"
+
+    def clean(self) -> None:
+        """Проверить границы: обе из своей серии и не переставлены местами.
+
+        Не констрейнтом: все три проверки смотрят в ДРУГУЮ таблицу (серию, дедлайн тура,
+        соседние фазы), а `CheckConstraint` живёт внутри строки. Проверка в `clean` ловит
+        единственный путь, которым фазы правят, — админку; наполняющая команда строит
+        границы сама и ни переставить их, ни наложить одну на другую не может.
+
+        Пересечение — не «две таблицы вместо одной», а тур, посчитанный дважды: человек
+        видит две фазы, суммы которых молча включают одни и те же очки, и ни `phases_of`,
+        ни таблица лиги отличить это от задуманного не могут. Следствие названо явно:
+        сдвигать границу приходится с той стороны, где место уже освободилось, — сначала
+        подвинуть соседа, потом себя.
+        """
+        super().clean()
+        borders = (("first_round", self.first_round), ("last_round", self.last_round))
+        for field, fantasy_round in borders:
+            if fantasy_round is not None and fantasy_round.series_id != self.series_id:
+                raise ValidationError({field: "Тур из другой серии."})
+        if self.first_round is None or self.last_round is None:
+            return
+        if self.last_round.deadline_at < self.first_round.deadline_at:
+            raise ValidationError(
+                {"last_round": "Последний тур фазы играется раньше первого — границы переставлены."}
+            )
+        self._assert_no_overlap()
+
+    def _assert_no_overlap(self) -> None:
+        """Бросить `ValidationError`, если окно фазы налезает на соседнее в той же серии.
+
+        Два окна пересекаются, когда каждое начинается не позже, чем кончается другое, —
+        одно сравнение вместо разбора взаимных положений.
+        """
+        neighbours = FantasyPhase.objects.filter(series_id=self.series_id)
+        if self.pk is not None:
+            neighbours = neighbours.exclude(pk=self.pk)
+        overlapping = neighbours.filter(
+            first_round__deadline_at__lte=self.last_round.deadline_at,
+            last_round__deadline_at__gte=self.first_round.deadline_at,
+        ).first()
+        if overlapping is not None:
+            raise ValidationError(
+                {"first_round": f"Окно фазы пересекается с фазой «{overlapping.name_ru}»."}
+            )
+
+    @property
+    def window(self) -> tuple[datetime, datetime]:
+        """Окно дедлайнов фазы: тур принадлежит ей, если его дедлайн попал сюда.
+
+        Включая оба конца — границы это туры самой фазы, а не то, между чем она лежит.
+        """
+        return (self.first_round.deadline_at, self.last_round.deadline_at)
 
 
 class FantasyRoundMatch(TimestampedModel):

@@ -33,10 +33,22 @@
 
 import secrets
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 from django.db import transaction
-from django.db.models import Count, F, IntegerField, Q, QuerySet, Sum, Value, Window
+from django.db.models import (
+    Count,
+    Exists,
+    F,
+    IntegerField,
+    OuterRef,
+    Q,
+    QuerySet,
+    Sum,
+    Value,
+    Window,
+)
 from django.db.models.functions import Coalesce, Rank
 
 from apps.catalog.models import Team
@@ -44,6 +56,7 @@ from apps.fantasy.errors import FantasyError
 from apps.fantasy.models import (
     FantasyLeague,
     FantasyLeagueEntry,
+    FantasyPhase,
     FantasyRound,
     FantasyRoundFan,
     FantasyRoundScore,
@@ -191,8 +204,11 @@ def is_member(league: FantasyLeague, team: FantasyTeam) -> bool:
     return member_teams(league).filter(pk=team.pk).exists()
 
 
-def standings(league: FantasyLeague) -> QuerySet[FantasyTeam]:
+def standings(league: FantasyLeague, phase: FantasyPhase | None = None) -> QuerySet[FantasyTeam]:
     """Таблица лиги: место, изменение места за тур, очки за тур, всего (§4.4).
+
+    `phase` сужает таблицу до туров одной фазы рейтинга (неделя 12); `None` — вся серия, и
+    это не строка в БД, а именно её отсутствие (`FantasyPhase`).
 
     Считается запросом, а не хранится: таблица есть функция от `FantasyRoundScore`, и любая
     её материализация означала бы вторую правду, которую пришлось бы догонять после каждого
@@ -217,10 +233,15 @@ def standings(league: FantasyLeague) -> QuerySet[FantasyTeam]:
     Плохо это станет на общей лиге в десятки тысяч, и лечится не здесь: понадобится
     материализованная таблица мест, которую обновляет пересчёт. Заводить её сейчас значило
     бы завести вторую правду и догонять её каждые пять минут ради нагрузки, которой нет.
+
+    Под фазой сужается ВСЁ, а не одна сумма: и «очки за тур», и «изменение места» считаются
+    внутри фазы (решение kickoff этапа 4 недели 12). Иначе у завершившейся фазы над её
+    суммой стояли бы очки тура, в эту сумму не входящего, — число, которому в этой таблице
+    неоткуда взяться.
     """
-    last = _last_scored_round(league)
+    last = _last_scored_round(league, phase)
     rows = member_teams(league).annotate(
-        total=Coalesce(Sum("round_scores__total"), 0),
+        total=Coalesce(_scored_total(phase), 0),
         round_points=(
             Coalesce(Sum("round_scores__total", filter=Q(round_scores__round=last)), 0)
             if last is not None
@@ -228,33 +249,48 @@ def standings(league: FantasyLeague) -> QuerySet[FantasyTeam]:
         ),
     )
     rows = rows.annotate(place=Window(Rank(), order_by=F("total").desc()))
-    rows = rows.annotate(previous_place=_previous_place(last))
+    rows = rows.annotate(previous_place=_previous_place(last, phase))
     # Порядок строк и порядок ранжирования — разные вещи: в окне сортировка идёт ТОЛЬКО по
     # сумме, иначе равные суммы разъехались бы по разным местам и правило «делят место»
     # перестало бы выполняться. Устойчивость страницы даёт внешняя сортировка с `pk`.
     return rows.order_by("-total", "pk")
 
 
-def _previous_place(last: FantasyRound | None) -> Window | Value:
+def _previous_place(last: FantasyRound | None, phase: FantasyPhase | None = None) -> Window | Value:
     """Место каждого участника на предыдущем туре — или `NULL`, если его не было.
 
     `Value(None)` вместо отсутствия поля: сериализатор обязан отличать «изменение места
     неизвестно» от «место не изменилось», и ветка «а есть ли такой атрибут» в сериализаторе
     была бы тем же различием, только выраженным через `hasattr`.
+
+    На первом туре фазы изменения не существует — ровно так же, как на первом туре серии:
+    предыдущего тура внутри фазы нет, и сравнивать не с чем.
     """
-    previous = _previous_scored_round(last)
+    previous = _previous_scored_round(last, phase)
     if previous is None:
         return Value(None, IntegerField())
     return Window(
         Rank(),
-        order_by=Coalesce(
-            Sum(
-                "round_scores__total",
-                filter=Q(round_scores__round__deadline_at__lte=previous.deadline_at),
-            ),
-            0,
-        ).desc(),
+        order_by=Coalesce(_scored_total(phase, until=previous.deadline_at), 0).desc(),
     )
+
+
+def _scored_total(phase: FantasyPhase | None, until: datetime | None = None) -> Sum:
+    """Сумма итогов команды — по всей серии или только по турам фазы, не позже `until`.
+
+    Одной функцией, а не тремя выражениями в трёх местах: сумма за фазу, сумма за серию и
+    сумма на момент предыдущего тура — это одно правило с разными границами, и разойтись им
+    нельзя. Разойдись они — место в таблице считалось бы по одной сумме, а показывалось
+    рядом с другой.
+    """
+    limits = Q()
+    if phase is not None:
+        limits &= Q(round_scores__round__deadline_at__range=phase.window)
+    if until is not None:
+        limits &= Q(round_scores__round__deadline_at__lte=until)
+    if not limits:
+        return Sum("round_scores__total")
+    return Sum("round_scores__total", filter=limits)
 
 
 # Туры, которые уже играли: только у них «очки за тур» означают игру, а не пустую строку.
@@ -273,37 +309,81 @@ PLAYED_STATUSES = (
 )
 
 
-def _last_scored_round(league: FantasyLeague) -> FantasyRound | None:
+def _last_scored_round(
+    league: FantasyLeague, phase: FantasyPhase | None = None
+) -> FantasyRound | None:
     """Последний уже сыгранный тур серии, по которому есть итоги, — по дедлайну.
 
     `locked` в счёт не идёт наравне с `upcoming`: дедлайн прошёл, но матчи не начинались, и
     очков за тур пока нет ни у кого.
+
+    С фазой — последний сыгранный тур ВНУТРИ неё: у завершившейся фазы это её собственный
+    последний тур, то есть срез, на котором она и закончилась.
     """
-    return (
-        FantasyRound.objects.filter(
-            series_id=league.series_id,
-            scores__isnull=False,
-            status__in=PLAYED_STATUSES,
-        )
-        .order_by("-deadline_at", "-round")
-        .first()
-    )
+    rounds = _played_rounds(league.series_id)
+    if phase is not None:
+        rounds = rounds.filter(deadline_at__range=phase.window)
+    return rounds.order_by("-deadline_at", "-round").first()
 
 
-def _previous_scored_round(last: FantasyRound | None) -> FantasyRound | None:
-    """Сыгранный тур с итогами, стоящий в календаре перед `last`."""
+def _previous_scored_round(
+    last: FantasyRound | None, phase: FantasyPhase | None = None
+) -> FantasyRound | None:
+    """Сыгранный тур с итогами, стоящий в календаре перед `last` — и внутри фазы."""
     if last is None:
         return None
-    return (
+    rounds = _played_rounds(last.series_id).filter(deadline_at__lt=last.deadline_at)
+    if phase is not None:
+        rounds = rounds.filter(deadline_at__gte=phase.first_round.deadline_at)
+    return rounds.order_by("-deadline_at", "-round").first()
+
+
+def _played_rounds(series_id: int) -> QuerySet[FantasyRound]:
+    """Туры серии, которые уже играли и по которым есть итоги."""
+    return FantasyRound.objects.filter(
+        series_id=series_id,
+        scores__isnull=False,
+        status__in=PLAYED_STATUSES,
+    )
+
+
+def phases_of(series: FantasySeries) -> list[FantasyPhase]:
+    """Фазы серии, которые уже начались, в порядке проведения (§ неделя 12).
+
+    «Началась» — есть сыгранный тур с итогами, а не «прошёл дедлайн первого тура». Разница
+    не косметическая и стоила недели 6 отдельной находки (комментарий к `PLAYED_STATUSES`):
+    строка итога появляется у команды за неделю до первого матча тура, от цены трансферов.
+    Считай фазу начавшейся по дедлайну — и она предлагалась бы переключателем ещё до первых
+    матчей, показывая таблицу из нулей у всех, кроме заплативших за трансферы.
+
+    Одним запросом, а не проверкой на каждую фазу: фаз единицы, но список едет вместе с
+    серией, которую спрашивает каждый экран фэнтези.
+    """
+    started = Exists(
         FantasyRound.objects.filter(
-            series_id=last.series_id,
+            series_id=OuterRef("series_id"),
             scores__isnull=False,
             status__in=PLAYED_STATUSES,
-            deadline_at__lt=last.deadline_at,
+            deadline_at__gte=OuterRef("first_round__deadline_at"),
+            deadline_at__lte=OuterRef("last_round__deadline_at"),
         )
-        .order_by("-deadline_at", "-round")
-        .first()
     )
+    return list(
+        FantasyPhase.objects.filter(series=series)
+        .annotate(has_played_round=started)
+        .filter(has_played_round=True)
+        .select_related("first_round", "last_round")
+    )
+
+
+def phase_of(series: FantasySeries, phase_id: int) -> FantasyPhase | None:
+    """Начавшаяся фаза этой серии по идентификатору, или `None`.
+
+    Не `get_object_or_404` по одному лишь `pk`: фаза чужой серии и фаза, которая ещё не
+    началась, для этого клиента не существуют так же, как несуществующая, — иначе
+    переключатель предлагал бы одно, а прямой запрос отдавал другое.
+    """
+    return next((item for item in phases_of(series) if item.pk == phase_id), None)
 
 
 @dataclass(frozen=True, slots=True)

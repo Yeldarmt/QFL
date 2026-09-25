@@ -140,11 +140,14 @@ abstract class V1Client {
   /// [limit] - Әр бетте қайтарылатын нәтиже саны.
   ///
   /// [offset] - Нәтижелер қайтарылатын бастапқы индекс.
+  ///
+  /// [phase] - Фаза рейтинга; без параметра — за всю серию.
   @GET('/api/v1/fantasy/leagues/{league}/standings/')
   Future<PaginatedLeagueStandingList> v1FantasyLeaguesStandingsList({
     @Path('league') required int league,
     @Query('limit') int? limit,
     @Query('offset') int? offset,
+    @Query('phase') int? phase,
   });
 
   /// Вступление в мини-лигу по коду приглашения (§6.3).

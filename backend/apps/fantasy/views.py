@@ -27,6 +27,7 @@ from apps.fantasy import teams as team_services
 from apps.fantasy.lineup import set_squad
 from apps.fantasy.models import (
     FantasyLeague,
+    FantasyPhase,
     FantasyRound,
     FantasySeries,
     FantasyTeam,
@@ -510,7 +511,16 @@ class LeagueJoinView(views.APIView):
         return Response(LeagueSerializer(league_services.card_of(team, league)).data)
 
 
-@extend_schema(responses={200: LeagueStandingSerializer(many=True), 401: API_ERROR, 404: API_ERROR})
+@extend_schema(
+    parameters=[
+        OpenApiParameter(
+            "phase",
+            int,
+            description="Фаза рейтинга; без параметра — за всю серию",
+        )
+    ],
+    responses={200: LeagueStandingSerializer(many=True), 401: API_ERROR, 404: API_ERROR},
+)
 class LeagueStandingsView(generics.ListAPIView[FantasyTeam]):
     """Таблица лиги (§4.4, §6.3): место, изменение за тур, очки за тур, всего."""
 
@@ -521,7 +531,23 @@ class LeagueStandingsView(generics.ListAPIView[FantasyTeam]):
     queryset = FantasyTeam.objects.none()
 
     def get_queryset(self) -> QuerySet[FantasyTeam]:
-        return league_services.standings(self._league())
+        league = self._league()
+        return league_services.standings(league, self._phase(league))
+
+    def _phase(self, league: FantasyLeague) -> FantasyPhase | None:
+        """Фаза из параметра запроса; `None` — таблица за всю серию.
+
+        Фаза чужой серии и фаза, которая ещё не началась, отбиваются как несуществующие:
+        переключатель предлагает только начавшиеся (`series/current/`), и прямой запрос не
+        должен отдавать того, чего переключатель не показывает.
+        """
+        phase_id = int_param(self.request.query_params, "phase")
+        if phase_id is None:
+            return None
+        phase = league_services.phase_of(league.series, phase_id)
+        if phase is None:
+            raise NotFound("Такой фазы нет.", code="phase_not_found")
+        return phase
 
     def _league(self) -> FantasyLeague:
         """Лига из пути — и только та, которую этому пользователю позволено видеть.
@@ -535,7 +561,7 @@ class LeagueStandingsView(generics.ListAPIView[FantasyTeam]):
         team = own_team(self.request)
         league = (
             FantasyLeague.objects.filter(pk=self.kwargs["league"], series=team.series)
-            .select_related("team")
+            .select_related("team", "series")
             .first()
         )
         if league is None or (

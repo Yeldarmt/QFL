@@ -107,24 +107,15 @@ Map<String, Object?> _myTeam({
   'chip': chip,
 };
 
-Map<String, Object?> _series({bool wildcard = false}) => {
-  'id': 1,
-  'name': 'Күзгі сериясы',
-  'name_ru': 'Осенняя серия',
-  'season': 2026,
-  'start_round': 23,
-  'end_round': 30,
-  'budget': '100.0',
-  'wildcard_available': wildcard,
-  'injuries_supported': false,
-  'current_round': null,
+Map<String, Object?> _series({bool wildcard = false}) => fantasySeries(
+  wildcardAvailable: wildcard,
   // Туры серии: их список нужен ленте выбора тура на экране очков (§4.3).
   // Здесь один — экран очков эти тесты не открывают, а разбор ответа
   // требует поля.
-  'rounds': [
+  rounds: [
     fantasyRound(deadlineAt: '2026-09-04T12:00:00.000Z', status: 'upcoming'),
   ],
-};
+);
 
 /// Ответ `PUT /my-team/squad/`: цена правки и остаток бюджета.
 Map<String, Object?> _squadUpdated({int transfers = 2, int cost = 4}) => {

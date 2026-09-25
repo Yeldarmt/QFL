@@ -26,18 +26,8 @@ const _tokens = TokenPair(access: 'a1', refresh: 'r1');
 /// Между дедлайном тура 25 и дедлайном тура 26: тур 25 — последний подведённый.
 final _now = DateTime.utc(2026, 9, 15, 12);
 
-Map<String, Object?> _series() => {
-  'id': 1,
-  'name': 'Күзгі сериясы',
-  'name_ru': 'Осенняя серия',
-  'season': 2026,
-  'start_round': 23,
-  'end_round': 30,
-  'budget': '100.0',
-  'wildcard_available': false,
-  'injuries_supported': false,
-  'current_round': null,
-  'rounds': [
+Map<String, Object?> _series() => fantasySeries(
+  rounds: [
     fantasyRound(),
     fantasyRound(
       id: 79,
@@ -46,7 +36,7 @@ Map<String, Object?> _series() => {
       status: 'upcoming',
     ),
   ],
-};
+);
 
 Map<String, Object?> _myTeam({
   bool openRound = true,

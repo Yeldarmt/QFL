@@ -22,6 +22,7 @@ from django.utils import timezone
 from apps.fantasy.models import (
     FantasyLeague,
     FantasyLeagueEntry,
+    FantasyPhase,
     FantasyPointsAdjustment,
     FantasyPointsEntry,
     FantasyRound,
@@ -156,6 +157,23 @@ class FantasyRoundAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
         if unsettled:
             message += " Не доиграны на момент фиксации: " + ", ".join(unsettled) + "."
         self.message_user(request, message)
+
+
+@admin.register(FantasyPhase)
+class FantasyPhaseAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
+    """Границы фаз рейтинга — то, ради чего фазы вообще правятся вручную (неделя 12).
+
+    Единственный экран, где границы двигают: наполняющая команда раскладывает фазы по
+    месяцам один раз, а дальше календарь переносят, и фазу приходится подтягивать за ним.
+    Таблица лиги считается запросом, поэтому правка действует сразу и без релиза.
+
+    Проверку границ (своя серия, не переставлены местами) делает `FantasyPhase.clean` —
+    админка зовёт его формой сама.
+    """
+
+    list_display = ("name_ru", "series", "first_round", "last_round")
+    list_filter = ("series",)
+    search_fields = ("name_kk", "name_ru", "name_en")
 
 
 @admin.register(FantasyRoundMatch)

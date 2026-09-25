@@ -52,15 +52,20 @@ class LeaguesRepository {
   /// Смещение, а не курсор, — так отдаёт контракт (`v1_client.dart:98-108`), и
   /// это единственный список в приложении с таким листанием: место в таблице
   /// считается оконной функцией, по которой курсор не строится.
+  ///
+  /// [phase] сужает таблицу до туров одной фазы рейтинга; `null` — за всю
+  /// серию, и это именно отсутствие параметра, а не особое его значение.
   Future<PaginatedLeagueStandingList> fetchStandings(
     int league, {
     required int limit,
     required int offset,
+    int? phase,
   }) => callApi(
     () => _api.v1.v1FantasyLeaguesStandingsList(
       league: league,
       limit: limit,
       offset: offset,
+      phase: phase,
     ),
   );
 }

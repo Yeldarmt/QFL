@@ -473,6 +473,51 @@ Map<String, Object?> fantasyRound({
   'fixtures': fixtures,
 };
 
+/// Серия фэнтези — форма, в которой её отдаёт `/fantasy/series/current/`.
+///
+/// Общим строителем по той же причине, что и [fantasyRound]: семь файлов
+/// тестов держали одну и ту же карточку серии своей копией, и поле `phases`,
+/// добавленное неделей 12, стоило бы семи одинаковых правок. Следующее поле
+/// серии правится здесь и больше нигде.
+///
+/// Значения по умолчанию — «серия без Wildcard, без травм и с одним
+/// подведённым туром»: именно она нужна тестам, которые серию не проверяют, а
+/// без неё не разбирают ответ.
+Map<String, Object?> fantasySeries({
+  bool wildcardAvailable = false,
+  bool injuriesSupported = false,
+  Map<String, Object?>? currentRound,
+  List<Map<String, Object?>>? rounds,
+  List<Map<String, Object?>> phases = const [],
+}) => {
+  'id': 1,
+  'name': 'Күзгі сериясы',
+  'name_ru': 'Осенняя серия',
+  'season': 2026,
+  'start_round': 23,
+  'end_round': 30,
+  'budget': '100.0',
+  'wildcard_available': wildcardAvailable,
+  'injuries_supported': injuriesSupported,
+  'current_round': currentRound,
+  'rounds': rounds ?? [fantasyRound()],
+  'phases': phases,
+};
+
+/// Фаза рейтинга: имя и её края номерами туров (неделя 12).
+Map<String, Object?> fantasyPhase({
+  required int id,
+  required String name,
+  required int firstRound,
+  required int lastRound,
+}) => {
+  'id': id,
+  'name': name,
+  'name_ru': name,
+  'first_round': firstRound,
+  'last_round': lastRound,
+};
+
 /// Пара клубов в туре: кто дома, кто в гостях.
 ///
 /// Клубы идентификаторами, как их и отдаёт бэкенд (решение kickoff этапа 1
