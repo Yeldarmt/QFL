@@ -7,6 +7,7 @@ import 'package:retrofit/retrofit.dart';
 
 import '../models/apple_sign_in.dart';
 import '../models/chip.dart';
+import '../models/club_battle_row.dart';
 import '../models/config.dart';
 import '../models/device.dart';
 import '../models/device_registration.dart';
@@ -31,6 +32,7 @@ import '../models/player_price.dart';
 import '../models/player_with_season_stats.dart';
 import '../models/position.dart';
 import '../models/round.dart';
+import '../models/round_club_battle.dart';
 import '../models/round_points.dart';
 import '../models/round_summary.dart';
 import '../models/sort.dart';
@@ -106,6 +108,14 @@ abstract class V1Client {
   Future<Device> v1DevicesDetachCreate({
     @Body() required DeviceToken body,
   });
+
+  /// Таблица битвы клубов за серию — очки 3-1-0 (неделя 12, `PROPOSALS.md` §1).
+  ///
+  /// Не листается, в отличие от таблицы лиги: строк здесь столько, сколько клубов в сезоне —.
+  /// шестнадцать, — и курсорная пагинация стоила бы клиенту второй ветки разбора ответа ради.
+  /// страниц, которых не бывает (тот же приём, что у прайс-листа серии и списка лиг).
+  @GET('/api/v1/fantasy/club-battle/standings/')
+  Future<List<ClubBattleRow>> v1FantasyClubBattleStandingsList();
 
   /// Мои лиги и создание мини-лиги (§6.3).
   ///
@@ -212,6 +222,23 @@ abstract class V1Client {
     @Query('position') Position? position,
     @Query('sort') Sort? sort,
     @Query('team') int? team,
+  });
+
+  /// Встречи клубов в туре: кто с кем и с каким средним баллом.
+  ///
+  /// Механики нет в ТЗ — она спроектирована и утверждена заказчиком на неделе 12.
+  /// (`PROPOSALS.md` §1), поэтому пункта спецификации у этой точки нет.
+  ///
+  /// Тур спрашивается номером, как и всюду в фэнтези: номер — то, что видит пользователь, и.
+  /// внутри серии он однозначен.
+  ///
+  /// Своя команда не требуется, как и в сводке тура: битва клубов — публичное знание серии, и.
+  /// человеку, открывшему экран до сбора состава, она отвечает встречами и пустым `my_club`.
+  /// Поэтому команда ищется, а не спрашивается через `own_team`, который её отсутствие считает.
+  /// отказом.
+  @GET('/api/v1/fantasy/rounds/{round}/club-battle/')
+  Future<RoundClubBattle> v1FantasyRoundsClubBattleRetrieve({
+    @Path('round') required int round,
   });
 
   /// Расшифровка очков команды за тур (§4.3, §6.3).

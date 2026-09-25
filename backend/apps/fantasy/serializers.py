@@ -15,6 +15,7 @@ from apps.catalog.serializers import PlayerShortSerializer, TeamShortSerializer
 from apps.fantasy import series as series_selectors
 from apps.fantasy.adjustments import ADJUSTMENT_CODE
 from apps.fantasy.availability import Availability, Origin, injuries_supported
+from apps.fantasy.battle import BattleRow, ClubMeeting, ClubSide, Outcome, RoundBattle
 from apps.fantasy.emblem import EmblemColor, EmblemSymbol
 from apps.fantasy.leagues import LeagueCard
 from apps.fantasy.models import (
@@ -767,3 +768,83 @@ class LeagueStandingSerializer(serializers.Serializer[FantasyTeam]):
         if previous is None:
             return None
         return previous - int(obj.place)  # type: ignore[attr-defined]
+
+
+class ClubSideSerializer(serializers.Serializer[ClubSide]):
+    """Сторона встречи клубов: клуб, его средний балл за тур и сколько человек его дали.
+
+    Клуб — идентификатором, а не вложенным объектом, по тому же решению, что и в паре тура
+    (`RoundFixtureSerializer`, kickoff этапа 1 недели 10): справочник клубов клиент держит
+    целиком и кеширует, а вложенный `TeamShortSerializer` везёт три языка, логотип и четыре
+    цвета — в таблице за серию это шестнадцать лишних копий одного и того же.
+    """
+
+    club = serializers.IntegerField(source="club.pk", read_only=True)
+    average = serializers.IntegerField(
+        read_only=True,
+        allow_null=True,
+        help_text="Средний балл болельщиков клуба за тур, округлённый до целого. "
+        "Пусто — за клуб в туре не играл никто.",
+    )
+    fans = serializers.IntegerField(
+        read_only=True, help_text="Сколько болельщиков клуба сыграли в туре."
+    )
+
+
+class ClubMeetingSerializer(serializers.Serializer[ClubMeeting]):
+    """Встреча двух клубов в туре.
+
+    `match` едет с парой, потому что с экрана битвы человек идёт смотреть саму игру: это тот
+    же матч календаря, и искать его клиенту по двум клубам не из чего.
+    """
+
+    match = serializers.IntegerField(source="match.pk", read_only=True)
+    home = ClubSideSerializer(read_only=True)
+    away = ClubSideSerializer(read_only=True)
+    outcome = serializers.ChoiceField(choices=Outcome.choices, read_only=True)
+
+
+class RoundClubBattleSerializer(serializers.Serializer[RoundBattle]):
+    """Встречи клубов в туре — верх экрана битвы (неделя 12).
+
+    Тур номером, а не вложенным объектом: его пары клиент уже получил вместе с серией, и
+    второй их копии экран не просил (та же граница, что у `RoundSummarySerializer`).
+    """
+
+    round = serializers.IntegerField(source="fantasy_round.round", read_only=True)
+    my_club = serializers.SerializerMethodField()
+    threshold = serializers.IntegerField(
+        read_only=True,
+        help_text="Сколько сыгравших болельщиков нужно клубу, чтобы встреча состоялась.",
+    )
+    meetings = ClubMeetingSerializer(many=True, read_only=True)
+
+    @extend_schema_field(serializers.IntegerField(allow_null=True))
+    def get_my_club(self, obj: RoundBattle) -> int | None:
+        """Клуб спрашивающего в ЭТОМ туре; `null` — болельщиком себя не объявил.
+
+        Идентификатором, как и клубы встреч: экран находит по нему свою пару в списке.
+        """
+        return obj.my_club.pk if obj.my_club is not None else None
+
+
+class ClubBattleRowSerializer(serializers.Serializer[BattleRow]):
+    """Строка таблицы битвы за серию: место, сыграно, В/Н/П, очки.
+
+    Очки — 3-1-0, как в настоящей таблице КПЛ, и подписи к столбцам клиент берёт из ARB:
+    сервер отдаёт числа, а не заголовки (§3.1 — интерфейс переводится, данные нет).
+    """
+
+    club = serializers.IntegerField(source="club.pk", read_only=True)
+    place = serializers.IntegerField(read_only=True)
+    played = serializers.IntegerField(
+        read_only=True, help_text="Состоявшихся встреч; несостоявшиеся по порогу не в счёт."
+    )
+    won = serializers.IntegerField(read_only=True)
+    drawn = serializers.IntegerField(read_only=True)
+    lost = serializers.IntegerField(read_only=True)
+    points = serializers.IntegerField(read_only=True)
+    average_total = serializers.IntegerField(
+        read_only=True,
+        help_text="Сумма средних баллов клуба по состоявшимся встречам — разряд после очков.",
+    )

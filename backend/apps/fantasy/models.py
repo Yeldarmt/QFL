@@ -59,6 +59,19 @@ class FantasySeries(LocalizedNameModel, TimestampedModel):
     # означать что-то определённое (решение kickoff этапа 3 недели 8).
     form_rounds = models.PositiveSmallIntegerField(default=5)
 
+    # Порог участия клуба в битве клубов: сколько болельщиков с итогом тура нужно клубу,
+    # чтобы его встреча состоялась (неделя 12). У клуба с двумя болельщиками средний балл —
+    # это личный результат одного человека, и показанный числом он выглядел бы игрой клуба.
+    #
+    # Поле серии по той же границе, что и `form_rounds`: §11 держит в `ScoringRules.rules`
+    # коэффициенты НАЧИСЛЕНИЯ, а это условие участия — смешай их в одном JSON, и «правила
+    # начисления меняются администратором без релиза» перестало бы означать что-то
+    # определённое (решение kickoff этапа 3 недели 8, повторено на этапе 2 недели 12).
+    #
+    # Серии, а не турнира: число болельщиков зависит от того, сколько людей играет ИМЕННО в
+    # этой серии, и порог, подобранный на бете, не обязан подойти боевому сезону.
+    min_fans_per_club = models.PositiveSmallIntegerField(default=5)
+
     class Meta:
         verbose_name = "серия"
         verbose_name_plural = "серии"
@@ -77,6 +90,13 @@ class FantasySeries(LocalizedNameModel, TimestampedModel):
             # валидатор, — по образцу `playerprice_positive`: он переживает и код в обход формы.
             models.CheckConstraint(
                 condition=models.Q(form_rounds__gte=1), name="fantasyseries_form_rounds_positive"
+            ),
+            # Нулевой порог не «пустить всех», а «пустить клуб, за который не болеет никто»:
+            # встреча состоялась бы со средним из ниоткуда. Констрейнт по той же причине,
+            # что у формы, — он переживает и код в обход админки.
+            models.CheckConstraint(
+                condition=models.Q(min_fans_per_club__gte=1),
+                name="fantasyseries_min_fans_positive",
             ),
         ]
 

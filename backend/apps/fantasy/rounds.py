@@ -81,7 +81,7 @@ def summary_of(fantasy_round: FantasyRound, team: FantasyTeam | None = None) -> 
 
     return RoundSummary(
         fantasy_round=fantasy_round,
-        average=_average(totals["sum"], counted),
+        average=average_points(totals["sum"], counted),
         highest=top.total if top else None,
         highest_team=top.team if top else None,
         my_total=own.total if own else None,
@@ -89,13 +89,17 @@ def summary_of(fantasy_round: FantasyRound, team: FantasyTeam | None = None) -> 
     )
 
 
-def _average(total: int | None, teams: int) -> int | None:
-    """Среднее целым числом — половина округляется от нуля.
+def average_points(total: int | None, teams: int) -> int | None:
+    """Среднее очков целым числом — половина округляется от нуля.
 
     Округление живёт здесь, а не на клиенте, по той же причине, по которой здесь живёт сам
     агрегат: округли каждая платформа по-своему, и «среднее по туру» на доме приложения
     отличалось бы от того же числа в любой другой витрине на единицу — а это ровно то
     расхождение, которое пользователь замечает, сверяя экран с чужим.
+
+    Публичная, потому что средних в продукте два и считаться они обязаны одинаково: среднее
+    по всей серии здесь и средний балл клуба в битве (`battle.py`). Вторая формула означала
+    бы, что дом фэнтези и экран битвы расходятся на единицу в одном и том же туре.
 
     Считается `Decimal`, а не делением в `float`: 42.5 в двоичной дроби представимо не
     всегда, и половина, которую мы обещали округлять вверх, иногда уходила бы вниз.

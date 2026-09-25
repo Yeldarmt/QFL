@@ -232,6 +232,40 @@ paths:
               schema:
                 $ref: '#/components/schemas/ApiError'
           description: ''
+  /api/v1/fantasy/club-battle/standings/:
+    get:
+      operationId: v1_fantasy_club_battle_standings_list
+      description: |-
+        Таблица битвы клубов за серию — очки 3-1-0 (неделя 12, `PROPOSALS.md` §1).
+
+        Не листается, в отличие от таблицы лиги: строк здесь столько, сколько клубов в сезоне —
+        шестнадцать, — и курсорная пагинация стоила бы клиенту второй ветки разбора ответа ради
+        страниц, которых не бывает (тот же приём, что у прайс-листа серии и списка лиг).
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ClubBattleRow'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
   /api/v1/fantasy/leagues/:
     get:
       operationId: v1_fantasy_leagues_list
@@ -692,6 +726,51 @@ paths:
                   $ref: '#/components/schemas/PlayerPrice'
           description: ''
         '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+  /api/v1/fantasy/rounds/{round}/club-battle/:
+    get:
+      operationId: v1_fantasy_rounds_club_battle_retrieve
+      description: |-
+        Встречи клубов в туре: кто с кем и с каким средним баллом.
+
+        Механики нет в ТЗ — она спроектирована и утверждена заказчиком на неделе 12
+        (`PROPOSALS.md` §1), поэтому пункта спецификации у этой точки нет.
+
+        Тур спрашивается номером, как и всюду в фэнтези: номер — то, что видит пользователь, и
+        внутри серии он однозначен.
+
+        Своя команда не требуется, как и в сводке тура: битва клубов — публичное знание серии, и
+        человеку, открывшему экран до сбора состава, она отвечает встречами и пустым `my_club`.
+        Поэтому команда ищется, а не спрашивается через `own_team`, который её отсутствие считает
+        отказом.
+      parameters:
+      - in: path
+        name: round
+        schema:
+          type: integer
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoundClubBattle'
+          description: ''
+        '401':
           content:
             application/json:
               schema:
@@ -1272,6 +1351,106 @@ components:
         * `triple_captain` - Тройной капитан
         * `bench_boost` - Скамейка в дело
         * `wildcard` - Wildcard
+    ClubBattleRow:
+      type: object
+      description: |-
+        Строка таблицы битвы за серию: место, сыграно, В/Н/П, очки.
+
+        Очки — 3-1-0, как в настоящей таблице КПЛ, и подписи к столбцам клиент берёт из ARB:
+        сервер отдаёт числа, а не заголовки (§3.1 — интерфейс переводится, данные нет).
+      properties:
+        club:
+          type: integer
+          readOnly: true
+        place:
+          type: integer
+          readOnly: true
+        played:
+          type: integer
+          readOnly: true
+          description: Состоявшихся встреч; несостоявшиеся по порогу не в счёт.
+        won:
+          type: integer
+          readOnly: true
+        drawn:
+          type: integer
+          readOnly: true
+        lost:
+          type: integer
+          readOnly: true
+        points:
+          type: integer
+          readOnly: true
+        average_total:
+          type: integer
+          readOnly: true
+          description: Сумма средних баллов клуба по состоявшимся встречам — разряд
+            после очков.
+      required:
+      - average_total
+      - club
+      - drawn
+      - lost
+      - place
+      - played
+      - points
+      - won
+    ClubMeeting:
+      type: object
+      description: |-
+        Встреча двух клубов в туре.
+
+        `match` едет с парой, потому что с экрана битвы человек идёт смотреть саму игру: это тот
+        же матч календаря, и искать его клиенту по двум клубам не из чего.
+      properties:
+        match:
+          type: integer
+          readOnly: true
+        home:
+          allOf:
+          - $ref: '#/components/schemas/ClubSide'
+          readOnly: true
+        away:
+          allOf:
+          - $ref: '#/components/schemas/ClubSide'
+          readOnly: true
+        outcome:
+          allOf:
+          - $ref: '#/components/schemas/OutcomeEnum'
+          readOnly: true
+      required:
+      - away
+      - home
+      - match
+      - outcome
+    ClubSide:
+      type: object
+      description: |-
+        Сторона встречи клубов: клуб, его средний балл за тур и сколько человек его дали.
+
+        Клуб — идентификатором, а не вложенным объектом, по тому же решению, что и в паре тура
+        (`RoundFixtureSerializer`, kickoff этапа 1 недели 10): справочник клубов клиент держит
+        целиком и кеширует, а вложенный `TeamShortSerializer` везёт три языка, логотип и четыре
+        цвета — в таблице за серию это шестнадцать лишних копий одного и того же.
+      properties:
+        club:
+          type: integer
+          readOnly: true
+        average:
+          type:
+          - integer
+          - 'null'
+          readOnly: true
+          description: Средний балл болельщиков клуба за тур, округлённый до целого.
+            Пусто — за клуб в туре не играл никто.
+        fans:
+          type: integer
+          readOnly: true
+          description: Сколько болельщиков клуба сыграли в туре.
+      required:
+      - average
+      - club
+      - fans
     Config:
       type: object
       properties:
@@ -2297,6 +2476,20 @@ components:
       - transfer_baseline
     NullEnum:
       type: 'null'
+    OutcomeEnum:
+      enum:
+      - upcoming
+      - skipped
+      - home
+      - away
+      - draw
+      type: string
+      description: |-
+        * `upcoming` - Впереди
+        * `skipped` - Не состоялась
+        * `home` - Победа хозяев
+        * `away` - Победа гостей
+        * `draw` - Ничья
     PaginatedLeagueStandingList:
       type: object
       required:
@@ -2972,6 +3165,36 @@ components:
       - last_kickoff_at
       - matches
       - round
+    RoundClubBattle:
+      type: object
+      description: |-
+        Встречи клубов в туре — верх экрана битвы (неделя 12).
+
+        Тур номером, а не вложенным объектом: его пары клиент уже получил вместе с серией, и
+        второй их копии экран не просил (та же граница, что у `RoundSummarySerializer`).
+      properties:
+        round:
+          type: integer
+          readOnly: true
+        my_club:
+          type:
+          - integer
+          - 'null'
+          readOnly: true
+        threshold:
+          type: integer
+          readOnly: true
+          description: Сколько сыгравших болельщиков нужно клубу, чтобы встреча состоялась.
+        meetings:
+          type: array
+          items:
+            $ref: '#/components/schemas/ClubMeeting'
+          readOnly: true
+      required:
+      - meetings
+      - my_club
+      - round
+      - threshold
     RoundFixture:
       type: object
       description: |-
