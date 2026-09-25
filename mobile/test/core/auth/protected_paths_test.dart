@@ -16,6 +16,8 @@ void main() {
     '/api/v1/fantasy/my-team/chip/',
     '/api/v1/fantasy/rounds/25/points/',
     '/api/v1/fantasy/rounds/25/summary/',
+    '/api/v1/fantasy/rounds/25/club-battle/',
+    '/api/v1/fantasy/club-battle/standings/',
     '/api/v1/fantasy/leagues/',
     '/api/v1/fantasy/leagues/join/',
     '/api/v1/fantasy/leagues/7/standings/',
