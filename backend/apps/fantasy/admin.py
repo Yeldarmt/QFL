@@ -25,6 +25,7 @@ from apps.fantasy.models import (
     FantasyPointsAdjustment,
     FantasyPointsEntry,
     FantasyRound,
+    FantasyRoundFan,
     FantasyRoundMatch,
     FantasyRoundScore,
     FantasySeries,
@@ -329,6 +330,14 @@ class FantasyPointsEntryAdmin(ReadOnlyAdmin):
 class FantasyRoundScoreAdmin(ReadOnlyAdmin):
     list_display = ("team", "round", "points", "transfer_cost", "adjustment", "total", "rank")
     list_filter = ("round",)
+
+
+@admin.register(FantasyRoundFan)
+class FantasyRoundFanAdmin(ReadOnlyAdmin):
+    """Снимок «кто за какой клуб болел в туре» — то, на чём стоит битва клубов."""
+
+    list_display = ("team", "round", "club")
+    list_filter = ("round", "club")
 
 
 @admin.register(FantasyTransfer)
