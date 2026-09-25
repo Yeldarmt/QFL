@@ -45,6 +45,7 @@ seed-stand: ## Разложить стенд фэнтези заново: кал
 	$(BACKEND) python manage.py setup_fantasy_rounds $(SERIES)
 	$(BACKEND) python manage.py seed_fantasy_prices $(SERIES)
 	$(BACKEND) python manage.py seed_fantasy_rivals $(SERIES) --played-round 2 --scored-rounds 1
+	$(BACKEND) python manage.py setup_fantasy_levels
 
 schedule: ## Создать/обновить расписание задач ingest в БД (§6.4), идемпотентно
 	$(BACKEND) python manage.py setup_ingest_schedule

@@ -1123,5 +1123,8 @@
   "clubBattleEmptyBody": "Clubs do not meet in this round. Pick another round.",
   "clubBattleNoClubTitle": "No favourite club",
   "clubBattleNoClubBody": "Pick a club in your profile and you will play for it against other clubs' fans.",
-  "clubBattleNoClubAction": "Pick a club"
+  "clubBattleNoClubAction": "Pick a club",
+  "profileLevelPoints": "{points,plural,one{{points} point}other{{points} points}}",
+  "profileLevelToNext": "{remaining,plural,one{{remaining} point}other{{remaining} points}} to the next level",
+  "profileLevelTop": "Top level"
 }

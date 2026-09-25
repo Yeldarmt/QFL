@@ -101,15 +101,6 @@ Map<String, Object?> _refusal(String code) => {
 Map<String, Object?> _series({List<Map<String, Object?>> phases = const []}) =>
     fantasySeries(phases: phases);
 
-Map<String, Object?> _me({int? favoriteTeam}) => {
-  'id': 1,
-  'phone': '+77010000002',
-  'email': '',
-  'display_name': 'Ерасыл',
-  'favorite_team': favoriteTeam,
-  'language': 'kk',
-};
-
 /// Открывает таб лиг тем же путём, что и пользователь.
 Future<void> _openLeagues(
   WidgetTester tester,
@@ -456,7 +447,7 @@ void main() {
         _standing(teamId: 41, place: 1, total: 60),
         _standing(teamId: 42, place: 2, total: 50),
       ], 2),
-      _mePath: _me(),
+      _mePath: me(),
       _teamsPath: <Object?>[],
       _seriesPath: _series(),
       // Тело расшифровки здесь не проверяется — её экран покрыт своими

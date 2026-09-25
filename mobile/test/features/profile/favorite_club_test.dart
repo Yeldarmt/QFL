@@ -11,15 +11,6 @@ const _teamsPath = '/api/v1/teams/';
 const _leaguesPath = '/api/v1/fantasy/leagues/';
 const _tokens = TokenPair(access: 'a1', refresh: 'r1');
 
-Map<String, Object?> _me({int? favoriteTeam}) => {
-  'id': 1,
-  'phone': '+77010000002',
-  'email': '',
-  'display_name': 'Ерасыл',
-  'favorite_team': favoriteTeam,
-  'language': 'kk',
-};
-
 Map<String, Object?> _league({
   required int id,
   required String kind,
@@ -50,13 +41,13 @@ Map<String, Object?> _shortTeam(int id, String name) => {
 };
 
 FakeBackend _backend() => FakeBackend({
-  _mePath: _me(),
+  _mePath: me(),
   _teamsPath: [
     fullTeam(7, 'Қайрат'),
     fullTeam(8, 'Астана'),
   ],
   _leaguesPath: [_league(id: 1, kind: 'global')],
-})..sequences[_mePath] = [_me(), _me(favoriteTeam: 7)];
+})..sequences[_mePath] = [me(), me(favoriteTeam: 7)];
 
 Future<void> _openProfile(WidgetTester tester, FakeBackend backend) async {
   tester.view.physicalSize = const Size(900, 3600);

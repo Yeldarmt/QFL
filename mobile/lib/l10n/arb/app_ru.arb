@@ -1123,5 +1123,8 @@
   "clubBattleEmptyBody": "В этом туре клубы не встречаются. Выберите другой тур.",
   "clubBattleNoClubTitle": "Любимый клуб не выбран",
   "clubBattleNoClubBody": "Выберите клуб в профиле — и будете играть за него против болельщиков других клубов.",
-  "clubBattleNoClubAction": "Выбрать клуб"
+  "clubBattleNoClubAction": "Выбрать клуб",
+  "profileLevelPoints": "{points,plural,one{{points} очко}few{{points} очка}many{{points} очков}other{{points} очка}}",
+  "profileLevelToNext": "До следующего уровня {remaining,plural,one{{remaining} очко}few{{remaining} очка}many{{remaining} очков}other{{remaining} очка}}",
+  "profileLevelTop": "Высший уровень"
 }

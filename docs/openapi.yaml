@@ -1238,6 +1238,57 @@ paths:
           description: ''
 components:
   schemas:
+    AccountLevel:
+      type: object
+      description: |-
+        Уровень аккаунта и то, чем он подписан в профиле (XP, неделя 12).
+
+        Подпись отдаётся тремя языками, как везде: смена языка в офлайне иначе показала бы
+        старое слово (§3.4). `name` — та же подпись на языке запроса, чтобы клиенту не пришлось
+        повторять выбор поля.
+
+        `next_points_from` пуст на верхней ступени шкалы — законный конец лестницы, а не ошибка:
+        строка профиля показывает уровень без «осталось N».
+
+        Сумма очков едет внутри уровня, а не отдельным полем профиля: она и уровень выводятся из
+        одного запроса и врозь не встречаются, а двумя независимыми полями дали бы клиенту четыре
+        состояния, из которых два невозможны.
+      properties:
+        level:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        name_kk:
+          type: string
+          readOnly: true
+        name_ru:
+          type: string
+          readOnly: true
+        name_en:
+          type: string
+          readOnly: true
+        points_from:
+          type: integer
+          readOnly: true
+        next_points_from:
+          type:
+          - integer
+          - 'null'
+          readOnly: true
+        total_points:
+          type: integer
+          readOnly: true
+      required:
+      - level
+      - name
+      - name_en
+      - name_kk
+      - name_ru
+      - next_points_from
+      - points_from
+      - total_points
     ApiError:
       type: object
       properties:
@@ -2376,7 +2427,7 @@ components:
     Me:
       type: object
       description: |-
-        Профиль: имя, любимый клуб, язык (§4.5).
+        Профиль: имя, любимый клуб, язык (§4.5) и уровень аккаунта (неделя 12).
 
         Телефон и почта только на чтение: они — способ входа, а не поле анкеты, и менять их
         правкой профиля нельзя, иначе владение новым номером никем не проверяется.
@@ -2403,9 +2454,15 @@ components:
           - 'null'
         language:
           $ref: '#/components/schemas/LanguageEnum'
+        level:
+          oneOf:
+          - $ref: '#/components/schemas/AccountLevel'
+          - type: 'null'
+          readOnly: true
       required:
       - email
       - id
+      - level
       - phone
     MyTeam:
       type: object
@@ -2607,7 +2664,7 @@ components:
     PatchedMe:
       type: object
       description: |-
-        Профиль: имя, любимый клуб, язык (§4.5).
+        Профиль: имя, любимый клуб, язык (§4.5) и уровень аккаунта (неделя 12).
 
         Телефон и почта только на чтение: они — способ входа, а не поле анкеты, и менять их
         правкой профиля нельзя, иначе владение новым номером никем не проверяется.
@@ -2634,6 +2691,11 @@ components:
           - 'null'
         language:
           $ref: '#/components/schemas/LanguageEnum'
+        level:
+          oneOf:
+          - $ref: '#/components/schemas/AccountLevel'
+          - type: 'null'
+          readOnly: true
     PatchedTeamProfile:
       type: object
       description: |-

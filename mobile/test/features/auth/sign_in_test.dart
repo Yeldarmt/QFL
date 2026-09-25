@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../support/app_harness.dart';
 import '../../support/fake_backend.dart';
+import '../../support/fixtures.dart';
 
 const _requestCodePath = '/api/v1/auth/phone/request-code/';
 const _verifyPath = '/api/v1/auth/phone/verify/';
@@ -16,14 +17,7 @@ FakeBackend _backend() => FakeBackend({
       // 202 без тела — сервер не подтверждает, что номер существует.
       _requestCodePath: <String, Object?>{},
       _verifyPath: {'access': 'a1', 'refresh': 'r1'},
-      _mePath: {
-        'id': 1,
-        'phone': '+77012345678',
-        'email': '',
-        'display_name': null,
-        'favorite_team': null,
-        'language': 'kk',
-      },
+      _mePath: me(phone: '+77012345678', displayName: null),
     })
       ..statuses[_requestCodePath] = [202];
 

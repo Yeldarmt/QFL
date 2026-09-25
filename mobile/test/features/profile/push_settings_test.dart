@@ -21,15 +21,6 @@ const _requestCodePath = '/api/v1/auth/phone/request-code/';
 const _verifyPath = '/api/v1/auth/phone/verify/';
 const _tokens = TokenPair(access: 'a1', refresh: 'r1');
 
-Map<String, Object?> _me({int? favoriteTeam}) => {
-  'id': 1,
-  'phone': '+77012345678',
-  'email': '',
-  'display_name': 'Ерасыл',
-  'favorite_team': favoriteTeam,
-  'language': 'kk',
-};
-
 Map<String, Object?> _device({Map<String, bool> settings = const {}}) => {
   'id': 1,
   'push_token': 'fcm-token-1',
@@ -66,7 +57,7 @@ Object? _registeredDevice(RequestOptions request) {
 
 FakeBackend _backend() => FakeBackend({
   _devicesPath: _device(),
-  _mePath: _me(),
+  _mePath: me(phone: '+77012345678'),
   _teamsPath: [fullTeam(7, 'Қайрат'), fullTeam(8, 'Астана')],
   _leaguesPath: <Object?>[],
   _requestCodePath: <String, Object?>{},

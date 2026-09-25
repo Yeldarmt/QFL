@@ -561,3 +561,49 @@ Map<String, Object?> squadRow(
   'is_captain': captain,
   'is_vice_captain': viceCaptain,
 };
+
+/// Уровень аккаунта в ответе профиля.
+///
+/// По умолчанию — не крайняя ступень: у крайних своё поведение (у верхней нет
+/// следующего порога), и фикстура, стоящая на краю, проверяла бы частный
+/// случай вместо обычного.
+Map<String, Object?> accountLevel({
+  int level = 2,
+  String name = 'Негізгі құрам',
+  int pointsFrom = 40,
+  int? nextPointsFrom = 120,
+  int totalPoints = 47,
+}) => {
+  'level': level,
+  'name': name,
+  'name_kk': name,
+  'name_ru': name,
+  'name_en': name,
+  'points_from': pointsFrom,
+  'next_points_from': nextPointsFrom,
+  'total_points': totalPoints,
+};
+
+/// Профиль `/api/v1/me/`.
+///
+/// Один строитель на все экраны, читающие профиль: до недели 12 фикстура была
+/// переписана в четырёх файлах, и поле, добавленное в контракт, пришлось бы
+/// дописывать в каждый — а забытый файл падал бы на разборе ответа.
+///
+/// Уровень по умолчанию есть: шкала заполняется `setup_fantasy_levels`, и
+/// `null` — состояние свежей базы, а не обычный ответ. Тесту, которому нужен
+/// профиль без уровня, достаточно `{...me(), 'level': null}`.
+Map<String, Object?> me({
+  int? favoriteTeam,
+  String phone = '+77010000002',
+  String? displayName = 'Ерасыл',
+  Map<String, Object?>? level,
+}) => {
+  'id': 1,
+  'phone': phone,
+  'email': '',
+  'display_name': displayName,
+  'favorite_team': favoriteTeam,
+  'language': 'kk',
+  'level': level ?? accountLevel(),
+};

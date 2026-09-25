@@ -4,12 +4,13 @@
 
 import 'package:freezed_annotation/freezed_annotation.dart';
 
+import 'account_level.dart';
 import 'language_enum.dart';
 
 part 'me.freezed.dart';
 part 'me.g.dart';
 
-/// Профиль: имя, любимый клуб, язык (§4.5).
+/// Профиль: имя, любимый клуб, язык (§4.5) и уровень аккаунта (неделя 12).
 ///
 /// Телефон и почта только на чтение: они — способ входа, а не поле анкеты, и менять их.
 /// правкой профиля нельзя, иначе владение новым номером никем не проверяется.
@@ -19,6 +20,7 @@ abstract class Me with _$Me {
     required int id,
     required String? phone,
     required String email,
+    required AccountLevel? level,
     @JsonKey(name: 'display_name')
     String? displayName,
     @JsonKey(name: 'favorite_team')
