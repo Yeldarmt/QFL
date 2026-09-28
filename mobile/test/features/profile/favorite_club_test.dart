@@ -25,21 +25,6 @@ Map<String, Object?> _league({
   'my_place': 2,
 };
 
-/// Клуб в сокращённом виде — так его отдаёт карточка клубной лиги.
-Map<String, Object?> _shortTeam(int id, String name) => {
-  'id': id,
-  'name': name,
-  'name_ru': name,
-  'name_kk': name,
-  'name_en': name,
-  'logo_url': '',
-  'short_name': name,
-  'primary_color': null,
-  'kit_primary_color': '#5A6068',
-  'kit_secondary_color': '#FFFFFF',
-  'kit_image_url': '',
-};
-
 FakeBackend _backend() => FakeBackend({
   _mePath: me(),
   _teamsPath: [
@@ -77,7 +62,11 @@ void main() {
           [_league(id: 1, kind: 'global')],
           [
             _league(id: 1, kind: 'global'),
-            _league(id: 2, kind: 'club', club: _shortTeam(7, 'Қайрат')),
+            _league(
+              id: 2,
+              kind: 'club',
+              club: team(7, 'Қайрат', shortName: 'Қайрат', primaryColor: null),
+            ),
           ],
         ];
 
@@ -116,7 +105,11 @@ void main() {
         [_league(id: 1, kind: 'global')],
         [
           _league(id: 1, kind: 'global'),
-          _league(id: 2, kind: 'club', club: _shortTeam(7, 'Қайрат')),
+          _league(
+            id: 2,
+            kind: 'club',
+            club: team(7, 'Қайрат', shortName: 'Қайрат', primaryColor: null),
+          ),
         ],
       ];
 

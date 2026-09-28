@@ -1,6 +1,10 @@
 /// Данные для тестов экрана матчей — форма ответов повторяет бэкенд.
 library;
 
+import 'dart:convert';
+
+import 'fake_backend.dart';
+
 /// Клуб в сокращённом виде, как его отдаёт список матчей.
 ///
 /// Он же годится справочнику клубов (`/api/v1/teams/`): город и стадион —
@@ -13,24 +17,60 @@ Map<String, Object?> team(
   String shortName = '',
   String logoUrl = '',
   String kitImageUrl = '',
-}) =>
-    {
-      'id': id,
-      'name': name,
-      'name_ru': name,
-      'name_kk': name,
-      'name_en': name,
-      'short_name': shortName,
-      'city': '',
-      'stadium': null,
-      'logo_url': logoUrl,
-      'primary_color': '',
-      // Цвета формы бэкенд отдаёт всегда непустыми: он разрешает цепочку
-      // «форма → фирменный цвет → нейтральный» сам (§4.1).
-      'kit_primary_color': '#5A6068',
-      'kit_secondary_color': '#FFFFFF',
-      'kit_image_url': kitImageUrl,
-    };
+  // Нужен нулевым по умолчанию отдельным параметром, а не только пустой
+  // строкой: два файла лиг заводили клуб с `primary_color: null` — свести их
+  // в этот builder молча означало бы подменить null пустой строкой (находка
+  // финального pro-review недели 12).
+  String? primaryColor = '',
+}) => {
+  'id': id,
+  'name': name,
+  'name_ru': name,
+  'name_kk': name,
+  'name_en': name,
+  'short_name': shortName,
+  'city': '',
+  'stadium': null,
+  'logo_url': logoUrl,
+  'primary_color': primaryColor,
+  // Цвета формы бэкенд отдаёт всегда непустыми: он разрешает цепочку
+  // «форма → фирменный цвет → нейтральный» сам (§4.1).
+  'kit_primary_color': '#5A6068',
+  'kit_secondary_color': '#FFFFFF',
+  'kit_image_url': kitImageUrl,
+};
+
+/// Конверт отказа, как его собирает `config/exceptions.py`.
+///
+/// Был пятью байт-в-байт идентичными копиями по файлам (`sign_in_test.dart`,
+/// `sign_in_telegram_test.dart`, `my_team_test.dart`, `squad_edit_test.dart`,
+/// `leagues_test.dart`) — сведён финальным dedup-пассом недели 12.
+Map<String, Object?> refusal(String code) => {
+  'code': code,
+  'detail': 'Текст для логов, пользователю не показывается.',
+  'fields': null,
+};
+
+/// Тело последнего запроса на [path] — уже разобранным JSON, а не строкой.
+///
+/// Было четырьмя копиями, решавшими на вид одно и то же, а на деле — две
+/// разные половины одной задачи (найдено финальным pro-review недели 12):
+/// `FakeBackend` записывает `RequestOptions.data` таким, каким его отдал
+/// Dio-интерсептор, — иногда уже разобранной картой, иногда сырой
+/// JSON-строкой (нужна условная ветка), а иногда картой, в которой лежат не
+/// JSON-скаляры, а сырые Dart-объекты (`PlatformEnum.android`,
+/// `LanguageEnum.ru` в `push_controller_test.dart`) — их и разбирает
+/// повторный `jsonEncode`/`jsonDecode`: `dart:convert` рекурсивно зовёт
+/// `toJson()` на всём, что само не JSON, и отдаёт обратно чистую карту.
+/// Один из старых вариантов делал только первое, другой — только второе;
+/// здесь оба, по очереди, и для карты без Dart-объектов внутри второй шаг —
+/// бесплатный no-op.
+Map<String, Object?> lastBody(FakeBackend backend, String path) {
+  final request = backend.requests.lastWhere((request) => request.path == path);
+  final data = request.data;
+  final parsed = data is String ? jsonDecode(data) : data;
+  return jsonDecode(jsonEncode(parsed)) as Map<String, Object?>;
+}
 
 /// Матч списка. Значения по умолчанию — «матч не начинался».
 Map<String, Object?> match({
@@ -47,45 +87,43 @@ Map<String, Object?> match({
   int? minute,
   String kickoffAt = '2026-03-07T14:00:00+05:00',
   bool tentative = false,
-}) =>
-    {
-      'id': id,
-      'tournament': 1,
-      'season': 2026,
-      'round': round,
-      'stage_name': 'Тур $round',
-      'home_team': team(homeId, home),
-      'away_team': team(awayId, away),
-      'kickoff_at': kickoffAt,
-      'is_schedule_tentative': tentative,
-      'status': status,
-      'is_live': isLive,
-      'minute': minute,
-      'half': null,
-      'live_phase': null,
-      'home_score': homeScore,
-      'away_score': awayScore,
-      'home_penalty_score': null,
-      'away_penalty_score': null,
-      'attendance': null,
-    };
+}) => {
+  'id': id,
+  'tournament': 1,
+  'season': 2026,
+  'round': round,
+  'stage_name': 'Тур $round',
+  'home_team': team(homeId, home),
+  'away_team': team(awayId, away),
+  'kickoff_at': kickoffAt,
+  'is_schedule_tentative': tentative,
+  'status': status,
+  'is_live': isLive,
+  'minute': minute,
+  'half': null,
+  'live_phase': null,
+  'home_score': homeScore,
+  'away_score': awayScore,
+  'home_penalty_score': null,
+  'away_penalty_score': null,
+  'attendance': null,
+};
 
 /// Страница списка матчей.
 Map<String, Object?> matchesPage(
   List<Map<String, Object?>> matches, {
   String? next,
-}) =>
-    {'next': next, 'previous': null, 'results': matches};
+}) => {'next': next, 'previous': null, 'results': matches};
 
 /// Тур в сводке календаря.
 Map<String, Object?> round(int number, {bool isCurrent = false}) => {
-      'round': number,
-      'matches': 8,
-      'first_kickoff_at': '2026-03-07T14:00:00+05:00',
-      'last_kickoff_at': '2026-03-09T18:00:00+05:00',
-      'finished': isCurrent ? 4 : 8,
-      'is_current': isCurrent,
-    };
+  'round': number,
+  'matches': 8,
+  'first_kickoff_at': '2026-03-07T14:00:00+05:00',
+  'last_kickoff_at': '2026-03-09T18:00:00+05:00',
+  'finished': isCurrent ? 4 : 8,
+  'is_current': isCurrent,
+};
 
 /// Ответ `/config/`.
 Map<String, Object?> config({
@@ -100,31 +138,30 @@ Map<String, Object?> config({
   String storeUrlAndroid = '',
   String telegramClientId = '',
   List<String> telegramSignInPlatforms = const [],
-}) =>
-    {
-      'min_app_version': minAppVersion,
-      // Пусто по умолчанию — так отвечает и бэкенд, пока приложение не
-      // опубликовано (§10).
-      'store_url_ios': storeUrlIos,
-      'store_url_android': storeUrlAndroid,
-      'club_logos_enabled': clubLogosEnabled,
-      'club_kit_images_enabled': clubKitImagesEnabled,
-      'player_photos_enabled': playerPhotosEnabled,
-      // Пусто по умолчанию — так отвечает бэкенд без `QFL_TELEGRAM_CLIENT_ID`,
-      // и кнопки входа через Telegram на экране нет. Тесты кнопки заполняют
-      // оба поля явно: показывает её сервер, а не сборка.
-      'telegram_client_id': telegramClientId,
-      'telegram_sign_in_platforms': telegramSignInPlatforms,
-      'languages': ['kk', 'ru', 'en'],
-      'default_language': 'kk',
-      'timezone': 'Asia/Almaty',
-      'tournament': null,
-      'current_season': 2026,
-      'current_round': currentRound,
-      'rounds_total': 26,
-      'standing_zones': zones,
-      'fixture_difficulty': difficulty,
-    };
+}) => {
+  'min_app_version': minAppVersion,
+  // Пусто по умолчанию — так отвечает и бэкенд, пока приложение не
+  // опубликовано (§10).
+  'store_url_ios': storeUrlIos,
+  'store_url_android': storeUrlAndroid,
+  'club_logos_enabled': clubLogosEnabled,
+  'club_kit_images_enabled': clubKitImagesEnabled,
+  'player_photos_enabled': playerPhotosEnabled,
+  // Пусто по умолчанию — так отвечает бэкенд без `QFL_TELEGRAM_CLIENT_ID`,
+  // и кнопки входа через Telegram на экране нет. Тесты кнопки заполняют
+  // оба поля явно: показывает её сервер, а не сборка.
+  'telegram_client_id': telegramClientId,
+  'telegram_sign_in_platforms': telegramSignInPlatforms,
+  'languages': ['kk', 'ru', 'en'],
+  'default_language': 'kk',
+  'timezone': 'Asia/Almaty',
+  'tournament': null,
+  'current_season': 2026,
+  'current_round': currentRound,
+  'rounds_total': 26,
+  'standing_zones': zones,
+  'fixture_difficulty': difficulty,
+};
 
 /// Строка турнирной таблицы.
 Map<String, Object?> standing({
@@ -136,26 +173,25 @@ Map<String, Object?> standing({
   int? played = 22,
   int? points = 40,
   int? positionChange,
-}) =>
-    {
-      'id': position,
-      'team': team(teamId, teamName),
-      'season': 2026,
-      'position': position,
-      'position_change': positionChange,
-      'played': played,
-      'wins': 12,
-      'draws': 4,
-      'losses': 6,
-      'goals_for': 30,
-      'goals_against': 20,
-      'goal_difference': 10,
-      'points': points,
-      'form': form,
-      'zone': zone,
-      'total_yellow_cards': 40,
-      'total_red_cards': 2,
-    };
+}) => {
+  'id': position,
+  'team': team(teamId, teamName),
+  'season': 2026,
+  'position': position,
+  'position_change': positionChange,
+  'played': played,
+  'wins': 12,
+  'draws': 4,
+  'losses': 6,
+  'goals_for': 30,
+  'goals_against': 20,
+  'goal_difference': 10,
+  'points': points,
+  'form': form,
+  'zone': zone,
+  'total_yellow_cards': 40,
+  'total_red_cards': 2,
+};
 
 /// Зона турнирной таблицы в ответе `/config/`.
 Map<String, Object?> standingZone({
@@ -164,32 +200,30 @@ Map<String, Object?> standingZone({
   required String color,
   required int from,
   required int to,
-}) =>
-    {
-      'code': code,
-      'name': name,
-      'name_kk': name,
-      'name_ru': name,
-      'name_en': name,
-      'color': color,
-      'position_from': from,
-      'position_to': to,
-    };
+}) => {
+  'code': code,
+  'name': name,
+  'name_kk': name,
+  'name_ru': name,
+  'name_en': name,
+  'color': color,
+  'position_from': from,
+  'position_to': to,
+};
 
 /// Уровень шкалы сложности соперника в ответе `/config/`.
 Map<String, Object?> difficultyLevel({
   required int level,
   required String name,
   required String color,
-}) =>
-    {
-      'level': level,
-      'name': name,
-      'name_kk': name,
-      'name_ru': name,
-      'name_en': name,
-      'color': color,
-    };
+}) => {
+  'level': level,
+  'name': name,
+  'name_kk': name,
+  'name_ru': name,
+  'name_en': name,
+  'color': color,
+};
 
 /// Клуб целиком, как его отдаёт `/teams/` и `/teams/{id}/`.
 ///
@@ -203,27 +237,26 @@ Map<String, Object?> fullTeam(
   String city = '',
   String logoUrl = '',
   int? foundedYear,
-}) =>
-    {
-      'id': id,
-      'name': name,
-      'name_kk': name,
-      'name_ru': name,
-      'name_en': name,
-      'short_name': '',
-      'city': city,
-      'city_kk': '',
-      'logo_url': logoUrl,
-      'primary_color': '',
-      'secondary_color': '',
-      'accent_color': '',
-      'kit_primary_color': '#5A6068',
-      'kit_secondary_color': '#FFFFFF',
-      'kit_image_url': '',
-      'founded_year': foundedYear,
-      'website': '',
-      'stadium': null,
-    };
+}) => {
+  'id': id,
+  'name': name,
+  'name_kk': name,
+  'name_ru': name,
+  'name_en': name,
+  'short_name': '',
+  'city': city,
+  'city_kk': '',
+  'logo_url': logoUrl,
+  'primary_color': '',
+  'secondary_color': '',
+  'accent_color': '',
+  'kit_primary_color': '#5A6068',
+  'kit_secondary_color': '#FFFFFF',
+  'kit_image_url': '',
+  'founded_year': foundedYear,
+  'website': '',
+  'stadium': null,
+};
 
 /// Игрок в составе клуба и в карточке.
 Map<String, Object?> player({
@@ -239,29 +272,28 @@ Map<String, Object?> player({
   List<Map<String, Object?>>? seasonStats,
   String photoUrlAvatar = '',
   String photoUrlLarge = '',
-}) =>
-    {
-      'id': id,
-      'name': name,
-      'name_kk': '',
-      'name_en': '',
-      'first_name': name.split(' ').first,
-      'last_name': name.split(' ').last,
-      'team': team(teamId, teamName),
-      'position': position,
-      'jersey_number': jerseyNumber,
-      'country_code': countryCode,
-      'country_name': countryName,
-      'birthday': null,
-      'height_cm': null,
-      'weight_kg': null,
-      'is_legionnaire': isLegionnaire,
-      // Пусто по умолчанию: фото есть не у всех — замер недели 9 нашёл
-      // 32 игрока из 502 без него, и силуэт на их месте штатный случай.
-      'photo_url_avatar': photoUrlAvatar,
-      'photo_url_large': photoUrlLarge,
-      'season_stats': ?seasonStats,
-    };
+}) => {
+  'id': id,
+  'name': name,
+  'name_kk': '',
+  'name_en': '',
+  'first_name': name.split(' ').first,
+  'last_name': name.split(' ').last,
+  'team': team(teamId, teamName),
+  'position': position,
+  'jersey_number': jerseyNumber,
+  'country_code': countryCode,
+  'country_name': countryName,
+  'birthday': null,
+  'height_cm': null,
+  'weight_kg': null,
+  'is_legionnaire': isLegionnaire,
+  // Пусто по умолчанию: фото есть не у всех — замер недели 9 нашёл
+  // 32 игрока из 502 без него, и силуэт на их месте штатный случай.
+  'photo_url_avatar': photoUrlAvatar,
+  'photo_url_large': photoUrlLarge,
+  'season_stats': ?seasonStats,
+};
 
 /// Статистика игрока за сезон.
 Map<String, Object?> seasonStats({
@@ -271,21 +303,20 @@ Map<String, Object?> seasonStats({
   int assists = 3,
   int cleanSheets = 0,
   int goalsConceded = 0,
-}) =>
-    {
-      'season': season,
-      'appearances': appearances,
-      'starts': 18,
-      'minutes_played': 1620,
-      'goals': goals,
-      'assists': assists,
-      'penalties_scored': 1,
-      'yellow_cards': 4,
-      'red_cards': 0,
-      'clean_sheets': cleanSheets,
-      'goals_conceded': goalsConceded,
-      'computed_at': '2026-08-29T10:00:00Z',
-    };
+}) => {
+  'season': season,
+  'appearances': appearances,
+  'starts': 18,
+  'minutes_played': 1620,
+  'goals': goals,
+  'assists': assists,
+  'penalties_scored': 1,
+  'yellow_cards': 4,
+  'red_cards': 0,
+  'clean_sheets': cleanSheets,
+  'goals_conceded': goalsConceded,
+  'computed_at': '2026-08-29T10:00:00Z',
+};
 
 /// Стадион в детали матча.
 ///
@@ -296,19 +327,18 @@ Map<String, Object?> stadium({
   int id = 21,
   String name = 'Оқжетпес',
   String city = 'Көкшетау',
-}) =>
-    {
-      'id': id,
-      'name': name,
-      'name_kk': '',
-      'name_ru': name,
-      'name_en': name,
-      'city': city,
-      'city_kk': '',
-      'capacity': null,
-      'field_type': 'artificial',
-      'address': '',
-    };
+}) => {
+  'id': id,
+  'name': name,
+  'name_kk': '',
+  'name_ru': name,
+  'name_en': name,
+  'city': city,
+  'city_kk': '',
+  'capacity': null,
+  'field_type': 'artificial',
+  'address': '',
+};
 
 /// Игрок в справочнике участников матча.
 Map<String, Object?> matchPlayer({
@@ -316,17 +346,16 @@ Map<String, Object?> matchPlayer({
   required String name,
   String position = 'MID',
   String photoUrlAvatar = '',
-}) =>
-    {
-      'id': id,
-      'name': name,
-      'name_kk': '',
-      'name_en': '',
-      'first_name': name.split(' ').first,
-      'last_name': name.split(' ').last,
-      'position': position,
-      'photo_url_avatar': photoUrlAvatar,
-    };
+}) => {
+  'id': id,
+  'name': name,
+  'name_kk': '',
+  'name_en': '',
+  'first_name': name.split(' ').first,
+  'last_name': name.split(' ').last,
+  'position': position,
+  'photo_url_avatar': photoUrlAvatar,
+};
 
 /// Событие матча.
 Map<String, Object?> matchEvent({
@@ -339,18 +368,17 @@ Map<String, Object?> matchEvent({
   int? relatedPlayerId,
   int? half = 1,
   bool isVoided = false,
-}) =>
-    {
-      'id': id,
-      'event_type': type,
-      'minute': minute,
-      'half': half,
-      'team': teamId,
-      'player': playerId,
-      'assist_player': assistPlayerId,
-      'related_player': relatedPlayerId,
-      'is_voided': isVoided,
-    };
+}) => {
+  'id': id,
+  'event_type': type,
+  'minute': minute,
+  'half': half,
+  'team': teamId,
+  'player': playerId,
+  'assist_player': assistPlayerId,
+  'related_player': relatedPlayerId,
+  'is_voided': isVoided,
+};
 
 /// Заявка игрока на матч.
 Map<String, Object?> lineupSlot({
@@ -361,17 +389,16 @@ Map<String, Object?> lineupSlot({
   int jerseyNumber = 10,
   String position = 'MID',
   bool isCaptain = false,
-}) =>
-    {
-      'id': id,
-      'team': teamId,
-      'player': playerId,
-      'jersey_number': jerseyNumber,
-      'position': position,
-      'field_position': 'C',
-      'is_starter': isStarter,
-      'is_captain': isCaptain,
-    };
+}) => {
+  'id': id,
+  'team': teamId,
+  'player': playerId,
+  'jersey_number': jerseyNumber,
+  'position': position,
+  'field_position': 'C',
+  'is_starter': isStarter,
+  'is_captain': isCaptain,
+};
 
 /// Матч целиком, как его отдаёт `/matches/{id}/`.
 ///
@@ -403,42 +430,41 @@ Map<String, Object?> matchDetail({
   List<Map<String, Object?>> events = const [],
   List<Map<String, Object?>> lineups = const [],
   List<Map<String, Object?>> players = const [],
-}) =>
-    {
-      'id': id,
-      'tournament': 1,
-      'season': 2026,
-      'round': round,
-      'stage_name': '',
-      'home_team': team(homeId, home),
-      'away_team': team(awayId, away),
-      'kickoff_at': kickoffAt,
-      'is_schedule_tentative': false,
-      'status': status,
-      'is_live': isLive,
-      'minute': minute,
-      'half': null,
-      'live_phase': '',
-      'home_score': homeScore,
-      'away_score': awayScore,
-      'home_penalty_score': null,
-      'away_penalty_score': null,
-      'stadium': stadium(),
-      'attendance': attendance,
-      'referee': referee,
-      'protocol_url': protocolUrl,
-      'ticket_url': ticketUrl,
-      'is_free_entry': isFreeEntry,
-      'home_formation': homeFormation,
-      'away_formation': awayFormation,
-      'home_coach': homeCoach,
-      'away_coach': awayCoach,
-      'home_kit_color': '',
-      'away_kit_color': '',
-      'events': events,
-      'lineups': lineups,
-      'players': players,
-    };
+}) => {
+  'id': id,
+  'tournament': 1,
+  'season': 2026,
+  'round': round,
+  'stage_name': '',
+  'home_team': team(homeId, home),
+  'away_team': team(awayId, away),
+  'kickoff_at': kickoffAt,
+  'is_schedule_tentative': false,
+  'status': status,
+  'is_live': isLive,
+  'minute': minute,
+  'half': null,
+  'live_phase': '',
+  'home_score': homeScore,
+  'away_score': awayScore,
+  'home_penalty_score': null,
+  'away_penalty_score': null,
+  'stadium': stadium(),
+  'attendance': attendance,
+  'referee': referee,
+  'protocol_url': protocolUrl,
+  'ticket_url': ticketUrl,
+  'is_free_entry': isFreeEntry,
+  'home_formation': homeFormation,
+  'away_formation': awayFormation,
+  'home_coach': homeCoach,
+  'away_coach': awayCoach,
+  'home_kit_color': '',
+  'away_kit_color': '',
+  'events': events,
+  'lineups': lineups,
+  'players': players,
+};
 
 /// Поля витрины выбора игрока, которых у набора нет, — все пустые.
 ///

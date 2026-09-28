@@ -55,16 +55,17 @@ Object? _registeredDevice(RequestOptions request) {
   };
 }
 
-FakeBackend _backend() => FakeBackend({
-  _devicesPath: _device(),
-  _mePath: me(phone: '+77012345678'),
-  _teamsPath: [fullTeam(7, 'Қайрат'), fullTeam(8, 'Астана')],
-  _leaguesPath: <Object?>[],
-  _requestCodePath: <String, Object?>{},
-  _verifyPath: {'access': 'a1', 'refresh': 'r1'},
-})
-  ..statuses[_requestCodePath] = [202]
-  ..handlers[_devicesPath] = _registeredDevice;
+FakeBackend _backend() =>
+    FakeBackend({
+        _devicesPath: _device(),
+        _mePath: me(phone: '+77012345678'),
+        _teamsPath: [fullTeam(7, 'Қайрат'), fullTeam(8, 'Астана')],
+        _leaguesPath: <Object?>[],
+        _requestCodePath: <String, Object?>{},
+        _verifyPath: {'access': 'a1', 'refresh': 'r1'},
+      })
+      ..statuses[_requestCodePath] = [202]
+      ..handlers[_devicesPath] = _registeredDevice;
 
 /// Открывает настройки пушей тем же путём, что и человек: профиль → строка.
 Future<void> _openPushSettings(
@@ -92,11 +93,6 @@ Future<void> _openPushSettings(
   await tester.pumpAndSettle();
 }
 
-Map<String, Object?> _lastBody(FakeBackend backend, String path) {
-  final request = backend.requests.lastWhere((r) => r.path == path);
-  return jsonDecode(jsonEncode(request.data)) as Map<String, Object?>;
-}
-
 SwitchListTile _switch(WidgetTester tester, String label) =>
     tester.widget<SwitchListTile>(
       find.widgetWithText(SwitchListTile, label),
@@ -115,7 +111,7 @@ void main() {
     await tester.tap(find.widgetWithText(SwitchListTile, 'Тур дедлайны'));
     await tester.pumpAndSettle();
 
-    final body = _lastBody(backend, _devicesPath);
+    final body = lastBody(backend, _devicesPath);
     final settings = body['push_settings']! as Map<String, Object?>;
     expect(settings['deadline_24h'], isFalse);
     expect(settings['deadline_1h'], isFalse);
@@ -133,7 +129,7 @@ void main() {
     await tester.tap(find.widgetWithText(SwitchListTile, 'Түнде мазаламау'));
     await tester.pumpAndSettle();
 
-    final enabled = _lastBody(backend, _devicesPath);
+    final enabled = lastBody(backend, _devicesPath);
     expect(enabled['quiet_hours_start'], '22:00');
     expect(enabled['quiet_hours_end'], '08:00');
     // Таймзона уезжает тем же телом: тихие часы бэкенд считает по ней (§6.4).
@@ -142,7 +138,7 @@ void main() {
     await tester.tap(find.widgetWithText(SwitchListTile, 'Түнде мазаламау'));
     await tester.pumpAndSettle();
 
-    final disabled = _lastBody(backend, _devicesPath);
+    final disabled = lastBody(backend, _devicesPath);
     expect(disabled['quiet_hours_start'], isNull);
     expect(disabled['quiet_hours_end'], isNull);
   });
@@ -176,7 +172,7 @@ void main() {
     await tester.tap(find.text('Қайрат').last);
     await tester.pumpAndSettle();
 
-    expect(_lastBody(backend, _devicesPath)['favorite_team'], 7);
+    expect(lastBody(backend, _devicesPath)['favorite_team'], 7);
     expect(find.text('Қайрат'), findsOneWidget);
   });
 
@@ -207,7 +203,7 @@ void main() {
 
     // Перенос идёт вторым запросом ПОСЛЕ входа и экран его не ждёт, поэтому
     // проверяется он по факту ушедшего PATCH, а не по кадру.
-    expect(_lastBody(backend, _mePath)['favorite_team'], 7);
+    expect(lastBody(backend, _mePath)['favorite_team'], 7);
   });
 
   testWidgets('отказ сети сообщает, что изменение не сохранено', (

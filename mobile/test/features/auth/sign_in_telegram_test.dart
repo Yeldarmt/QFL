@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -46,22 +44,14 @@ class _FakeTelegramAuth implements TelegramAuth {
 FakeBackend _backend({
   String clientId = _clientId,
   List<String> platforms = const ['android'],
-}) =>
-    FakeBackend({
-      _configPath: config(
-        telegramClientId: clientId,
-        telegramSignInPlatforms: platforms,
-      ),
-      _telegramPath: {'access': 'a1', 'refresh': 'r1'},
-      _mePath: me(phone: '+77012345678', displayName: null),
-    });
-
-/// Конверт отказа, как его собирает `config/exceptions.py`.
-Map<String, Object?> _refusal(String code) => {
-      'code': code,
-      'detail': 'Текст для логов, пользователю не показывается.',
-      'fields': null,
-    };
+}) => FakeBackend({
+  _configPath: config(
+    telegramClientId: clientId,
+    telegramSignInPlatforms: platforms,
+  ),
+  _telegramPath: {'access': 'a1', 'refresh': 'r1'},
+  _mePath: me(phone: '+77012345678', displayName: null),
+});
 
 /// Доходит до экрана входа из таба фэнтези — тем же путём, что и пользователь.
 Future<void> _openSignIn(WidgetTester tester) async {
@@ -69,12 +59,6 @@ Future<void> _openSignIn(WidgetTester tester) async {
   await tester.pumpAndSettle();
   await tester.tap(find.widgetWithText(FilledButton, 'Кіру'));
   await tester.pumpAndSettle();
-}
-
-Map<String, Object?> _lastBody(FakeBackend backend, String path) {
-  final request = backend.requests.lastWhere((request) => request.path == path);
-  final data = request.data;
-  return (data is String ? jsonDecode(data) : data) as Map<String, Object?>;
 }
 
 String _location(WidgetTester tester) {
@@ -88,22 +72,26 @@ void main() {
     // видит, и кнопка, показанная на догадке, ведёт в ошибку конфигурации.
     testWidgets('платформы не названы — кнопки нет', (tester) async {
       // Так отвечает бэкенд без `QFL_TELEGRAM_CLIENT_ID`.
-      await pumpApp(tester, backend: _backend(clientId: '', platforms: []));
+      await pumpApp(
+        tester,
+        backend: _backend(clientId: '', platforms: []),
+      );
       await _openSignIn(tester);
 
       expect(find.textContaining('Telegram'), findsNothing);
     });
 
     testWidgets(
-        'сервер без Client ID — кнопки нет, даже если платформа названа',
-        (tester) async {
-      // Критерий приёмки: без Client ID вход не работает нигде, и предлагать
-      // его нельзя ни на одной платформе.
-      await pumpApp(tester, backend: _backend(clientId: ''));
-      await _openSignIn(tester);
+      'сервер без Client ID — кнопки нет, даже если платформа названа',
+      (tester) async {
+        // Критерий приёмки: без Client ID вход не работает нигде, и предлагать
+        // его нельзя ни на одной платформе.
+        await pumpApp(tester, backend: _backend(clientId: ''));
+        await _openSignIn(tester);
 
-      expect(find.textContaining('Telegram'), findsNothing);
-    });
+        expect(find.textContaining('Telegram'), findsNothing);
+      },
+    );
 
     testWidgets('на iPhone кнопки нет', (tester) async {
       // Критерий приёмки: нативный вход для iOS в BotFather не зарегистрирован
@@ -152,15 +140,16 @@ void main() {
       // Client ID клиент берёт у сервера, а не из своей сборки.
       expect(telegram.askedClientId, _clientId);
       // Поле тела — `id_token`, как его зовут Telegram и OIDC.
-      expect(_lastBody(backend, _telegramPath)['id_token'], 'tg.id.token');
+      expect(lastBody(backend, _telegramPath)['id_token'], 'tg.id.token');
       // Экран входа закрылся сам — человек вернулся туда, откуда пришёл, а
       // не на стартовый экран.
       expect(_location(tester), '/fantasy');
       expect(find.text('Аккаунт қажет'), findsNothing);
     });
 
-    testWidgets('пара токенов сохранена — вход переживёт перезапуск',
-        (tester) async {
+    testWidgets('пара токенов сохранена — вход переживёт перезапуск', (
+      tester,
+    ) async {
       // Тот же хвост, что и у входа по SMS: пара уезжает в защищённое
       // хранилище, а не живёт в памяти экрана.
       final backend = _backend();
@@ -182,16 +171,18 @@ void main() {
       expect(find.text('Аккаунт қажет'), findsNothing);
     });
 
-    testWidgets('человек закрыл окно Telegram — молча, без ошибки',
-        (tester) async {
+    testWidgets('человек закрыл окно Telegram — молча, без ошибки', (
+      tester,
+    ) async {
       // Отмена — не отказ: он сам её и сделал, и показывать ему нечего.
       final backend = _backend();
       await pumpApp(
         tester,
         backend: backend,
         overrides: [
-          telegramAuthProvider
-              .overrideWithValue(_FakeTelegramAuth(cancel: true)),
+          telegramAuthProvider.overrideWithValue(
+            _FakeTelegramAuth(cancel: true),
+          ),
         ],
       );
       await _openSignIn(tester);
@@ -213,8 +204,9 @@ void main() {
       );
     });
 
-    testWidgets('сорвался SDK — своя подпись, а не общая ошибка сети',
-        (tester) async {
+    testWidgets('сорвался SDK — своя подпись, а не общая ошибка сети', (
+      tester,
+    ) async {
       final backend = _backend();
       await pumpApp(
         tester,
@@ -243,13 +235,14 @@ void main() {
       expect(backend.requestsTo(_telegramPath), 0);
     });
 
-    testWidgets('бэкенд не принял токен — подпись по машинному коду',
-        (tester) async {
+    testWidgets('бэкенд не принял токен — подпись по машинному коду', (
+      tester,
+    ) async {
       // `telegram_token_invalid` бэкенд отдаёт, когда подпись, `aud`, `iss`
       // или срок не сошлись. Пользователю показывается подпись из ARB, а не
       // русский `detail` из конверта.
       final backend = _backend()
-        ..responses[_telegramPath] = _refusal('telegram_token_invalid')
+        ..responses[_telegramPath] = refusal('telegram_token_invalid')
         ..statuses[_telegramPath] = [400];
       await pumpApp(
         tester,

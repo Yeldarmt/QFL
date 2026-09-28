@@ -41,6 +41,7 @@ from apps.fantasy.models import (
     FantasySeries,
     FantasyTeam,
 )
+from apps.fantasy.ranking import rank_by
 from apps.fantasy.rounds import average_points
 from apps.matches.models import Match
 
@@ -248,17 +249,17 @@ def _placed(rows: Iterable[_Tally]) -> list[BattleRow]:
     """Разложить копилки по местам: очки, затем сумма средних.
 
     Место считается тем же правилом, что и всюду в продукте: равные делят место, следующее
-    за ними пропускается — 1, 1, 3 (kickoff этапа 5 недели 5). Это ЧЕТВЁРТАЯ запись правила
-    после трёх, перечисленных в `leagues`, и переиспользовать одну из них нельзя: все три
-    ранжируют команды по одному целому числу, а здесь ключ — пара «очки, сумма средних».
-    Правишь правило мест — правь все четыре; тестами это закрыто, типами нет.
+    за ними пропускается — 1, 1, 3 (kickoff этапа 5 недели 5). С `recalculation._ranks` это
+    один алгоритм с разной формой ключа — сведены в `ranking.rank_by` финальным дедуп-пассом
+    недели 12. `leagues.standings()`/`_ahead` по-прежнему отдельно: там место считает SQL
+    (`Rank()`/`COUNT`) ради пагинации, а не Python — другой слой исполнения, не тот же дубль.
 
     Последним разрядом идёт идентификатор клуба, а не название: названий у клуба три, по
     одному на язык, и сортировка по видимому имени отдавала бы разный порядок на разных
-    языках при равных очках. Идентификатор — единственный разряд, одинаковый для всех.
+    языках при равных очках. Идентификатор — единственный разряд, одинаковый для всех, и он
+    только в `sort_key` — в `rank_key` ему не место: два клуба с равными очками и суммой
+    средних обязаны делить место, а не разъезжаться по разным `pk`.
     """
-    ordered = sorted(rows, key=lambda row: (-row.points, -row.average_total, row.club.pk))
-    places = [(row.points, row.average_total) for row in ordered]
     return [
         BattleRow(
             club=row.club,
@@ -268,9 +269,13 @@ def _placed(rows: Iterable[_Tally]) -> list[BattleRow]:
             lost=row.lost,
             points=row.points,
             average_total=row.average_total,
-            place=places.index((row.points, row.average_total)) + 1,
+            place=place,
         )
-        for row in ordered
+        for row, place in rank_by(
+            rows,
+            sort_key=lambda row: (-row.points, -row.average_total, row.club.pk),
+            rank_key=lambda row: (row.points, row.average_total),
+        )
     ]
 
 

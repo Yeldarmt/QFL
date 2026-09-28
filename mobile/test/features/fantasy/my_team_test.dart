@@ -74,13 +74,6 @@ Map<String, Object?> _myTeam({
   'chip': null,
 };
 
-/// Конверт отказа, как его собирает `config/exceptions.py`.
-Map<String, Object?> _refusal(String code) => {
-  'code': code,
-  'detail': 'Текст для логов, пользователю не показывается.',
-  'fields': null,
-};
-
 /// Открывает «Мою команду» тем же путём, что и пользователь: таб → дом →
 /// кнопка состава (корень таба — дом, гейт 1 недели 11).
 Future<void> _openFantasy(WidgetTester tester) => openMyTeam(tester);
@@ -110,7 +103,7 @@ void main() {
     // Бэкенд отвечает на это 404 с кодом `team_not_found`, и показать здесь
     // «не найдено» значило бы объявить сбоем состояние, с которого начинают
     // все.
-    final backend = FakeBackend({_myTeamPath: _refusal('team_not_found')})
+    final backend = FakeBackend({_myTeamPath: refusal('team_not_found')})
       ..statuses[_myTeamPath] = [404];
 
     await _open(tester, backend);
@@ -123,7 +116,7 @@ void main() {
   testWidgets('пустое имя команду не заводит и запроса не шлёт', (
     tester,
   ) async {
-    final backend = FakeBackend({_myTeamPath: _refusal('team_not_found')})
+    final backend = FakeBackend({_myTeamPath: refusal('team_not_found')})
       ..statuses[_myTeamPath] = [404];
     await _open(tester, backend);
     final before = backend.requestsTo(_myTeamPath);
@@ -138,9 +131,9 @@ void main() {
   testWidgets('после заведения команды показывается поле, а не форма', (
     tester,
   ) async {
-    final backend = FakeBackend({_myTeamPath: _refusal('team_not_found')})
+    final backend = FakeBackend({_myTeamPath: refusal('team_not_found')})
       ..statuses[_myTeamPath] = [404, 201]
-      ..sequences[_myTeamPath] = [_refusal('team_not_found'), _myTeam()];
+      ..sequences[_myTeamPath] = [refusal('team_not_found'), _myTeam()];
 
     final analytics = FakeAnalytics();
     await _open(tester, backend, analytics: analytics);
@@ -170,11 +163,11 @@ void main() {
   testWidgets('занятое имя показывается подписью кода, а не общей ошибкой', (
     tester,
   ) async {
-    final backend = FakeBackend({_myTeamPath: _refusal('team_not_found')})
+    final backend = FakeBackend({_myTeamPath: refusal('team_not_found')})
       ..statuses[_myTeamPath] = [404, 400]
       ..sequences[_myTeamPath] = [
-        _refusal('team_not_found'),
-        _refusal('team_exists'),
+        refusal('team_not_found'),
+        refusal('team_exists'),
       ];
 
     await _open(tester, backend);
@@ -193,10 +186,10 @@ void main() {
     // приезжает БЕЗ доменного кода, конвертом `fields`. Через подписи кодов
     // такой отказ схлопывался бы в «что-то пошло не так», хотя сервер прислал
     // объяснение (докстрока `ApiDomainError.fields` требует показать его).
-    final backend = FakeBackend({_myTeamPath: _refusal('team_not_found')})
+    final backend = FakeBackend({_myTeamPath: refusal('team_not_found')})
       ..statuses[_myTeamPath] = [404, 400]
       ..sequences[_myTeamPath] = [
-        _refusal('team_not_found'),
+        refusal('team_not_found'),
         {
           'code': 'invalid',
           'detail': 'Ошибка валидации.',
@@ -399,7 +392,7 @@ void main() {
   testWidgets('серия ещё не началась — показана причина, а не «нет сети»', (
     tester,
   ) async {
-    final backend = FakeBackend({_myTeamPath: _refusal('series_not_started')})
+    final backend = FakeBackend({_myTeamPath: refusal('series_not_started')})
       ..statuses[_myTeamPath] = [404];
 
     await _open(tester, backend);

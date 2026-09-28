@@ -25,21 +25,6 @@ const _tokens = TokenPair(access: 'a1', refresh: 'r1');
 String _standingsPath(int league) =>
     '/api/v1/fantasy/leagues/$league/standings/';
 
-/// Клуб в сокращённом виде — так его отдаёт карточка клубной лиги.
-Map<String, Object?> _club(int id, String name) => {
-  'id': id,
-  'name': name,
-  'name_ru': name,
-  'name_kk': name,
-  'name_en': name,
-  'logo_url': '',
-  'short_name': name,
-  'primary_color': null,
-  'kit_primary_color': '#5A6068',
-  'kit_secondary_color': '#FFFFFF',
-  'kit_image_url': '',
-};
-
 /// Лига в списке «Мои лиги».
 ///
 /// Имя по умолчанию пустое: так контракт отдаёт общую и клубную лиги, и это
@@ -90,13 +75,6 @@ Map<String, Object?> _page(List<Map<String, Object?>> rows, int count) => {
   'previous': null,
 };
 
-/// Конверт отказа, как его собирает `config/exceptions.py`.
-Map<String, Object?> _refusal(String code) => {
-  'code': code,
-  'detail': 'Текст для логов, пользователю не показывается.',
-  'fields': null,
-};
-
 /// Серия с одним сыгранным туром — её спрашивает экран очков (§4.3).
 Map<String, Object?> _series({List<Map<String, Object?>> phases = const []}) =>
     fantasySeries(phases: phases);
@@ -131,7 +109,7 @@ void main() {
     (tester) async {
       // Все три пути лиг спрашивают команду и отвечают на её отсутствие 404
       // `team_not_found` (`views.py`, `own_team`).
-      final backend = FakeBackend({_leaguesPath: _refusal('team_not_found')})
+      final backend = FakeBackend({_leaguesPath: refusal('team_not_found')})
         ..statuses[_leaguesPath] = [404];
 
       await _openLeagues(tester, backend);
@@ -155,7 +133,7 @@ void main() {
           _league(
             id: 2,
             kind: 'club',
-            club: _club(7, 'Қайрат'),
+            club: team(7, 'Қайрат', shortName: 'Қайрат', primaryColor: null),
             members: 8,
             place: 2,
           ),
@@ -335,13 +313,13 @@ void main() {
       final backend =
           FakeBackend({
               _leaguesPath: [_league(id: 1, kind: 'global')],
-              _joinPath: _refusal('league_code_invalid'),
+              _joinPath: refusal('league_code_invalid'),
             })
             ..statuses[_joinPath] = [400]
             ..sequences[_joinPath] = [
-              _refusal('league_code_invalid'),
-              _refusal('league_foreign_series'),
-              _refusal('league_full'),
+              refusal('league_code_invalid'),
+              refusal('league_foreign_series'),
+              refusal('league_full'),
             ];
 
       await _openLeagues(tester, backend);
@@ -452,7 +430,7 @@ void main() {
       _seriesPath: _series(),
       // Тело расшифровки здесь не проверяется — её экран покрыт своими
       // тестами (этап 6). Важно, за ЧЬЮ команду ушёл запрос.
-      _pointsPath: _refusal('squad_hidden'),
+      _pointsPath: refusal('squad_hidden'),
     })..statuses[_pointsPath] = [403];
 
     await _openLeagues(tester, backend);

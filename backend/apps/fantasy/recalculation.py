@@ -30,6 +30,7 @@ from apps.fantasy.models import (
     FantasyRoundScore,
     FantasySquad,
 )
+from apps.fantasy.ranking import rank_by
 from apps.fantasy.scoring import award_round_points, series_positions
 from apps.fantasy.transfers import chips_of_round, transfer_costs
 from apps.matches.models import Match
@@ -342,19 +343,15 @@ def _ranks(totals: dict[int, int]) -> dict[int, int]:
 
     То же правило и в таблицах лиг, но там оно выражено оконной функцией `Rank()`
     (`leagues.py`): здесь считать в Python бесплатно, потому что итоги уже в памяти, а
-    таблица лиги ранжирует то, чего в памяти нет и чему незачем там оказываться.
+    таблица лиги ранжирует то, чего в памяти нет и чему незачем там оказываться. Сам подсчёт
+    — в `ranking.rank_by`, общем с `battle._placed` (сведены финальным дедуп-пассом недели 12).
     """
-    ranks: dict[int, int] = {}
-    previous: int | None = None
-    place = 0
-    for position, (team_id, total) in enumerate(
-        sorted(totals.items(), key=lambda item: -item[1]), start=1
-    ):
-        if total != previous:
-            place = position
-            previous = total
-        ranks[team_id] = place
-    return ranks
+    return {
+        team_id: place
+        for (team_id, _total), place in rank_by(
+            totals.items(), sort_key=lambda item: -item[1], rank_key=lambda item: item[1]
+        )
+    }
 
 
 @dataclass(frozen=True, slots=True)
