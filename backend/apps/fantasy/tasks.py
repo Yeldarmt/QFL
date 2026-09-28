@@ -99,14 +99,21 @@ def lock_fantasy_round() -> dict[str, int]:
     locks = lock_due_rounds()
     locked = [lock for lock in locks if lock.locked]
     carried = sum(lock.carried_over for lock in locked)
+    fans = sum(lock.fans_frozen for lock in locked)
     if locked:
         logger.info(
-            "Заморожено туров: %s, перенесено составов: %s (%s)",
+            "Заморожено туров: %s, перенесено составов: %s, снимков болельщиков: %s (%s)",
             len(locked),
             carried,
+            fans,
             ", ".join(f"тур {lock.round_id} по {lock.deadline_at:%d.%m %H:%M}" for lock in locked),
         )
-    return {"checked": len(locks), "locked": len(locked), "carried_over": carried}
+    return {
+        "checked": len(locks),
+        "locked": len(locked),
+        "carried_over": carried,
+        "fans_frozen": fans,
+    }
 
 
 @shared_task(name="fantasy.send_deadline_reminders")

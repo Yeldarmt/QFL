@@ -97,23 +97,32 @@ class MyLeaguesController extends AsyncNotifier<List<League>?> {
   }
 }
 
+/// Что именно грузит таблица: лига и фаза рейтинга (`null` — вся серия).
+///
+/// Ключом семейства идёт пара, а не одна лига: страницы, дочитанные под одной
+/// фазой, к другой не относятся, и общее состояние листания склеило бы две
+/// разные таблицы в одну. Переключение фазы туда-обратно при этом бесплатно —
+/// у каждой свой экземпляр с уже загруженной первой страницей.
+typedef LeagueTableQuery = ({int league, int? phase});
+
 /// Таблица одной лиги с листанием по смещению (§4.4).
 // Тип семейства (`AsyncNotifierProviderFamily`) из `flutter_riverpod` не
 // экспортируется, поэтому написать его слева нельзя — параметры заданы справа.
 // ignore: specify_nonobvious_property_types
 final leagueTableProvider =
-    AsyncNotifierProvider.family<LeagueTableController, LeagueTable, int>(
-      LeagueTableController.new,
-      retry: noAutomaticRetry,
-    );
+    AsyncNotifierProvider.family<
+      LeagueTableController,
+      LeagueTable,
+      LeagueTableQuery
+    >(LeagueTableController.new, retry: noAutomaticRetry);
 
 /// Загрузка таблицы лиги страницами.
 class LeagueTableController extends AsyncNotifier<LeagueTable> {
-  /// Создаёт загрузку таблицы лиги [leagueId].
-  LeagueTableController(this.leagueId);
+  /// Создаёт загрузку таблицы по запросу [query].
+  LeagueTableController(this.query);
 
-  /// Лига, чью таблицу грузит этот экземпляр.
-  final int leagueId;
+  /// Лига и фаза, чью таблицу грузит этот экземпляр.
+  final LeagueTableQuery query;
 
   @override
   Future<LeagueTable> build() {
@@ -154,9 +163,10 @@ class LeagueTableController extends AsyncNotifier<LeagueTable> {
     final page = await ref
         .read(leaguesRepositoryProvider)
         .fetchStandings(
-          leagueId,
+          query.league,
           limit: leagueTablePageSize,
           offset: table.requested,
+          phase: query.phase,
         );
     return table.append(
       page.results,

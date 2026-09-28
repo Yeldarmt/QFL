@@ -1,7 +1,7 @@
 """Проверка конфигурации входа на старте, а не первым упавшим запросом.
 
 `manage.py check` идёт в CI и перед командами, поэтому опечатка в поставщике SMS и забытые
-идентификаторы Apple обнаруживаются до деплоя. Устроено как `apps/providers/checks.py`.
+идентификаторы Apple и Telegram обнаруживаются до деплоя. Устроено как `apps/providers/checks.py`.
 
 Разделение на `Error` и `Warning` здесь содержательное. Неизвестный поставщик SMS — ошибка:
 приложение с ним не работает вовсе, войти не сможет никто. Пустой список Apple — только
@@ -28,6 +28,7 @@ TEST_CODES_IN_PROD = "accounts.E002"
 CONSOLE_PROVIDER_IN_PROD = "accounts.E003"
 APPLE_NOT_CONFIGURED = "accounts.W001"
 TEST_CODES_ALLOWED_IN_PROD = "accounts.W002"
+TELEGRAM_NOT_CONFIGURED = "accounts.W003"
 
 # Список поставщиков «для разработки» живёт в `config/settings/guards.py`: тем же списком
 # боевые настройки отказываются подниматься, а два списка разошлись бы молча.
@@ -84,6 +85,18 @@ def check_accounts_config(app_configs: Any, **kwargs: Any) -> list[CheckMessage]
                 hint="Идентификатор приложения из Apple Developer; до его получения кнопку "
                 "входа через Apple в клиенте показывать нельзя (§12).",
                 id=APPLE_NOT_CONFIGURED,
+            )
+        )
+
+    if not settings.QFL_TELEGRAM_CLIENT_ID:
+        messages.append(
+            Warning(
+                "QFL_TELEGRAM_CLIENT_ID пуст: вход через Telegram вернёт ошибку конфигурации.",
+                hint="Client ID бота из BotFather (режим OIDC). Пока переменная пуста, "
+                "`/config/` отдаёт пустой список платформ и клиент кнопку не показывает. "
+                "Алгоритм подписи в BotFather обязан остаться RS256: EdDSA и ES256K "
+                "ограничены скоупом openid и отклоняют profile и phone.",
+                id=TELEGRAM_NOT_CONFIGURED,
             )
         )
 

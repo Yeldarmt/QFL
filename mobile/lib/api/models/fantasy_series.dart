@@ -4,6 +4,7 @@
 
 import 'package:freezed_annotation/freezed_annotation.dart';
 
+import 'fantasy_phase.dart';
 import 'fantasy_round_short.dart';
 import 'fantasy_series_status_enum.dart';
 
@@ -49,6 +50,7 @@ abstract class FantasySeries with _$FantasySeries {
     @JsonKey(name: 'current_round')
     required FantasyRoundShort? currentRound,
     required List<FantasyRoundShort> rounds,
+    required List<FantasyPhase> phases,
     @JsonKey(name: 'name_kk')
     String? nameKk,
     @JsonKey(name: 'name_en')

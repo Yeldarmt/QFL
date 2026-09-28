@@ -25,21 +25,6 @@ const _tokens = TokenPair(access: 'a1', refresh: 'r1');
 String _standingsPath(int league) =>
     '/api/v1/fantasy/leagues/$league/standings/';
 
-/// Клуб в сокращённом виде — так его отдаёт карточка клубной лиги.
-Map<String, Object?> _club(int id, String name) => {
-  'id': id,
-  'name': name,
-  'name_ru': name,
-  'name_kk': name,
-  'name_en': name,
-  'logo_url': '',
-  'short_name': name,
-  'primary_color': null,
-  'kit_primary_color': '#5A6068',
-  'kit_secondary_color': '#FFFFFF',
-  'kit_image_url': '',
-};
-
 /// Лига в списке «Мои лиги».
 ///
 /// Имя по умолчанию пустое: так контракт отдаёт общую и клубную лиги, и это
@@ -90,36 +75,9 @@ Map<String, Object?> _page(List<Map<String, Object?>> rows, int count) => {
   'previous': null,
 };
 
-/// Конверт отказа, как его собирает `config/exceptions.py`.
-Map<String, Object?> _refusal(String code) => {
-  'code': code,
-  'detail': 'Текст для логов, пользователю не показывается.',
-  'fields': null,
-};
-
 /// Серия с одним сыгранным туром — её спрашивает экран очков (§4.3).
-Map<String, Object?> _series() => {
-  'id': 1,
-  'name': 'Күзгі сериясы',
-  'name_ru': 'Осенняя серия',
-  'season': 2026,
-  'start_round': 23,
-  'end_round': 30,
-  'budget': '100.0',
-  'wildcard_available': false,
-  'injuries_supported': false,
-  'current_round': null,
-  'rounds': [fantasyRound()],
-};
-
-Map<String, Object?> _me({int? favoriteTeam}) => {
-  'id': 1,
-  'phone': '+77010000002',
-  'email': '',
-  'display_name': 'Ерасыл',
-  'favorite_team': favoriteTeam,
-  'language': 'kk',
-};
+Map<String, Object?> _series({List<Map<String, Object?>> phases = const []}) =>
+    fantasySeries(phases: phases);
 
 /// Открывает таб лиг тем же путём, что и пользователь.
 Future<void> _openLeagues(
@@ -151,7 +109,7 @@ void main() {
     (tester) async {
       // Все три пути лиг спрашивают команду и отвечают на её отсутствие 404
       // `team_not_found` (`views.py`, `own_team`).
-      final backend = FakeBackend({_leaguesPath: _refusal('team_not_found')})
+      final backend = FakeBackend({_leaguesPath: refusal('team_not_found')})
         ..statuses[_leaguesPath] = [404];
 
       await _openLeagues(tester, backend);
@@ -175,7 +133,7 @@ void main() {
           _league(
             id: 2,
             kind: 'club',
-            club: _club(7, 'Қайрат'),
+            club: team(7, 'Қайрат', shortName: 'Қайрат', primaryColor: null),
             members: 8,
             place: 2,
           ),
@@ -355,13 +313,13 @@ void main() {
       final backend =
           FakeBackend({
               _leaguesPath: [_league(id: 1, kind: 'global')],
-              _joinPath: _refusal('league_code_invalid'),
+              _joinPath: refusal('league_code_invalid'),
             })
             ..statuses[_joinPath] = [400]
             ..sequences[_joinPath] = [
-              _refusal('league_code_invalid'),
-              _refusal('league_foreign_series'),
-              _refusal('league_full'),
+              refusal('league_code_invalid'),
+              refusal('league_foreign_series'),
+              refusal('league_full'),
             ];
 
       await _openLeagues(tester, backend);
@@ -467,12 +425,12 @@ void main() {
         _standing(teamId: 41, place: 1, total: 60),
         _standing(teamId: 42, place: 2, total: 50),
       ], 2),
-      _mePath: _me(),
+      _mePath: me(),
       _teamsPath: <Object?>[],
       _seriesPath: _series(),
       // Тело расшифровки здесь не проверяется — её экран покрыт своими
       // тестами (этап 6). Важно, за ЧЬЮ команду ушёл запрос.
-      _pointsPath: _refusal('squad_hidden'),
+      _pointsPath: refusal('squad_hidden'),
     })..statuses[_pointsPath] = [403];
 
     await _openLeagues(tester, backend);
@@ -489,5 +447,100 @@ void main() {
         .toList();
     expect(asked, isNotEmpty);
     expect(asked.first, 42);
+  });
+
+  testWidgets('фаз у серии нет — переключателя над таблицей тоже нет', (
+    tester,
+  ) async {
+    // Серия без фаз — состояние всякой серии до того, как администратор их
+    // разложил. Таблица обязана выглядеть ровно как до недели 12.
+    final backend = FakeBackend({
+      _leaguesPath: [_league(id: 1, kind: 'global', members: 2)],
+      _standingsPath(1): _page([
+        _standing(teamId: 41, place: 1, total: 60),
+        _standing(teamId: 42, place: 2, total: 50),
+      ], 2),
+      _seriesPath: _series(),
+    });
+
+    await _openLeagues(tester, backend);
+    await tester.tap(find.text('Жалпы лига'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Бүкіл маусым'), findsNothing);
+    expect(find.text('Команда 41'), findsOneWidget);
+  });
+
+  testWidgets('выбор фазы перечитывает таблицу с первой страницы', (
+    tester,
+  ) async {
+    final whole = [
+      _standing(teamId: 41, place: 1, total: 60),
+      _standing(teamId: 42, place: 2, total: 50),
+    ];
+    // В фазе порядок обратный: совпадение сумм можно было бы списать на
+    // случайность, перевёрнутый порядок — нет.
+    final october = [
+      _standing(teamId: 42, place: 1),
+      _standing(teamId: 41, place: 2, total: 10),
+    ];
+    final backend = FakeBackend({
+      _leaguesPath: [_league(id: 1, kind: 'global', members: 2)],
+      _standingsPath(1): _page(whole, 2),
+      _seriesPath: _series(
+        phases: [
+          fantasyPhase(id: 5, name: 'Қазан', firstRound: 24, lastRound: 25),
+        ],
+      ),
+    })..sequences[_standingsPath(1)] = [_page(whole, 2), _page(october, 2)];
+
+    await _openLeagues(tester, backend);
+    await tester.tap(find.text('Жалпы лига'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Қазан'));
+    await tester.pumpAndSettle();
+
+    final asked = backend.requests
+        .where((request) => request.path == _standingsPath(1))
+        .map(
+          (request) => (
+            phase: request.queryParameters['phase'],
+            offset: request.queryParameters['offset'],
+          ),
+        )
+        .toList();
+    // Первый запрос — за всю серию (параметра нет), второй — за фазой и снова
+    // с нуля: страницы, дочитанные под одной фазой, к другой не относятся.
+    expect(asked, [(phase: null, offset: 0), (phase: 5, offset: 0)]);
+    // Края фазы подписаны номерами туров: имя месяца не говорит, что вошло.
+    expect(find.text('24–25-турлар'), findsOneWidget);
+  });
+
+  testWidgets('возврат к «за всю серию» снимает параметр фазы', (
+    tester,
+  ) async {
+    final rows = [_standing(teamId: 41, place: 1, total: 60)];
+    final backend = FakeBackend({
+      _leaguesPath: [_league(id: 1, kind: 'global', members: 1)],
+      _standingsPath(1): _page(rows, 1),
+      _seriesPath: _series(
+        phases: [
+          fantasyPhase(id: 5, name: 'Қазан', firstRound: 24, lastRound: 25),
+        ],
+      ),
+    });
+
+    await _openLeagues(tester, backend);
+    await tester.tap(find.text('Жалпы лига'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Қазан'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Бүкіл маусым'));
+    await tester.pumpAndSettle();
+
+    // Возврат стоит нуля запросов: таблица за всю серию уже загружена, и своё
+    // состояние листания она сохранила — у каждой фазы оно своё.
+    expect(backend.requestsTo(_standingsPath(1)), 2);
+    expect(find.text('24–25-турлар'), findsNothing);
   });
 }

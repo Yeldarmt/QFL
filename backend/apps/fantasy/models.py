@@ -4,6 +4,7 @@
 правятся администратором без релиза (§4.2, §11). Модели знают только коды правил.
 """
 
+from datetime import datetime
 from typing import Any
 
 from django.conf import settings
@@ -15,7 +16,7 @@ from apps.catalog.models import Player
 from apps.fantasy.emblem import EmblemColor, EmblemSymbol, default_emblem
 from apps.fantasy.errors import FantasyError
 from apps.fantasy.rules import ScoringRulesError, validate_rules
-from apps.models_base import LocalizedNameModel, TimestampedModel
+from apps.models_base import LocalizedNameModel, TimestampedModel, localized_name
 
 
 class RoundLockedError(FantasyError):
@@ -59,6 +60,19 @@ class FantasySeries(LocalizedNameModel, TimestampedModel):
     # означать что-то определённое (решение kickoff этапа 3 недели 8).
     form_rounds = models.PositiveSmallIntegerField(default=5)
 
+    # Порог участия клуба в битве клубов: сколько болельщиков с итогом тура нужно клубу,
+    # чтобы его встреча состоялась (неделя 12). У клуба с двумя болельщиками средний балл —
+    # это личный результат одного человека, и показанный числом он выглядел бы игрой клуба.
+    #
+    # Поле серии по той же границе, что и `form_rounds`: §11 держит в `ScoringRules.rules`
+    # коэффициенты НАЧИСЛЕНИЯ, а это условие участия — смешай их в одном JSON, и «правила
+    # начисления меняются администратором без релиза» перестало бы означать что-то
+    # определённое (решение kickoff этапа 3 недели 8, повторено на этапе 2 недели 12).
+    #
+    # Серии, а не турнира: число болельщиков зависит от того, сколько людей играет ИМЕННО в
+    # этой серии, и порог, подобранный на бете, не обязан подойти боевому сезону.
+    min_fans_per_club = models.PositiveSmallIntegerField(default=5)
+
     class Meta:
         verbose_name = "серия"
         verbose_name_plural = "серии"
@@ -77,6 +91,13 @@ class FantasySeries(LocalizedNameModel, TimestampedModel):
             # валидатор, — по образцу `playerprice_positive`: он переживает и код в обход формы.
             models.CheckConstraint(
                 condition=models.Q(form_rounds__gte=1), name="fantasyseries_form_rounds_positive"
+            ),
+            # Нулевой порог не «пустить всех», а «пустить клуб, за который не болеет никто»:
+            # встреча состоялась бы со средним из ниоткуда. Констрейнт по той же причине,
+            # что у формы, — он переживает и код в обход админки.
+            models.CheckConstraint(
+                condition=models.Q(min_fans_per_club__gte=1),
+                name="fantasyseries_min_fans_positive",
             ),
         ]
 
@@ -202,6 +223,111 @@ class FantasyRound(TimestampedModel):
             .order_by("-deadline_at")
             .first()
         )
+
+
+class FantasyPhase(LocalizedNameModel, TimestampedModel):
+    """Фаза рейтинга — отрезок серии, по которому таблица лиги считается отдельно.
+
+    Зачем: серия из восьми туров идёт два месяца, и человек, начавший играть в середине,
+    видит в общей таблице разрыв, который ему уже не отыграть. Фаза даёт ему таблицу, в
+    которой все стартовали вместе (образец — `phases` в FPL, `PROPOSALS.md` §2).
+
+    Границы — ДВЕ ССЫЛКИ НА ТУРЫ, а принадлежность тура фазе считается по окну их дедлайнов
+    (решение kickoff этапа 4 недели 12). Предложение §2 повторяло FPL буквально — диапазон
+    по номерам туров, — но у FPL туры идут по порядку, а у нас нет: тур 23 сезона-2026
+    играется между 28-м и 29-м, и это уже трижды учтено в коде (`leagues.py`, `series.py`,
+    `price_list.py`). Фаза «Қыркүйек = туры 23–26» по номерам затянула бы в сентябрь тур,
+    сыгранный в ноябре, и месячное имя, ради которого фазы и заводятся, соврало бы.
+
+    Ссылками, а не парой дат: администратор выбирает границы из списка туров, то есть из
+    того, что существует, — дата же позволяет поставить границу в промежуток между турами,
+    где её смысл зависит от того, с какой стороны на неё посмотреть. Правка границ действует
+    сразу и без релиза: таблица считается запросом, ничего не материализуется.
+
+    Фазы НЕ обязаны покрывать серию целиком, и их суммы не обязаны сходиться с суммой за всю
+    серию (принято на том же kickoff). «За всю серию» — не строка этой таблицы, в отличие от
+    Overall у FPL: такая строка дублировала бы `start_round`/`end_round` серии и разъезжалась
+    бы с ними при первом же переносе календаря.
+
+    `PROTECT` у обеих границ: снятый тур оставил бы фазу без края, то есть с окном, которое
+    молча разъехалось бы на соседние туры.
+    """
+
+    series = models.ForeignKey(FantasySeries, on_delete=models.CASCADE, related_name="phases")
+    first_round = models.ForeignKey(
+        FantasyRound, on_delete=models.PROTECT, related_name="phases_started"
+    )
+    last_round = models.ForeignKey(
+        FantasyRound, on_delete=models.PROTECT, related_name="phases_ended"
+    )
+
+    class Meta:
+        verbose_name = "фаза рейтинга"
+        verbose_name_plural = "фазы рейтинга"
+        # По дедлайну первой границы — в том порядке, в каком фазы идут в жизни. Сортировка
+        # по номеру тура показала бы их в порядке, которого не было (см. докстроку).
+        ordering = ["series", "first_round__deadline_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["series", "first_round"], name="fantasyphase_unique_start"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.name_ru} ({self.first_round_id}–{self.last_round_id})"
+
+    def clean(self) -> None:
+        """Проверить границы: обе из своей серии и не переставлены местами.
+
+        Не констрейнтом: все три проверки смотрят в ДРУГУЮ таблицу (серию, дедлайн тура,
+        соседние фазы), а `CheckConstraint` живёт внутри строки. Проверка в `clean` ловит
+        единственный путь, которым фазы правят, — админку; наполняющая команда строит
+        границы сама и ни переставить их, ни наложить одну на другую не может.
+
+        Пересечение — не «две таблицы вместо одной», а тур, посчитанный дважды: человек
+        видит две фазы, суммы которых молча включают одни и те же очки, и ни `phases_of`,
+        ни таблица лиги отличить это от задуманного не могут. Следствие названо явно:
+        сдвигать границу приходится с той стороны, где место уже освободилось, — сначала
+        подвинуть соседа, потом себя.
+        """
+        super().clean()
+        borders = (("first_round", self.first_round), ("last_round", self.last_round))
+        for field, fantasy_round in borders:
+            if fantasy_round is not None and fantasy_round.series_id != self.series_id:
+                raise ValidationError({field: "Тур из другой серии."})
+        if self.first_round is None or self.last_round is None:
+            return
+        if self.last_round.deadline_at < self.first_round.deadline_at:
+            raise ValidationError(
+                {"last_round": "Последний тур фазы играется раньше первого — границы переставлены."}
+            )
+        self._assert_no_overlap()
+
+    def _assert_no_overlap(self) -> None:
+        """Бросить `ValidationError`, если окно фазы налезает на соседнее в той же серии.
+
+        Два окна пересекаются, когда каждое начинается не позже, чем кончается другое, —
+        одно сравнение вместо разбора взаимных положений.
+        """
+        neighbours = FantasyPhase.objects.filter(series_id=self.series_id)
+        if self.pk is not None:
+            neighbours = neighbours.exclude(pk=self.pk)
+        overlapping = neighbours.filter(
+            first_round__deadline_at__lte=self.last_round.deadline_at,
+            last_round__deadline_at__gte=self.first_round.deadline_at,
+        ).first()
+        if overlapping is not None:
+            raise ValidationError(
+                {"first_round": f"Окно фазы пересекается с фазой «{overlapping.name_ru}»."}
+            )
+
+    @property
+    def window(self) -> tuple[datetime, datetime]:
+        """Окно дедлайнов фазы: тур принадлежит ей, если его дедлайн попал сюда.
+
+        Включая оба конца — границы это туры самой фазы, а не то, между чем она лежит.
+        """
+        return (self.first_round.deadline_at, self.last_round.deadline_at)
 
 
 class FantasyRoundMatch(TimestampedModel):
@@ -658,6 +784,59 @@ class FantasyRoundScore(TimestampedModel):
         return f"Команда {self.team_id}, тур {self.round_id}: {self.total}"
 
 
+class FantasyRoundFan(TimestampedModel):
+    """За какой клуб болел владелец команды В ЭТОМ туре — снимок на дедлайне (§ неделя 12).
+
+    Основание битвы клубов: средний балл клуба за тур считается по этой таблице, а не по
+    живому `User.favorite_team`. Читай битва справочник живьём — и сыгранный тур
+    переписывался бы задним числом каждый раз, когда кто-то меняет любимый клуб, а сменить
+    его можно и после того, как очки набраны.
+
+    **Почему снимок, а не поле в `FantasyRoundScore`** (решение stage-check этапа 1 недели
+    12; сначала было полем). Строка итога появляется у команды от начислений, то есть после
+    стартового свистка первого матча, а дедлайн стоит за 60 минут до него (§4.1). Клуб,
+    записанный вместе с итогом, замерзал бы не на дедлайне, а к первому матчу — и час между
+    ними оставался бы окном, в котором состав уже закрыт, а клуб ещё меняется. Здесь снимок
+    берётся ровно на дедлайне, одним моментом для всех команд серии.
+
+    Заводится в `_lock_round` рядом с переносом составов — тем же приёмом, каким тур
+    замораживает всё остальное, и в той же транзакции: между переносом составов и снимком
+    болельщиков тур не должен существовать наполовину замороженным.
+
+    Строки нет вовсе — команда завелась после дедлайна: в туре она не играет, и в битве её
+    нет. Строка есть, а клуб пуст — человек болельщиком себя не объявил; это законный исход,
+    а не пропуск записи, и от первого он отличается именно наличием строки.
+
+    `PROTECT` у клуба по той же причине, что у `PlayerPrice.club`: снятый справочником клуб
+    обнулил бы снимок, и прошлые встречи битвы молча остались бы без одной из сторон.
+    """
+
+    round = models.ForeignKey(FantasyRound, on_delete=models.CASCADE, related_name="fans")
+    team = models.ForeignKey(FantasyTeam, on_delete=models.CASCADE, related_name="round_fans")
+    club = models.ForeignKey(
+        "catalog.Team",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="round_fans",
+    )
+
+    class Meta:
+        verbose_name = "болельщик в туре"
+        verbose_name_plural = "болельщики в турах"
+        ordering = ["round", "club"]
+        constraints = [
+            models.UniqueConstraint(fields=["round", "team"], name="fantasyroundfan_unique_team")
+        ]
+        indexes = [
+            # Запрос битвы клубов: болельщики всех клубов одного тура одним проходом.
+            models.Index(fields=["round", "club"], name="roundfan_round_club_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Команда {self.team_id}, тур {self.round_id}: клуб {self.club_id}"
+
+
 class FantasyPointsAdjustment(TimestampedModel):
     """Ручная корректировка очков команды за тур — с обязательным комментарием и логом (§4.3).
 
@@ -898,3 +1077,107 @@ class FantasyLeagueEntry(TimestampedModel):
 
     def __str__(self) -> str:
         return f"Команда {self.team_id} в лиге {self.league_id}"
+
+
+class FantasyLevel(TimestampedModel):
+    """Уровень аккаунта по сумме набранных очков (XP, решение заказчика 2026-09-24).
+
+    Шкала живёт в БД по той же причине, что и шкала сложности соперника: пороги — данные, а
+    не правило игры. Критерий приёмки этапа говорит буквально «администратор поменял пороги —
+    уровни пересчитались без релиза», и выполнить его списком в коде нечем.
+
+    **Уровень аккаунта нигде не хранится.** Он выводится из суммы `FantasyRoundScore.total`
+    каждый раз заново (`levels.py`) — по тому же доводу, по которому встреча битвы клубов не
+    получила своей модели на этапе 2: записанный в поле уровень пережил бы правку порогов и
+    начал бы действовать только со следующего пересчёта. Новых начислений XP не появляется
+    вовсе: это витрина поверх очков, которые уже посчитаны (`PROPOSALS.md` §3).
+
+    Шкала **глобальная** — без турнира и сезона, в отличие от `FixtureDifficultyLevel`.
+    Уровень считается по сумме за ВСЕ серии, и шкала, привязанная к сезону, этой сумме
+    противоречила бы: одна сумма не может сравниваться с двумя наборами порогов.
+
+    Поля цвета нет намеренно: плашку уровня красит тема приложения, а поле, которое сегодня
+    никто не читает, — запас на будущее, от которого предостерегает §11. У шкалы сложности
+    цвет есть потому, что там он сам по себе носитель смысла (красное — тяжёлый соперник).
+
+    Наследовать `LocalizedNameModel` нельзя — Django не разрешает переопределять поля
+    абстрактного родителя, а здесь названия обязательны, а не `blank=True`. Тот же приём и по
+    той же причине у `StandingZone` и `FixtureDifficultyLevel`.
+    """
+
+    # Номер на плашке. Он же идентичность уровня для человека, поэтому второго кода у уровня
+    # нет — ровно как у шкалы сложности.
+    level = models.PositiveSmallIntegerField(unique=True)
+    name_kk = models.CharField(max_length=120)
+    name_ru = models.CharField(max_length=120)
+    name_en = models.CharField(max_length=120, blank=True)
+
+    # Нижняя граница включительно; верхней нет — её задаёт следующий уровень. Порогов-пар
+    # (`from`/`to`), как у мест в шкале сложности, здесь не заводится: между ними появилась бы
+    # щель, в которую проваливается сумма, а у последнего уровня верхней границы не бывает.
+    #
+    # Порог неотрицателен, хотя сумма очков — нет: `FantasyRoundScore.total` знаковый из-за
+    # штрафа за трансферы и ручных корректировок. Отрицательная сумма попадает на нижний
+    # уровень фолбэком в `levels.py`, а не порогом ниже нуля, — иначе администратору пришлось
+    # бы угадывать, насколько глубоко человек способен уйти в минус.
+    points_from = models.PositiveIntegerField()
+
+    class Meta:
+        verbose_name = "уровень аккаунта"
+        verbose_name_plural = "шкала уровней аккаунта"
+        ordering = ["points_from"]
+        constraints = [
+            # Отложенное: два уровня с одним порогом — это выбор уровня наугад, но проверять
+            # это построчно нельзя. Пересборка шкалы командой заполнения сдвигает пороги
+            # соседних ступеней, и на середине прохода порог, который уже занят следующим
+            # уровнем, — законное промежуточное состояние. Проверка на коммите видит только
+            # итог.
+            models.UniqueConstraint(
+                fields=["points_from"],
+                name="fantasylevel_unique_points_from",
+                deferrable=models.Deferrable.DEFERRED,
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.level}: от {self.points_from}"
+
+    @property
+    def name(self) -> str:
+        """Название уровня на языке запроса."""
+        return localized_name(self.name_kk, self.name_ru, self.name_en)
+
+    def clean(self) -> None:
+        """Номер уровня обязан расти вместе с порогом.
+
+        Ограничением базы это не выражается: правило связывает РАЗНЫЕ строки, а
+        `CheckConstraint` умеет говорить только о полях одной. Проверка стоит здесь по
+        прецеденту `FantasyPhase._assert_no_overlap` (этап 4) и по той же причине: третий
+        уровень с порогом ниже второго — это не «две шкалы», а лестница, по которой человек
+        спускается, набирая очки, и отличить такую опечатку от замысла не может никто.
+        """
+        super().clean()
+        if self.points_from is None or self.level is None:
+            return
+
+        others = FantasyLevel.objects.exclude(pk=self.pk)
+        below = others.filter(level__lt=self.level).order_by("-level").first()
+        above = others.filter(level__gt=self.level).order_by("level").first()
+        if below is not None and below.points_from >= self.points_from:
+            raise ValidationError(
+                {
+                    "points_from": (
+                        f"Порог уровня {self.level} должен быть выше порога уровня "
+                        f"{below.level} ({below.points_from})."
+                    )
+                }
+            )
+        if above is not None and above.points_from <= self.points_from:
+            raise ValidationError(
+                {
+                    "points_from": (
+                        f"Порог уровня {self.level} должен быть ниже порога уровня "
+                        f"{above.level} ({above.points_from})."
+                    )
+                }
+            )

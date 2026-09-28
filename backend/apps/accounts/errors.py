@@ -56,3 +56,9 @@ class AppleTokenInvalidError(AccountError):
     """Identity-токен Apple не прошёл проверку: подпись, `aud`, `iss` или срок."""
 
     default_code = "apple_token_invalid"
+
+
+class TelegramTokenInvalidError(AccountError):
+    """ID-токен Telegram не прошёл проверку: подпись, `aud`, `iss` или срок."""
+
+    default_code = "telegram_token_invalid"

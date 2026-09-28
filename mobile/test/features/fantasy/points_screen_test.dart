@@ -71,18 +71,8 @@ Map<String, Object?> _entry(
   'is_voided': voided,
 };
 
-Map<String, Object?> _series() => {
-  'id': 1,
-  'name': 'Күзгі сериясы',
-  'name_ru': 'Осенняя серия',
-  'season': 2026,
-  'start_round': 23,
-  'end_round': 30,
-  'budget': '100.0',
-  'wildcard_available': false,
-  'injuries_supported': false,
-  'current_round': null,
-  'rounds': [
+Map<String, Object?> _series() => fantasySeries(
+  rounds: [
     fantasyRound(),
     fantasyRound(
       id: 79,
@@ -91,7 +81,7 @@ Map<String, Object?> _series() => {
       status: 'upcoming',
     ),
   ],
-};
+);
 
 Map<String, Object?> _myTeam() => {
   'id': 7,

@@ -119,19 +119,7 @@ Map<String, Object?> _myTeam({bool withSquad = true}) => {
   'chip': null,
 };
 
-Map<String, Object?> _series() => {
-  'id': 1,
-  'name': 'Күзгі сериясы',
-  'name_ru': 'Осенняя серия',
-  'season': 2026,
-  'start_round': 23,
-  'end_round': 30,
-  'budget': '100.0',
-  'wildcard_available': false,
-  'injuries_supported': false,
-  'current_round': null,
-  'rounds': [fantasyRound()],
-};
+Map<String, Object?> _series() => fantasySeries();
 
 Map<String, Object?> _points({Object? reckoning = _reckoning}) => {
   'round': fantasyRound(),

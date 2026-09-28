@@ -22,6 +22,7 @@ from django.db import transaction
 from django.db.models import QuerySet
 from django.utils import timezone
 
+from apps.fantasy.leagues import freeze_fan_clubs
 from apps.fantasy.lineup import carry_over_squads
 from apps.fantasy.models import FantasyRound, FantasyRoundMatch, FantasySeries
 from apps.fantasy.recalculation import postponed_gap
@@ -121,6 +122,7 @@ class RoundLock:
     deadline_at: datetime
     locked: bool
     carried_over: int = 0
+    fans_frozen: int = 0
 
 
 def lock_due_rounds(now: datetime | None = None) -> list[RoundLock]:
@@ -159,9 +161,13 @@ def _lock_round(fantasy_round: FantasyRound) -> RoundLock:
     Снимок остатка бесплатных трансферов обновляется здесь же и под следующий тур: остаток
     меняется у всех команд серии одновременно, в том числе у тех, кто в приложение не
     заходил, — а экран «Моя команда» показывает его всегда (§8).
+
+    Здесь же замораживается и клуб болельщика (`freeze_fan_clubs`): дедлайн — единственный
+    момент, в который состав болельщиков клуба ещё не зависит от того, как пошёл тур.
     """
     locked = FantasyRound.objects.select_for_update().get(pk=fantasy_round.pk)
     carried = carry_over_squads(locked)
+    fans = freeze_fan_clubs(locked)
     locked.status = FantasyRound.Status.LOCKED
     locked.save(update_fields=["status", "updated_at"])
 
@@ -172,7 +178,9 @@ def _lock_round(fantasy_round: FantasyRound) -> RoundLock:
     )
     if following is not None:
         refresh_free_transfers(following)
-    return RoundLock(locked.pk, locked.deadline_at, locked=True, carried_over=carried)
+    return RoundLock(
+        locked.pk, locked.deadline_at, locked=True, carried_over=carried, fans_frozen=fans
+    )
 
 
 def _plan_round(series: FantasySeries, round_number: int, now: datetime) -> RoundPlan:

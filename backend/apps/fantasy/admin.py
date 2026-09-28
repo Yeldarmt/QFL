@@ -22,9 +22,12 @@ from django.utils import timezone
 from apps.fantasy.models import (
     FantasyLeague,
     FantasyLeagueEntry,
+    FantasyLevel,
+    FantasyPhase,
     FantasyPointsAdjustment,
     FantasyPointsEntry,
     FantasyRound,
+    FantasyRoundFan,
     FantasyRoundMatch,
     FantasyRoundScore,
     FantasySeries,
@@ -155,6 +158,23 @@ class FantasyRoundAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
         if unsettled:
             message += " Не доиграны на момент фиксации: " + ", ".join(unsettled) + "."
         self.message_user(request, message)
+
+
+@admin.register(FantasyPhase)
+class FantasyPhaseAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
+    """Границы фаз рейтинга — то, ради чего фазы вообще правятся вручную (неделя 12).
+
+    Единственный экран, где границы двигают: наполняющая команда раскладывает фазы по
+    месяцам один раз, а дальше календарь переносят, и фазу приходится подтягивать за ним.
+    Таблица лиги считается запросом, поэтому правка действует сразу и без релиза.
+
+    Проверку границ (своя серия, не переставлены местами) делает `FantasyPhase.clean` —
+    админка зовёт его формой сама.
+    """
+
+    list_display = ("name_ru", "series", "first_round", "last_round")
+    list_filter = ("series",)
+    search_fields = ("name_kk", "name_ru", "name_en")
 
 
 @admin.register(FantasyRoundMatch)
@@ -331,6 +351,14 @@ class FantasyRoundScoreAdmin(ReadOnlyAdmin):
     list_filter = ("round",)
 
 
+@admin.register(FantasyRoundFan)
+class FantasyRoundFanAdmin(ReadOnlyAdmin):
+    """Снимок «кто за какой клуб болел в туре» — то, на чём стоит битва клубов."""
+
+    list_display = ("team", "round", "club")
+    list_filter = ("round", "club")
+
+
 @admin.register(FantasyTransfer)
 class FantasyTransferAdmin(ReadOnlyAdmin):
     list_display = ("team", "round", "player_out", "player_in", "cost")
@@ -351,3 +379,16 @@ class FantasyLeagueAdmin(ReadOnlyAdmin):
 class FantasyLeagueEntryAdmin(ReadOnlyAdmin):
     list_display = ("league", "team", "joined_at")
     list_filter = ("league",)
+
+
+@admin.register(FantasyLevel)
+class FantasyLevelAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
+    """Шкала уровней аккаунта — единственный способ поменять пороги без релиза.
+
+    Правится, а не только читается: критерий приёмки этапа говорит буквально «администратор
+    поменял пороги — уровни пересчитались». Правка действует со следующего ответа `/me/`,
+    потому что уровень нигде не хранится (`levels.py`).
+    """
+
+    list_display = ("level", "points_from", "name_kk", "name_ru", "name_en")
+    ordering = ("points_from",)

@@ -18,6 +18,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from apps.catalog.models import Player
+from apps.fantasy import battle as battle_services
 from apps.fantasy import leagues as league_services
 from apps.fantasy import price_list
 from apps.fantasy import rounds as round_services
@@ -26,6 +27,7 @@ from apps.fantasy import teams as team_services
 from apps.fantasy.lineup import set_squad
 from apps.fantasy.models import (
     FantasyLeague,
+    FantasyPhase,
     FantasyRound,
     FantasySeries,
     FantasyTeam,
@@ -34,6 +36,7 @@ from apps.fantasy.models import (
 )
 from apps.fantasy.serializers import (
     ChipSerializer,
+    ClubBattleRowSerializer,
     FantasySeriesSerializer,
     LeagueCreateSerializer,
     LeagueJoinSerializer,
@@ -41,6 +44,7 @@ from apps.fantasy.serializers import (
     LeagueStandingSerializer,
     MyTeamSerializer,
     PlayerPriceSerializer,
+    RoundClubBattleSerializer,
     RoundPointsSerializer,
     RoundSummarySerializer,
     SquadUpdatedSerializer,
@@ -408,6 +412,53 @@ class RoundSummaryView(views.APIView):
         return Response(RoundSummarySerializer(round_services.summary_of(fantasy_round, team)).data)
 
 
+class RoundClubBattleView(views.APIView):
+    """Встречи клубов в туре: кто с кем и с каким средним баллом.
+
+    Механики нет в ТЗ — она спроектирована и утверждена заказчиком на неделе 12
+    (`PROPOSALS.md` §1), поэтому пункта спецификации у этой точки нет.
+
+    Тур спрашивается номером, как и всюду в фэнтези: номер — то, что видит пользователь, и
+    внутри серии он однозначен.
+
+    Своя команда не требуется, как и в сводке тура: битва клубов — публичное знание серии, и
+    человеку, открывшему экран до сбора состава, она отвечает встречами и пустым `my_club`.
+    Поэтому команда ищется, а не спрашивается через `own_team`, который её отсутствие считает
+    отказом.
+    """
+
+    permission_classes = (IsAuthenticated,)
+
+    @extend_schema(responses={200: RoundClubBattleSerializer, 401: API_ERROR, 404: API_ERROR})
+    def get(self, request: Request, round: int) -> Response:
+        series = active_series()
+        fantasy_round = _round_by_number(series, round)
+        team = team_services.team_of(request.user, series)  # type: ignore[arg-type]
+        return Response(
+            RoundClubBattleSerializer(battle_services.round_battle(fantasy_round, team)).data
+        )
+
+
+class ClubBattleStandingsView(views.APIView):
+    """Таблица битвы клубов за серию — очки 3-1-0 (неделя 12, `PROPOSALS.md` §1).
+
+    Не листается, в отличие от таблицы лиги: строк здесь столько, сколько клубов в сезоне —
+    шестнадцать, — и курсорная пагинация стоила бы клиенту второй ветки разбора ответа ради
+    страниц, которых не бывает (тот же приём, что у прайс-листа серии и списка лиг).
+    """
+
+    permission_classes = (IsAuthenticated,)
+
+    @extend_schema(
+        responses={200: ClubBattleRowSerializer(many=True), 401: API_ERROR, 404: API_ERROR}
+    )
+    def get(self, request: Request) -> Response:
+        rows = battle_services.standings(active_series())
+        # `many=True` подменяет класс на `ListSerializer` в рантайме, но заглушки типов DRF
+        # этого не выражают и продолжают ждать один объект.
+        return Response(ClubBattleRowSerializer(rows, many=True).data)  # type: ignore[arg-type]
+
+
 class LeagueListCreateView(views.APIView):
     """Мои лиги и создание мини-лиги (§6.3).
 
@@ -460,7 +511,16 @@ class LeagueJoinView(views.APIView):
         return Response(LeagueSerializer(league_services.card_of(team, league)).data)
 
 
-@extend_schema(responses={200: LeagueStandingSerializer(many=True), 401: API_ERROR, 404: API_ERROR})
+@extend_schema(
+    parameters=[
+        OpenApiParameter(
+            "phase",
+            int,
+            description="Фаза рейтинга; без параметра — за всю серию",
+        )
+    ],
+    responses={200: LeagueStandingSerializer(many=True), 401: API_ERROR, 404: API_ERROR},
+)
 class LeagueStandingsView(generics.ListAPIView[FantasyTeam]):
     """Таблица лиги (§4.4, §6.3): место, изменение за тур, очки за тур, всего."""
 
@@ -471,7 +531,23 @@ class LeagueStandingsView(generics.ListAPIView[FantasyTeam]):
     queryset = FantasyTeam.objects.none()
 
     def get_queryset(self) -> QuerySet[FantasyTeam]:
-        return league_services.standings(self._league())
+        league = self._league()
+        return league_services.standings(league, self._phase(league))
+
+    def _phase(self, league: FantasyLeague) -> FantasyPhase | None:
+        """Фаза из параметра запроса; `None` — таблица за всю серию.
+
+        Фаза чужой серии и фаза, которая ещё не началась, отбиваются как несуществующие:
+        переключатель предлагает только начавшиеся (`series/current/`), и прямой запрос не
+        должен отдавать того, чего переключатель не показывает.
+        """
+        phase_id = int_param(self.request.query_params, "phase")
+        if phase_id is None:
+            return None
+        phase = league_services.phase_of(league.series, phase_id)
+        if phase is None:
+            raise NotFound("Такой фазы нет.", code="phase_not_found")
+        return phase
 
     def _league(self) -> FantasyLeague:
         """Лига из пути — и только та, которую этому пользователю позволено видеть.
@@ -485,7 +561,7 @@ class LeagueStandingsView(generics.ListAPIView[FantasyTeam]):
         team = own_team(self.request)
         league = (
             FantasyLeague.objects.filter(pk=self.kwargs["league"], series=team.series)
-            .select_related("team")
+            .select_related("team", "series")
             .first()
         )
         if league is None or (

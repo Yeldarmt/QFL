@@ -27,6 +27,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../support/fake_analytics.dart';
 import '../../support/fake_backend.dart';
 import '../../support/fake_push.dart';
+import '../../support/fixtures.dart';
 
 const _devicesPath = '/api/v1/devices/';
 const _detachPath = '/api/v1/devices/detach/';
@@ -80,7 +81,7 @@ void main() {
     await container.read(pushControllerProvider.notifier).start();
 
     expect(container.read(pushControllerProvider), PushStatus.ready);
-    expect(_lastBody(backend, _devicesPath), {
+    expect(lastBody(backend, _devicesPath), {
       'push_token': 'fcm-token-1',
       'platform': 'android',
       'app_version': AppConfig.appVersion,
@@ -105,7 +106,7 @@ void main() {
 
     await container.read(pushControllerProvider.notifier).start();
 
-    expect(_lastBody(backend, _devicesPath)['timezone'], isNull);
+    expect(lastBody(backend, _devicesPath)['timezone'], isNull);
   });
 
   test('обновлённый FCM токен доезжает без перезапуска', () async {
@@ -118,7 +119,7 @@ void main() {
     await pumpEventQueue();
 
     expect(backend.requestsTo(_devicesPath), 2);
-    expect(_lastBody(backend, _devicesPath)['push_token'], 'fcm-token-2');
+    expect(lastBody(backend, _devicesPath)['push_token'], 'fcm-token-2');
   });
 
   test('смена языка интерфейса переотправляет устройство', () async {
@@ -133,7 +134,7 @@ void main() {
     await pumpEventQueue();
 
     expect(backend.requestsTo(_devicesPath), 2);
-    expect(_lastBody(backend, _devicesPath)['language'], 'en');
+    expect(lastBody(backend, _devicesPath)['language'], 'en');
   });
 
   test('пуш в открытом приложении доходит до экрана и до аналитики', () async {
@@ -177,7 +178,7 @@ void main() {
     await container.read(pushControllerProvider.notifier).start();
     await container.read(sessionProvider.notifier).signOut();
 
-    expect(_lastBody(backend, _detachPath), {'push_token': 'fcm-token-1'});
+    expect(lastBody(backend, _detachPath), {'push_token': 'fcm-token-1'});
     // Заголовок — то самое, ради чего отвязка идёт первой: после стирания
     // пары запрос ушёл бы без аккаунта, и бэкенд не нашёл бы, что отвязывать.
     final detach = backend.requests.lastWhere((r) => r.path == _detachPath);
@@ -228,30 +229,32 @@ void main() {
     expect(backend.requestsTo(_detachPath), 0);
   });
 
-  test('сохранённые тихие часы и клуб гостя уезжают КАЖДОЙ регистрацией',
-      () async {
-    // Регрессия на молчаливое стирание: сгенерированный клиент кладёт в тело
-    // все поля модели, а `services.py:81` пишет присланное как есть — то есть
-    // регистрация без зеркала обнуляла бы `quiet_hours_*` и `favorite_team`
-    // при каждом старте приложения.
-    final backend = _backend();
-    final container = await _container(
-      backend: backend,
-      messaging: FakePushMessaging(),
-      preferences: const PushPreferences()
-          .withCategories({PushCategoryKey.lineups: false})
-          .withQuietHours(start: 22 * 60, end: 8 * 60)
-          .withFavoriteTeam(7),
-    );
+  test(
+    'сохранённые тихие часы и клуб гостя уезжают КАЖДОЙ регистрацией',
+    () async {
+      // Регрессия на молчаливое стирание: сгенерированный клиент кладёт в тело
+      // все поля модели, а `services.py:81` пишет присланное как есть — то есть
+      // регистрация без зеркала обнуляла бы `quiet_hours_*` и `favorite_team`
+      // при каждом старте приложения.
+      final backend = _backend();
+      final container = await _container(
+        backend: backend,
+        messaging: FakePushMessaging(),
+        preferences: const PushPreferences()
+            .withCategories({PushCategoryKey.lineups: false})
+            .withQuietHours(start: 22 * 60, end: 8 * 60)
+            .withFavoriteTeam(7),
+      );
 
-    await container.read(pushControllerProvider.notifier).start();
+      await container.read(pushControllerProvider.notifier).start();
 
-    final body = _lastBody(backend, _devicesPath);
-    expect(body['quiet_hours_start'], '22:00');
-    expect(body['quiet_hours_end'], '08:00');
-    expect(body['favorite_team'], 7);
-    expect(body['push_settings'], {'lineups': false});
-  });
+      final body = lastBody(backend, _devicesPath);
+      expect(body['quiet_hours_start'], '22:00');
+      expect(body['quiet_hours_end'], '08:00');
+      expect(body['favorite_team'], 7);
+      expect(body['push_settings'], {'lineups': false});
+    },
+  );
 
   test('ответ бэкенда становится новым состоянием тумблеров', () async {
     // Тумблер, выключенный со второго телефона того же человека, иначе так и
@@ -296,7 +299,7 @@ void main() {
 
     expect(saved, isTrue);
     expect(
-      _lastBody(backend, _devicesPath)['push_settings'],
+      lastBody(backend, _devicesPath)['push_settings'],
       {'favorite_team_goals': false},
     );
   });
@@ -347,12 +350,6 @@ FakeBackend _backend() => FakeBackend(const {
   _detachPath: _deviceResponse,
 });
 
-Map<String, Object?> _lastBody(FakeBackend backend, String path) {
-  final request = backend.requests.lastWhere((r) => r.path == path);
-  final data = request.data;
-  return jsonDecode(jsonEncode(data)) as Map<String, Object?>;
-}
-
 Future<ProviderContainer> _container({
   required FakeBackend backend,
   required FakePushMessaging messaging,
@@ -364,8 +361,7 @@ Future<ProviderContainer> _container({
 }) async {
   SharedPreferences.setMockInitialValues({
     'settings.language': language.code,
-    if (preferences != null)
-      'settings.push': jsonEncode(preferences.toJson()),
+    if (preferences != null) 'settings.push': jsonEncode(preferences.toJson()),
   });
   FlutterSecureStorage.setMockInitialValues({
     if (tokens != null) 'auth.access': tokens.access,

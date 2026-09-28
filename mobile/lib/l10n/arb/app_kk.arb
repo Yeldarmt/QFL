@@ -737,6 +737,22 @@
   "@errorCodeInvalid": {
     "description": "Отказ: код введён неверно, попытки ещё остались."
   },
+  "signInOr": "немесе",
+  "@signInOr": {
+    "description": "Разделитель между входом по номеру и входом через Telegram."
+  },
+  "signInWithTelegram": "Telegram арқылы кіру",
+  "@signInWithTelegram": {
+    "description": "Кнопка входа через Telegram. Показывается только на платформах из telegram_sign_in_platforms."
+  },
+  "signInTelegramFailed": "Telegram арқылы кіру сәтсіз аяқталды. Қайталап көріңіз немесе нөмір арқылы кіріңіз",
+  "@signInTelegramFailed": {
+    "description": "Отказ входа через Telegram на стороне SDK: до бэкенда запрос не дошёл."
+  },
+  "errorTelegramTokenInvalid": "Telegram арқылы кіру сәтсіз аяқталды",
+  "@errorTelegramTokenInvalid": {
+    "description": "Отказ: ID-токен Telegram не прошёл проверку на бэкенде."
+  },
   "errorAppleTokenInvalid": "Apple арқылы кіру сәтсіз аяқталды",
   "@errorAppleTokenInvalid": {
     "description": "Отказ: identity-токен Apple не прошёл проверку."
@@ -1556,6 +1572,22 @@
       }
     }
   },
+  "leaguePhaseWholeSeries": "Бүкіл маусым",
+  "@leaguePhaseWholeSeries": {
+    "description": "Первая позиция переключателя фаз в таблице лиги: таблица за всю серию. На сервере это не фаза, а отсутствие фильтра, поэтому и подпись своя, а не имя записи из базы."
+  },
+  "leaguePhaseRounds": "{first}–{last}-турлар",
+  "@leaguePhaseRounds": {
+    "description": "Края фазы номерами туров — подсказка под именем месяца. Фаза из одного тура тоже печатается диапазоном: «туры 23–23» честнее, чем отдельная форма ради одного случая.",
+    "placeholders": {
+      "first": {
+        "type": "int"
+      },
+      "last": {
+        "type": "int"
+      }
+    }
+  },
   "leagueMyPlace": "{place}-орын",
   "@leagueMyPlace": {
     "description": "Место команды пользователя в этой лиге — считается по сумме очков за серию (§4.4).",
@@ -2055,5 +2087,106 @@
   "fantasyMyTeamTitle": "Менің командам",
   "@fantasyMyTeamTitle": {
     "description": "Заголовок «Моей команды». Своим ключом, а не именем таба: с недели 11 корень таба — дом, и «Фэнтези» в шапке вложенного экрана называло бы родителя, а не его."
+  },
+  "clubBattleTitle": "Клубтар шайқасы",
+  "@clubBattleTitle": {
+    "description": "Заголовок экрана битвы клубов (неделя 12, PROPOSALS.md §1). Он же — подпись входа в списке лиг и строки «Ещё» на доме: экран один, и два разных имени читались бы как два раздела."
+  },
+  "clubBattleEntryBody": "Клубыңыз ҚПЛ күнтізбесі бойынша қарсыласымен кездеседі",
+  "@clubBattleEntryBody": {
+    "description": "Пояснение под входом в битву на экране лиг: почему это не ещё одна таблица, а встреча по настоящему календарю."
+  },
+  "clubBattleMyMeeting": "Менің клубымның кездесуі",
+  "@clubBattleMyMeeting": {
+    "description": "Заголовок секции со встречей своего клуба — верх экрана битвы."
+  },
+  "clubBattleOtherMeetings": "Турдың қалған кездесулері",
+  "@clubBattleOtherMeetings": {
+    "description": "Заголовок секции с остальными встречами тура, когда своя встреча показана выше."
+  },
+  "clubBattleRoundMeetings": "Тур кездесулері",
+  "@clubBattleRoundMeetings": {
+    "description": "Тот же список встреч, но когда своей встречи выше нет: «остальные» без первой читалось бы как обрезанный список."
+  },
+  "clubBattleTable": "Серия кестесі",
+  "@clubBattleTable": {
+    "description": "Заголовок секции с таблицей битвы за серию."
+  },
+  "clubBattleFans": "{count,plural,one{{count} жанкүйер}other{{count} жанкүйер}}",
+  "@clubBattleFans": {
+    "description": "Сколько болельщиков клуба сыграли в туре — число под клубом во встрече. Стоит рядом со средним намеренно: увидев 38 против 52, человек первым делом спрашивает, по скольким людям это посчитано. В казахском формы one и other совпадают: существительное после числительного во множественное число не ставится.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "clubBattleSkipped": "Кездесу өтпеді: клубқа кемінде {threshold,plural,one{{threshold} ойнаған жанкүйер}other{{threshold} ойнаған жанкүйер}} қажет",
+  "@clubBattleSkipped": {
+    "description": "Почему встреча не состоялась. Числом, а не общими словами: «встреча не состоялась» человек не принимает, а «нужно пять болельщиков» принимает. Порог приходит с сервера и правится в админке без релиза. Порядок слов правился на stage-check этапа 3: причастие «ойнаған» стоит вплотную к «жанкүйер», иначе вставка «кемінде {threshold}» разрывает определение и определяемое.",
+    "placeholders": {
+      "threshold": {
+        "type": "int"
+      }
+    }
+  },
+  "clubBattleUpcoming": "Тур әлі ойналған жоқ",
+  "@clubBattleUpcoming": {
+    "description": "Тур ещё не сыгран: средних нет, и прочерк объясняется этим, а не порогом."
+  },
+  "clubBattleOpenMatch": "Матчты ашу",
+  "@clubBattleOpenMatch": {
+    "description": "Переход со встречи в сам матч календаря: это одна и та же игра."
+  },
+  "clubBattleClubIdle": "{club} бұл турда ойнамайды",
+  "@clubBattleClubIdle": {
+    "description": "Клуб выбран, но в этом туре пары у него нет — пустой тур или календарь без него.",
+    "placeholders": {
+      "club": {
+        "type": "String"
+      }
+    }
+  },
+  "clubBattleEmptyTitle": "Турда кездесу жоқ",
+  "@clubBattleEmptyTitle": {
+    "description": "В туре нет ни одной встречи клубов."
+  },
+  "clubBattleEmptyBody": "Бұл турда клубтар кездеспейді. Басқа турды таңдаңыз.",
+  "@clubBattleEmptyBody": {
+    "description": "Пояснение к пустому туру: лента туров рядом, и выбрать другой — то самое действие."
+  },
+  "clubBattleNoClubTitle": "Сүйікті клуб таңдалмаған",
+  "@clubBattleNoClubTitle": {
+    "description": "Любимый клуб не выбран — играть не за кого."
+  },
+  "clubBattleNoClubBody": "Профильде клуб таңдаңыз — сонда басқа клубтардың жанкүйерлеріне қарсы сол клуб үшін ойнайсыз.",
+  "@clubBattleNoClubBody": {
+    "description": "Зачем выбирать клуб: объясняет механику, а не повторяет заголовок."
+  },
+  "clubBattleNoClubAction": "Клуб таңдау",
+  "@clubBattleNoClubAction": {
+    "description": "Кнопка, уводящая в профиль, где живёт выбор любимого клуба. Второй формы выбора здесь не заводим."
+  },
+  "profileLevelPoints": "{points,plural,one{{points} ұпай}other{{points} ұпай}}",
+  "@profileLevelPoints": {
+    "description": "Сумма очков аккаунта за все серии — число справа в строке уровня. Из неё уровень и выводится, поэтому стоит рядом с ним: иначе подпись «Негізгі құрам» ничем не объясняется. В казахском формы one и other совпадают: существительное после числительного во множественное число не ставится.",
+    "placeholders": {
+      "points": {
+        "type": "int"
+      }
+    }
+  },
+  "profileLevelToNext": "Келесі деңгейге {remaining,plural,one{{remaining} ұпай}other{{remaining} ұпай}}",
+  "@profileLevelToNext": {
+    "description": "Сколько очков осталось до следующей ступени — подпись под названием уровня. Она же несёт само слово «деңгей»: название ступени приходит с сервера и словом «уровень» не является, без этой подписи человек не понял бы, что видит.",
+    "placeholders": {
+      "remaining": {
+        "type": "int"
+      }
+    }
+  },
+  "profileLevelTop": "Ең жоғары деңгей",
+  "@profileLevelTop": {
+    "description": "Подпись вместо «осталось N» на верхней ступени шкалы: лестница кончилась, и следующего порога не существует."
   }
 }

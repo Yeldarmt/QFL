@@ -11,15 +11,6 @@ const _teamsPath = '/api/v1/teams/';
 const _leaguesPath = '/api/v1/fantasy/leagues/';
 const _tokens = TokenPair(access: 'a1', refresh: 'r1');
 
-Map<String, Object?> _me({int? favoriteTeam}) => {
-  'id': 1,
-  'phone': '+77010000002',
-  'email': '',
-  'display_name': 'Ерасыл',
-  'favorite_team': favoriteTeam,
-  'language': 'kk',
-};
-
 Map<String, Object?> _league({
   required int id,
   required String kind,
@@ -34,29 +25,14 @@ Map<String, Object?> _league({
   'my_place': 2,
 };
 
-/// Клуб в сокращённом виде — так его отдаёт карточка клубной лиги.
-Map<String, Object?> _shortTeam(int id, String name) => {
-  'id': id,
-  'name': name,
-  'name_ru': name,
-  'name_kk': name,
-  'name_en': name,
-  'logo_url': '',
-  'short_name': name,
-  'primary_color': null,
-  'kit_primary_color': '#5A6068',
-  'kit_secondary_color': '#FFFFFF',
-  'kit_image_url': '',
-};
-
 FakeBackend _backend() => FakeBackend({
-  _mePath: _me(),
+  _mePath: me(),
   _teamsPath: [
     fullTeam(7, 'Қайрат'),
     fullTeam(8, 'Астана'),
   ],
   _leaguesPath: [_league(id: 1, kind: 'global')],
-})..sequences[_mePath] = [_me(), _me(favoriteTeam: 7)];
+})..sequences[_mePath] = [me(), me(favoriteTeam: 7)];
 
 Future<void> _openProfile(WidgetTester tester, FakeBackend backend) async {
   tester.view.physicalSize = const Size(900, 3600);
@@ -86,7 +62,11 @@ void main() {
           [_league(id: 1, kind: 'global')],
           [
             _league(id: 1, kind: 'global'),
-            _league(id: 2, kind: 'club', club: _shortTeam(7, 'Қайрат')),
+            _league(
+              id: 2,
+              kind: 'club',
+              club: team(7, 'Қайрат', shortName: 'Қайрат', primaryColor: null),
+            ),
           ],
         ];
 
@@ -125,7 +105,11 @@ void main() {
         [_league(id: 1, kind: 'global')],
         [
           _league(id: 1, kind: 'global'),
-          _league(id: 2, kind: 'club', club: _shortTeam(7, 'Қайрат')),
+          _league(
+            id: 2,
+            kind: 'club',
+            club: team(7, 'Қайрат', shortName: 'Қайрат', primaryColor: null),
+          ),
         ],
       ];
 

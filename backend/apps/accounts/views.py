@@ -18,6 +18,7 @@ from apps.accounts.serializers import (
     MeSerializer,
     PhoneCodeRequestSerializer,
     PhoneCodeVerifySerializer,
+    TelegramSignInSerializer,
     TokenPairSerializer,
     TokenRefreshRequestSerializer,
 )
@@ -80,6 +81,22 @@ class AppleSignInView(views.APIView):
         payload = AppleSignInSerializer(data=request.data)
         payload.is_valid(raise_exception=True)
         _, tokens = services.sign_in_with_apple(payload.validated_data["identity_token"])
+        return Response(TokenPairSerializer(tokens).data)
+
+
+class TelegramSignInView(views.APIView):
+    """Вход через Telegram Login (§4.5, механика недели 12)."""
+
+    permission_classes = (AllowAny,)
+
+    @extend_schema(
+        request=TelegramSignInSerializer,
+        responses={200: TokenPairSerializer, 400: API_ERROR},
+    )
+    def post(self, request: Request) -> Response:
+        payload = TelegramSignInSerializer(data=request.data)
+        payload.is_valid(raise_exception=True)
+        _, tokens = services.sign_in_with_telegram(payload.validated_data["id_token"])
         return Response(TokenPairSerializer(tokens).data)
 
 

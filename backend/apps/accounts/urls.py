@@ -11,6 +11,7 @@ from apps.accounts.views import (
     MeView,
     PhoneCodeRequestView,
     PhoneCodeVerifyView,
+    TelegramSignInView,
     TokenRefreshView,
 )
 
@@ -25,5 +26,8 @@ urlpatterns = [
     # В §6.3 не назван: вход через Apple там подразумевается текстом (§4.5), а пути ему не
     # выписано. Добавлен аддитивно, ломающего изменения контракта здесь нет.
     path("auth/apple/", AppleSignInView.as_view(), name="auth-apple"),
+    # В §6.3 не назван по той же причине, что и путь Apple: механики недели 12 в ТЗ нет
+    # вовсе (`PROPOSALS.md` §4). Добавлен аддитивно.
+    path("auth/telegram/", TelegramSignInView.as_view(), name="auth-telegram"),
     path("me/", MeView.as_view(), name="me"),
 ]

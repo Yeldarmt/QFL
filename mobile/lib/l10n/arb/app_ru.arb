@@ -172,6 +172,10 @@
   "errorSmsQuotaExceeded": "Слишком много запросов кода. Попробуйте позже",
   "errorCodeExpired": "Код больше не действует. Запросите новый",
   "errorCodeInvalid": "Код не совпал",
+  "signInOr": "или",
+  "signInWithTelegram": "Войти через Telegram",
+  "signInTelegramFailed": "Вход через Telegram не удался. Попробуйте ещё раз или войдите по номеру",
+  "errorTelegramTokenInvalid": "Вход через Telegram не удался",
   "errorAppleTokenInvalid": "Вход через Apple не удался",
   "errorThrottled": "Слишком много запросов. Попробуйте позже",
   "errorRetryAfterSeconds": "Подождите {seconds} с.",
@@ -714,6 +718,22 @@
       }
     }
   },
+  "leaguePhaseWholeSeries": "За всю серию",
+  "@leaguePhaseWholeSeries": {
+    "description": "Первая позиция переключателя фаз в таблице лиги: таблица за всю серию. На сервере это не фаза, а отсутствие фильтра, поэтому и подпись своя, а не имя записи из базы."
+  },
+  "leaguePhaseRounds": "туры {first}–{last}",
+  "@leaguePhaseRounds": {
+    "description": "Края фазы номерами туров — подсказка под именем месяца. Фаза из одного тура тоже печатается диапазоном: «туры 23–23» честнее, чем отдельная форма ради одного случая.",
+    "placeholders": {
+      "first": {
+        "type": "int"
+      },
+      "last": {
+        "type": "int"
+      }
+    }
+  },
   "leagueMyPlace": "{place}-е место",
   "@leagueMyPlace": {
     "description": "Место команды пользователя в этой лиге — считается по сумме очков за серию (§4.4).",
@@ -1091,5 +1111,24 @@
   "fantasyHomePickTeam": "Выбрать состав",
   "fantasyHomeRecap": "Итоги тура",
   "fantasyHomeMore": "Ещё",
-  "fantasyMyTeamTitle": "Моя команда"
+  "fantasyMyTeamTitle": "Моя команда",
+  "clubBattleTitle": "Битва клубов",
+  "clubBattleEntryBody": "Ваш клуб встречается с соперником по календарю КПЛ",
+  "clubBattleMyMeeting": "Встреча моего клуба",
+  "clubBattleOtherMeetings": "Остальные встречи тура",
+  "clubBattleRoundMeetings": "Встречи тура",
+  "clubBattleTable": "Таблица серии",
+  "clubBattleFans": "{count,plural,one{{count} болельщик}few{{count} болельщика}many{{count} болельщиков}other{{count} болельщика}}",
+  "clubBattleSkipped": "Встреча не состоялась: клубу нужно не меньше {threshold,plural,one{{threshold} сыгравшего болельщика}few{{threshold} сыгравших болельщиков}many{{threshold} сыгравших болельщиков}other{{threshold} сыгравших болельщиков}}",
+  "clubBattleUpcoming": "Тур ещё не сыгран",
+  "clubBattleOpenMatch": "Открыть матч",
+  "clubBattleClubIdle": "{club} в этом туре не играет",
+  "clubBattleEmptyTitle": "Встреч в туре нет",
+  "clubBattleEmptyBody": "В этом туре клубы не встречаются. Выберите другой тур.",
+  "clubBattleNoClubTitle": "Любимый клуб не выбран",
+  "clubBattleNoClubBody": "Выберите клуб в профиле — и будете играть за него против болельщиков других клубов.",
+  "clubBattleNoClubAction": "Выбрать клуб",
+  "profileLevelPoints": "{points,plural,one{{points} очко}few{{points} очка}many{{points} очков}other{{points} очка}}",
+  "profileLevelToNext": "До следующего уровня {remaining,plural,one{{remaining} очко}few{{remaining} очка}many{{remaining} очков}other{{remaining} очка}}",
+  "profileLevelTop": "Высший уровень"
 }

@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:qfl/api/export.dart';
 import 'package:qfl/core/auth/session_providers.dart';
 import 'package:qfl/core/config/config_provider.dart';
+import 'package:qfl/core/l10n/app_language.dart';
 import 'package:qfl/core/router/app_routes.dart';
+import 'package:qfl/core/settings/settings_providers.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
 import 'package:qfl/features/profile/profile_providers.dart';
 import 'package:qfl/features/profile/widgets/favorite_club_selector.dart';
@@ -75,7 +78,8 @@ class _AccountSection extends ConsumerWidget {
 
     final theme = Theme.of(context);
     final l10n = AppL10n.of(context);
-    final phone = ref.watch(meProvider).value?.phone;
+    final me = ref.watch(meProvider).value;
+    final phone = me?.phone;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -85,6 +89,9 @@ class _AccountSection extends ConsumerWidget {
           style: theme.textTheme.titleMedium,
         ),
         const SizedBox(height: AppSpacing.md),
+        // Уровень стоит первым в блоке: это единственная строка профиля,
+        // которая говорит об игре, а не о настройках входа.
+        if (me?.level case final level?) _LevelTile(level: level),
         // Номер появляется, когда придёт ответ: ни спиннера, ни ошибки —
         // профиль обязан выглядеть законченным и без сети, а выйти из
         // аккаунта нужно тем более (выход целиком локальный).
@@ -111,6 +118,60 @@ class _AccountSection extends ConsumerWidget {
         ),
         const SizedBox(height: AppSpacing.lg),
       ],
+    );
+  }
+}
+
+/// Уровень аккаунта: название ступени, сколько до следующей и сумма очков.
+///
+/// Уровень выводится из набранных очков и новой экономики не заводит
+/// (`PROPOSALS.md` §3) — поэтому и живёт строкой в профиле, а не своим
+/// экраном: показывать здесь нечего, кроме этих трёх чисел.
+///
+/// Слово «уровень» несёт подпись под названием: «Аңыз» само по себе уровнем
+/// не выглядит.
+///
+/// **Название выбирается из трёх полей контракта, а не берётся готовым из
+/// `name`** — единственное такое место в приложении, и вот почему. Обычно
+/// сервер отдаёт название уже на языке запроса, а провайдер данных зависит от
+/// языка и перезапрашивает ответ при переключении. Профиль так не умеет:
+/// `meProvider` намеренно не кеширует ответ (в нём личные данные) и зависит
+/// только от сессии, а переключатель языка стоит на этом же экране — значит
+/// смена языка обязана менять подпись сразу и без сети. Взять готовое `name`
+/// означало бы показывать казахскую ступень на русском интерфейсе до
+/// следующего запроса профиля (найдено на прогоне этапа 5).
+class _LevelTile extends ConsumerWidget {
+  const _LevelTile({required this.level});
+
+  final AccountLevel level;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final l10n = AppL10n.of(context);
+    final next = level.nextPointsFrom;
+    final name = AppLanguage.pickName(
+      nameKk: level.nameKk,
+      nameRu: level.nameRu,
+      nameEn: level.nameEn,
+      language: ref.watch(languageProvider),
+    );
+
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: const Icon(Icons.military_tech_outlined),
+      title: Text(name),
+      // Верхняя ступень — законный конец лестницы, а не ошибка: «осталось N»
+      // там сказать нечего, и пустая подпись выглядела бы недогрузкой.
+      subtitle: Text(
+        next == null
+            ? l10n.profileLevelTop
+            : l10n.profileLevelToNext(next - level.totalPoints),
+      ),
+      trailing: Text(
+        l10n.profileLevelPoints(level.totalPoints),
+        style: theme.textTheme.titleMedium,
+      ),
     );
   }
 }

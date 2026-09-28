@@ -84,12 +84,6 @@ Map<String, Object?> _squadUpdated({int transfers = 0, int cost = 0}) => {
   'budget_left': '12.5',
 };
 
-Map<String, Object?> _refusal(String code) => {
-  'code': code,
-  'detail': 'Текст для логов, пользователю не показывается.',
-  'fields': null,
-};
-
 FakeBackend _backend({int transfers = 0, int cost = 0}) => FakeBackend({
   _myTeamPath: _myTeam(),
   _squadPath: _squadUpdated(transfers: transfers, cost: cost),
@@ -345,7 +339,7 @@ void main() {
   ) async {
     final backend = _backend()
       ..statuses[_squadPath] = [400]
-      ..sequences[_squadPath] = [_refusal('round_locked')];
+      ..sequences[_squadPath] = [refusal('round_locked')];
     await _open(tester, backend);
 
     await _swapCards(tester, 12, 9);
@@ -374,7 +368,7 @@ void main() {
     // составом, который снова равен серверному, — неправда.
     final backend = _backend()
       ..statuses[_squadPath] = [400]
-      ..sequences[_squadPath] = [_refusal('budget_exceeded')];
+      ..sequences[_squadPath] = [refusal('budget_exceeded')];
     await _open(tester, backend);
 
     await _swapCards(tester, 12, 9);

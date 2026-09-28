@@ -9,10 +9,12 @@ import 'package:qfl/core/theme/app_spacing.dart';
 import 'package:qfl/core/widgets/load_failure_view.dart';
 import 'package:qfl/core/widgets/scrollable_status.dart';
 import 'package:qfl/core/widgets/status_view.dart';
+import 'package:qfl/features/fantasy/price_list_providers.dart';
 import 'package:qfl/features/leagues/data/league_table.dart';
 import 'package:qfl/features/leagues/data/league_title.dart';
 import 'package:qfl/features/leagues/leagues_providers.dart';
 import 'package:qfl/features/leagues/widgets/league_standings_table.dart';
+import 'package:qfl/features/leagues/widgets/phase_switch.dart';
 import 'package:qfl/l10n/app_l10n.dart';
 
 /// За сколько точек до конца списка просить следующую страницу.
@@ -41,6 +43,17 @@ class LeagueScreen extends ConsumerStatefulWidget {
 class _LeagueScreenState extends ConsumerState<LeagueScreen> {
   final _controller = ScrollController();
 
+  /// Выбранная фаза рейтинга; `null` — таблица за всю серию.
+  ///
+  /// Экран всегда открывается на «за всю серию» и выбор между заходами не
+  /// помнит: фаза — это взгляд на таблицу, а не настройка, и запомненная
+  /// сентябрьская фаза встречала бы человека в декабре таблицей, которая
+  /// перестала меняться.
+  int? _phase;
+
+  /// Что сейчас показывает экран.
+  LeagueTableQuery get _query => (league: widget.leagueId, phase: _phase);
+
   @override
   void initState() {
     super.initState();
@@ -64,7 +77,7 @@ class _LeagueScreenState extends ConsumerState<LeagueScreen> {
     if (!_controller.hasClients) return;
     if (_controller.position.extentAfter > _prefetchExtent) return;
     unawaited(
-      ref.read(leagueTableProvider(widget.leagueId).notifier).loadMore(),
+      ref.read(leagueTableProvider(_query).notifier).loadMore(),
     );
   }
 
@@ -80,15 +93,29 @@ class _LeagueScreenState extends ConsumerState<LeagueScreen> {
     });
   }
 
+  /// Показать таблицу фазы [phase] (`null` — за всю серию).
+  ///
+  /// Прокрутка сбрасывается наверх: у каждой фазы своё состояние листания, и
+  /// контроллер, оставшийся на позиции прежней таблицы, показал бы новую с
+  /// середины — а начинается она с первого места.
+  void _selectPhase(int? phase) {
+    setState(() => _phase = phase);
+    if (_controller.hasClients) _controller.jumpTo(0);
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppL10n.of(context);
-    final table = ref.watch(leagueTableProvider(widget.leagueId));
+    final table = ref.watch(leagueTableProvider(_query));
     final league = ref
         .watch(myLeaguesProvider)
         .value
         ?.where((row) => row.id == widget.leagueId)
         .firstOrNull;
+    // Фазы едут вместе с серией, которая уже загружена и закеширована: своего
+    // запроса переключателю не нужно. Серия ещё не пришла или фаз у неё нет —
+    // переключателя нет вовсе, и экран выглядит ровно как до недели 12.
+    final phases = ref.watch(fantasySeriesProvider).value?.value.phases ?? [];
 
     // Страница пришла, а дочитывать ещё есть что: если экран ею не заполнен,
     // прокрутки не будет вовсе — значит просим следующую сами.
@@ -103,18 +130,30 @@ class _LeagueScreenState extends ConsumerState<LeagueScreen> {
       // то есть попасть можно ссылкой снаружи и на web прямым адресом. Без
       // гейта таблица приватной мини-лиги показалась бы вышедшему из аккаунта.
       body: AccountGuard(
-        child: switch (table) {
-          AsyncData(:final value) => _Table(
-            leagueId: widget.leagueId,
-            table: value,
-            controller: _controller,
-          ),
-          AsyncError(:final error) => LoadFailureView(
-            error: error,
-            onRetry: () => ref.invalidate(leagueTableProvider(widget.leagueId)),
-          ),
-          _ => const Center(child: CircularProgressIndicator()),
-        },
+        child: Column(
+          children: [
+            if (phases.isNotEmpty)
+              PhaseSwitch(
+                phases: phases,
+                selected: _phase,
+                onSelected: _selectPhase,
+              ),
+            Expanded(
+              child: switch (table) {
+                AsyncData(:final value) => _Table(
+                  query: _query,
+                  table: value,
+                  controller: _controller,
+                ),
+                AsyncError(:final error) => LoadFailureView(
+                  error: error,
+                  onRetry: () => ref.invalidate(leagueTableProvider(_query)),
+                ),
+                _ => const Center(child: CircularProgressIndicator()),
+              },
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -122,12 +161,12 @@ class _LeagueScreenState extends ConsumerState<LeagueScreen> {
 
 class _Table extends ConsumerWidget {
   const _Table({
-    required this.leagueId,
+    required this.query,
     required this.table,
     required this.controller,
   });
 
-  final int leagueId;
+  final LeagueTableQuery query;
   final LeagueTable table;
   final ScrollController controller;
 
@@ -136,7 +175,7 @@ class _Table extends ConsumerWidget {
     final l10n = AppL10n.of(context);
 
     return RefreshIndicator(
-      onRefresh: ref.read(leagueTableProvider(leagueId).notifier).refresh,
+      onRefresh: ref.read(leagueTableProvider(query).notifier).refresh,
       child: table.rows.isEmpty
           ? ScrollableStatus(
               controller: controller,
@@ -153,8 +192,9 @@ class _Table extends ConsumerWidget {
               // под это параметр `team` у экрана очков. Открывается последний
               // сыгранный тур, поэтому отказ `squad_hidden` («чужой состав до
               // дедлайна») здесь не наступает.
-              onTeamTap: (teamId) =>
-                  context.push(AppRoutes.leagueTeamPoints(leagueId, teamId)),
+              onTeamTap: (teamId) => context.push(
+                AppRoutes.leagueTeamPoints(query.league, teamId),
+              ),
               // Индикатор — только пока страница в полёте. Постоянный
               // спиннер под последней строкой обещал бы загрузку, которой в
               // этот момент нет: следующую страницу просит прокрутка.

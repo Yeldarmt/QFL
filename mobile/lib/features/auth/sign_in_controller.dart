@@ -6,7 +6,9 @@ import 'package:qfl/core/api/api_call.dart';
 import 'package:qfl/core/api/api_exception.dart';
 import 'package:qfl/core/api/api_providers.dart';
 import 'package:qfl/core/auth/session_providers.dart';
+import 'package:qfl/core/config/config_provider.dart';
 import 'package:qfl/core/time/time_providers.dart';
+import 'package:qfl/features/auth/telegram_auth.dart';
 import 'package:qfl/features/profile/profile_providers.dart';
 
 /// Сколько цифр в коде подтверждения.
@@ -48,6 +50,7 @@ class SignInState {
     this.phone = '',
     this.isBusy = false,
     this.failure,
+    this.telegramFailed = false,
     this.resendAvailableAt,
   });
 
@@ -69,6 +72,14 @@ class SignInState {
   /// Чем закончилась последняя попытка; `null` — ошибки нет.
   final ApiException? failure;
 
+  /// Вход через Telegram сорвался на стороне SDK, не дойдя до нашего API.
+  ///
+  /// Своим полем, а не подделкой [ApiException]: до сервера запрос в этом
+  /// случае не дошёл вовсе, и складывать сюда придуманный отказ бэкенда
+  /// значило бы врать разбору инцидентов. Отмена человеком сюда НЕ попадает —
+  /// показывать по ней нечего.
+  final bool telegramFailed;
+
   /// Когда повторная отправка снова разрешена; `null` — разрешена сейчас.
   final DateTime? resendAvailableAt;
 
@@ -87,12 +98,15 @@ class SignInState {
     bool? isBusy,
     ApiException? failure,
     bool clearFailure = false,
+    bool? telegramFailed,
     DateTime? resendAvailableAt,
   }) => SignInState(
     stage: stage ?? this.stage,
     phone: phone ?? this.phone,
     isBusy: isBusy ?? this.isBusy,
     failure: clearFailure ? null : (failure ?? this.failure),
+    telegramFailed:
+        !clearFailure && (telegramFailed ?? this.telegramFailed),
     resendAvailableAt: resendAvailableAt ?? this.resendAvailableAt,
   );
 }
@@ -142,13 +156,7 @@ class SignInController extends Notifier<SignInState> {
               body: PhoneCodeVerify(phone: state.phone, code: code),
             ),
       );
-      // Сессия открывается до снятия `isBusy`: экран закрывается сразу за
-      // этим, и лишний кадр «кнопка снова активна» пользователю не нужен.
-      await ref.read(sessionProvider.notifier).signIn(pair);
-      // Клуб, выбранный до входа, переезжает в профиль — но экран его не
-      // ждёт: это второй запрос после и без того долгого входа, а его отказ
-      // ничего не отменяет (`MeController.adoptDeviceClub`).
-      unawaited(ref.read(meProvider.notifier).adoptDeviceClub());
+      await _openSession(pair);
       return true;
     } on ApiException catch (error) {
       if (ref.mounted) {
@@ -156,6 +164,66 @@ class SignInController extends Notifier<SignInState> {
       }
       return false;
     }
+  }
+
+  /// Войти через Telegram. `true` — вход состоялся, экран можно закрывать.
+  ///
+  /// Отмена человеком возвращает `false` молча: он сам закрыл окно Telegram, и
+  /// сообщать ему об этом нечего. Дальше всё как у кода из SMS — токен уходит
+  /// на бэкенд, тот проверяет подпись публичными ключами Telegram и отвечает
+  /// той же парой токенов; ни один из двух входов не знает про другой.
+  Future<bool> signInWithTelegram() async {
+    if (state.isBusy) return false;
+    final clientId = ref.read(configProvider).value?.value.telegramClientId;
+    // Кнопка без Client ID не показывается вовсе
+    // (`telegramSignInAvailableProvider`), так что сюда мы попасть не должны;
+    // проверка стоит на случай, если конфиг протух между показом и нажатием.
+    if (clientId == null || clientId.isEmpty) return false;
+
+    state = state.copyWith(isBusy: true, clearFailure: true);
+    try {
+      final idToken =
+          await ref.read(telegramAuthProvider).idToken(clientId: clientId);
+      if (idToken == null) {
+        if (ref.mounted) state = state.copyWith(isBusy: false);
+        return false;
+      }
+
+      final pair = await callApi(
+        () => ref.read(apiProvider).v1.v1AuthTelegramCreate(
+              body: TelegramSignIn(idToken: idToken),
+            ),
+      );
+      await _openSession(pair);
+      return true;
+    } on ApiException catch (error) {
+      if (ref.mounted) {
+        state = state.copyWith(isBusy: false, failure: error);
+      }
+      return false;
+    } on TelegramSignInFailed {
+      // Причина (сеть, отказ Telegram, сбой SDK) пользователю не
+      // показывается: ему от всех них нужно одно — повторить или войти по
+      // номеру. В мониторинг она тоже не уезжает — отправкой ПЕРЕХВАЧЕННЫХ
+      // исключений приложение не занимается нигде, и заводить этот механизм
+      // ради одной кнопки этап не стал. Если отказы окажутся частыми, это
+      // отдельная задача, а не строчка здесь.
+      if (ref.mounted) {
+        state = state.copyWith(isBusy: false, telegramFailed: true);
+      }
+      return false;
+    }
+  }
+
+  /// Открыть сессию по выданной паре токенов — общий хвост обоих входов.
+  Future<void> _openSession(TokenPair pair) async {
+    // Сессия открывается до снятия `isBusy`: экран закрывается сразу за этим,
+    // и лишний кадр «кнопка снова активна» пользователю не нужен.
+    await ref.read(sessionProvider.notifier).signIn(pair);
+    // Клуб, выбранный до входа, переезжает в профиль — но экран его не ждёт:
+    // это второй запрос после и без того долгого входа, а его отказ ничего не
+    // отменяет (`MeController.adoptDeviceClub`).
+    unawaited(ref.read(meProvider.notifier).adoptDeviceClub());
   }
 
   /// Отправка кода: общая часть первого запроса и повтора.

@@ -35,6 +35,33 @@ enum AppLanguage {
         WidgetsBinding.instance.platformDispatcher.locale.languageCode,
       );
 
+  /// Выбирает название из тройки `name_kk / name_ru / name_en`.
+  ///
+  /// **Нужен не везде, а там, где перевыбрать язык у сервера нельзя.** Обычно
+  /// названия приходят уже на языке запроса (`Accept-Language`), и клиент из
+  /// трёх полей не выбирает: провайдер данных зависит от [AppLanguage] и
+  /// перезапрашивает ответ при смене языка (`matches_providers.dart`,
+  /// `catalog_providers.dart`, `config_provider.dart`). Исключение — профиль:
+  /// он намеренно не кешируется (в нём личные данные) и обязан выглядеть
+  /// законченным без сети, поэтому смена языка в офлайне не может стоить ему
+  /// перезапроса. Ровно на этот случай контракт и везёт три поля (§3.4).
+  ///
+  /// Откат на русский повторяет серверный `localized_name`: пустым бывает
+  /// казахское или английское поле у сущностей, которым источник перевода не
+  /// даёт, а русское заполнено всегда.
+  static String pickName({
+    required String nameKk,
+    required String nameRu,
+    required String nameEn,
+    required AppLanguage language,
+  }) =>
+      switch (language) {
+        AppLanguage.kk => nameKk,
+        AppLanguage.ru => nameRu,
+        AppLanguage.en => nameEn,
+      }
+          .ifEmpty(nameRu);
+
   /// Разбирает код языка; всё незнакомое сводится к [fallback].
   ///
   /// Регистр и региональный суффикс игнорируются: `KK`, `kk-KZ` и `kk` —
@@ -46,4 +73,9 @@ enum AppLanguage {
     }
     return fallback;
   }
+}
+
+extension on String {
+  /// Себя, а пустую строку — [fallback].
+  String ifEmpty(String fallback) => isEmpty ? fallback : this;
 }

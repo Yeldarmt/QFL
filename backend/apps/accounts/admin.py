@@ -6,7 +6,8 @@
 `django.contrib.auth`, и без этого файла раздела «Пользователи» в админке просто нет.
 
 **Экран намеренно почти нередактируемый.** Меняется одно поле — `is_active`, то есть
-блокировка нарушителя. Телефон и `apple_sub` — ключи входа: правка руками означает тихий
+блокировка нарушителя. Телефон, `apple_sub` и `telegram_id` — ключи входа: правка руками
+означает тихий
 увод чужого аккаунта, и делать это в два клика из формы поддержки нельзя. Права
 (`is_staff`, `is_superuser`, группы) не выдаются отсюда по той же причине: экран поддержки,
 раздающий доступ к самому себе, — это не удобство, а способ повышения привилегий. Права
@@ -52,6 +53,7 @@ class UserAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
         "language",
         "is_active",
         "apple_sub",
+        "telegram_id",
         "date_joined",
         "last_login",
     )
@@ -61,6 +63,7 @@ class UserAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
         "favorite_team",
         "language",
         "apple_sub",
+        "telegram_id",
         "date_joined",
         "last_login",
     )

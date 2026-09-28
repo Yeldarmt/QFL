@@ -341,6 +341,23 @@ QFL_APPLE_JWKS_TTL_SEC = env_int("QFL_APPLE_JWKS_TTL_SEC", 86400)
 # входа через Apple превращается в рычаг, которым нас заставляют ходить наружу по запросу.
 QFL_APPLE_JWKS_REFRESH_COOLDOWN_SEC = env_int("QFL_APPLE_JWKS_REFRESH_COOLDOWN_SEC", 60)
 
+# Telegram Login (§4.5, неделя 12). Устроено как Apple выше и по той же причине: ID-токен
+# проверяется ПУБЛИЧНЫМИ ключами Telegram, секрет бота нужен только обмену кода на токен —
+# а его делает нативный SDK в приложении, не мы.
+QFL_TELEGRAM_CLIENT_ID = env("QFL_TELEGRAM_CLIENT_ID", "")
+QFL_TELEGRAM_JWKS_URL = env(
+    "QFL_TELEGRAM_JWKS_URL", "https://oauth.telegram.org/.well-known/jwks.json"
+)
+QFL_TELEGRAM_ISSUER = env("QFL_TELEGRAM_ISSUER", "https://oauth.telegram.org")
+QFL_TELEGRAM_JWKS_TTL_SEC = env_int("QFL_TELEGRAM_JWKS_TTL_SEC", 86400)
+QFL_TELEGRAM_JWKS_REFRESH_COOLDOWN_SEC = env_int("QFL_TELEGRAM_JWKS_REFRESH_COOLDOWN_SEC", 60)
+# Платформы, на которых клиент показывает кнопку входа через Telegram. Список, а не флаг:
+# нативный вход регистрируется в BotFather для каждой платформы отдельно, и сегодня там
+# только Android — для iOS нужен Team ID из учётки Apple Developer, которой у заказчика нет
+# (тот же блокер, что у кнопки Apple с недели 6). Когда iOS зарегистрируют, строка меняется
+# в окружении без релиза приложения.
+QFL_TELEGRAM_PLATFORMS = env_list("QFL_TELEGRAM_PLATFORMS", "android")
+
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,

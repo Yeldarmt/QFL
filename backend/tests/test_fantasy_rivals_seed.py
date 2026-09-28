@@ -20,14 +20,19 @@ from django.core.management.base import CommandError
 from django.utils import timezone
 from pytest_django.fixtures import SettingsWrapper
 
+from apps.accounts.models import User
 from apps.catalog.models import Player, Team, Tournament
 from apps.fantasy.leagues import MINI_LEAGUE_LIMIT
 from apps.fantasy.lineup import BENCH_SIZE, MAX_PLAYERS_PER_CLUB, SQUAD_SCHEME, SQUAD_SIZE
-from apps.fantasy.management.commands.seed_fantasy_rivals import RIVAL_PHONE_PREFIX
+from apps.fantasy.management.commands.seed_fantasy_rivals import (
+    FANS_BY_POSITION,
+    RIVAL_PHONE_PREFIX,
+)
 from apps.fantasy.models import (
     FantasyLeague,
     FantasyLeagueEntry,
     FantasyRound,
+    FantasyRoundFan,
     FantasyRoundMatch,
     FantasyRoundScore,
     FantasySeries,
@@ -36,6 +41,7 @@ from apps.fantasy.models import (
     PlayerPrice,
 )
 from apps.matches.models import Lineup, Match
+from apps.standings.models import Standing
 
 # Прайс-лист фикстуры шире схемы: линии с запасом нужны, чтобы у соперников получались
 # РАЗНЫЕ пятнадцать. При линии ровно по схеме выбор один, все составы совпали бы, и тест
@@ -291,7 +297,7 @@ def test_played_round_is_adopted_instead_of_eating_the_future(
         priced_series.pk,
         rivals=2,
         scored_rounds=1,
-        played_round=match.round,
+        played_round=[match.round],
     )
 
     adopted = FantasyRound.objects.get(series=priced_series, round=match.round)
@@ -336,5 +342,164 @@ def test_played_round_without_finished_matches_is_a_loud_refusal(
 
     with pytest.raises(CommandError, match="нет сыгранных матчей"):
         call_command(
-            "seed_fantasy_rivals", priced_series.pk, rivals=2, scored_rounds=1, played_round=99
+            "seed_fantasy_rivals", priced_series.pk, rivals=2, scored_rounds=1, played_round=[99]
         )
+
+
+@pytest.mark.django_db
+def test_two_played_rounds_are_adopted_each_with_its_own_deadline(
+    priced_series: FantasySeries, match: Match, home_team: Team, away_team: Team
+) -> None:
+    """Критерий этапа 7 недели 12: посчитанных туров на стенде два, и оба — настоящие.
+
+    Одного тура механикам недели не хватает: изменение места в таблице существует только
+    начиная со второго, а движение по шкале уровней по одному туру не отличить от стартовой
+    ступени. Донор из будущего (`_scored_rounds`) второй тур тоже даст, но с ВЫДУМАННЫМ
+    дедлайном «неделей раньше» — а фазы рейтинга группируют туры по месяцу дедлайна, то есть
+    выдуманная дата поехала бы в название фазы.
+    """
+    assert match.kickoff_at is not None
+    earlier = Match.objects.create(
+        tournament=priced_series.tournament,
+        season=priced_series.season,
+        round=22,
+        home_team=away_team,
+        away_team=home_team,
+        kickoff_at=match.kickoff_at - timedelta(days=40),
+        status=Match.Status.FINISHED,
+        home_score=1,
+        away_score=1,
+    )
+    # Протоколы раннего тура: без них начислять нечего, и «посчитан» значило бы «пуст».
+    for lineup in Lineup.objects.filter(match=match):
+        Lineup.objects.create(
+            match=earlier,
+            team=away_team,
+            player=lineup.player,
+            jersey_number=lineup.jersey_number,
+            position=lineup.position,
+            is_starter=lineup.is_starter,
+        )
+
+    call_command(
+        "seed_fantasy_rivals",
+        priced_series.pk,
+        rivals=2,
+        scored_rounds=2,
+        played_round=[earlier.round, match.round],
+    )
+
+    adopted = {
+        fantasy_round.round: fantasy_round
+        for fantasy_round in FantasyRound.objects.filter(
+            series=priced_series, round__in=[earlier.round, match.round]
+        )
+    }
+    assert set(adopted) == {earlier.round, match.round}
+    for number, source in ((earlier.round, earlier), (match.round, match)):
+        kickoff = source.kickoff_at
+        assert kickoff is not None
+        assert adopted[number].deadline_at < kickoff, "дедлайн до первого матча тура"
+        assert adopted[number].deadline_at > kickoff - timedelta(days=1), (
+            "и он взят у САМОГО тура, а не придуман сдвигом на неделю назад"
+        )
+        assert FantasyRoundScore.objects.filter(round=adopted[number]).exists(), "тур посчитан"
+
+
+@pytest.mark.django_db
+def test_fans_are_spread_by_table_place_and_not_evenly(
+    priced_series: FantasySeries, match: Match, home_team: Team, away_team: Team
+) -> None:
+    """Критерий этапа 7 недели 12: у клубов РАЗНЫЕ болельщики, и разница идёт от таблицы.
+
+    Ровная раскладка (по кругу) давала каждому клубу поровну, и при пороге участия пять на
+    стенде не состоялась бы ни одна встреча — на этапе 3 недели 12 из-за этого временно
+    правили сам порог. Неравенство привязано к месту в таблице: у лидера болельщиков больше.
+    """
+    Standing.objects.create(
+        tournament=priced_series.tournament, season=priced_series.season, team=away_team, position=1
+    )
+    Standing.objects.create(
+        tournament=priced_series.tournament, season=priced_series.season, team=home_team, position=2
+    )
+    played_round(priced_series, match, number=23, days=2)
+
+    call_command("seed_fantasy_rivals", priced_series.pk, rivals=15, scored_rounds=1)
+
+    fans = Counter(team.user.favorite_team_id for team in rivals_of(priced_series))
+    assert fans[away_team.pk] == FANS_BY_POSITION[0]
+    assert fans[home_team.pk] == FANS_BY_POSITION[1]
+    assert fans[away_team.pk] > fans[home_team.pk], "лидер таблицы популярнее"
+
+
+def test_the_tail_of_the_table_stays_under_the_threshold() -> None:
+    """Норма раскладки обязана оставить хвост без порога — иначе экран прячет половину себя.
+
+    Встреча, не состоявшаяся по нехватке болельщиков, — законный исход механики и отдельная
+    строка на экране (`Outcome.SKIPPED`). Стенд, где порог берут все, показал бы только
+    встречи со счётом, и второй ветки никто бы не увидел до боя.
+    """
+    threshold = FantasySeries._meta.get_field("min_fans_per_club").default
+    assert FANS_BY_POSITION[-1] < threshold and FANS_BY_POSITION[-2] < threshold
+    assert all(count >= threshold for count in FANS_BY_POSITION[:-2]), (
+        "а все остальные клубы порог берут: большинство встреч обязано состояться"
+    )
+
+
+@pytest.mark.django_db
+def test_freeze_fans_snapshots_even_teams_created_after_the_deadline(
+    priced_series: FantasySeries, match: Match, home_team: Team
+) -> None:
+    """Критерий этапа 7 недели 12: снимок болельщиков пишется, иначе экран битвы пуст.
+
+    Заморозка берёт команды, существовавшие НА ДЕДЛАЙНЕ, а стенд заводит их сегодня при
+    дедлайне посчитанного тура в прошлом — снимок выходил пустым, и на этапе 3 недели 12 его
+    дописывали руками. Живая команда тестового аккаунта проверяется отдельно от соперников:
+    без её строки в битве не будет «моего клуба».
+    """
+    fantasy_round = played_round(priced_series, match, number=23, days=2)
+    owner = User.objects.create(
+        phone="+77010000001", username="+77010000001", favorite_team=home_team
+    )
+    mine = FantasyTeam.objects.create(user=owner, series=priced_series, name="Менің командам")
+    assert mine.created_at > fantasy_round.deadline_at, "заведена уже после дедлайна"
+
+    call_command("seed_fantasy_rivals", priced_series.pk, rivals=2, scored_rounds=1)
+    assert not FantasyRoundFan.objects.filter(round=fantasy_round).exists(), (
+        "без флага команда чужих команд не трогает"
+    )
+
+    call_command(
+        "seed_fantasy_rivals", priced_series.pk, rivals=2, scored_rounds=1, freeze_fans=True
+    )
+
+    assert FantasyRoundFan.objects.filter(round=fantasy_round, team=mine).get().club_id == (
+        home_team.pk
+    )
+    assert FantasyRoundFan.objects.filter(round=fantasy_round).count() == 3, "соперники и моя"
+
+
+@pytest.mark.django_db
+def test_the_most_expensive_goalkeeper_does_not_get_both_armbands(
+    priced_series: FantasySeries, match: Match
+) -> None:
+    """Капитан и вице — разные игроки, даже когда самый дорогой в старте стоит первым.
+
+    Вице раньше брался позицией в списке (`starters[0]`), а первым в старте идёт вратарь.
+    Стоит вратарю оказаться дороже всех — и одна строка состава получает обе повязки, а
+    `fantasysquad_captain_is_not_vice` роняет раскладку стенда целиком. При тридцати
+    соперниках такой прайс-лист не попадался, при восьмидесяти пяти попался (этап 7 недели 12).
+    """
+    keeper = PlayerPrice.objects.filter(
+        series=priced_series, position=Player.Position.GOALKEEPER
+    ).first()
+    assert keeper is not None
+    keeper.price = Decimal("12.0")
+    keeper.save(update_fields=["price"])
+    played_round(priced_series, match, number=23, days=2)
+
+    call_command("seed_fantasy_rivals", priced_series.pk, rivals=2, scored_rounds=1)
+
+    assert not FantasySquad.objects.filter(is_captain=True, is_vice_captain=True).exists()
+    assert FantasySquad.objects.filter(is_captain=True).count() == 2, "по капитану на команду"
+    assert FantasySquad.objects.filter(is_vice_captain=True).count() == 2

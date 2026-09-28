@@ -20,6 +20,7 @@ from apps.accounts.checks import (
     APPLE_NOT_CONFIGURED,
     CONSOLE_PROVIDER_IN_PROD,
     INVALID_SMS_PROVIDER,
+    TELEGRAM_NOT_CONFIGURED,
     TEST_CODES_ALLOWED_IN_PROD,
     TEST_CODES_IN_PROD,
     check_accounts_config,
@@ -140,6 +141,19 @@ class TestStartupChecks:
         warnings = [message for message in check_accounts_config(None) if message.is_serious()]
         assert warnings == []
         assert APPLE_NOT_CONFIGURED in _ids(check_accounts_config(None))
+
+    def test_missing_telegram_client_id_is_only_a_warning(self, settings: SettingsWrapper) -> None:
+        """Пустой Client ID бота — предупреждение, как и у Apple, а не запрет старта.
+
+        Разница с проверкой SMS содержательная: без поставщика SMS не войдёт никто, а без
+        Telegram — просто одной кнопкой меньше, и `/config/` честно отдаёт пустой список
+        платформ.
+        """
+        settings.DEBUG = True
+        settings.QFL_TELEGRAM_CLIENT_ID = ""
+        warnings = [message for message in check_accounts_config(None) if message.is_serious()]
+        assert warnings == []
+        assert TELEGRAM_NOT_CONFIGURED in _ids(check_accounts_config(None))
 
 
 def _ids(messages: list[Any]) -> set[str]:

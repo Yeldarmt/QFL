@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qfl/api/export.dart';
 import 'package:qfl/core/api/api_call.dart';
@@ -99,3 +100,34 @@ final playerPhotosEnabledProvider = Provider<bool>(
 final clubKitImagesEnabledProvider = Provider<bool>(
   (ref) => ref.watch(configProvider).value?.value.clubKitImagesEnabled ?? false,
 );
+
+/// Предлагать ли вход через Telegram на этом устройстве (§4.5, неделя 12).
+///
+/// Решает сервер, а не сборка, и это прямое следствие грабли недели 6
+/// (`sign_in_screen.dart`): серверную переменную сборочный флаг не видит, и
+/// клиент с зашитой кнопкой против сервера без Client ID отправлял бы человека
+/// в ошибку конфигурации по нажатию. Поэтому спрашиваются оба условия — есть
+/// ли у сервера Client ID бота и зарегистрирован ли нативный вход для этой
+/// платформы в BotFather.
+///
+/// Сегодня в списке только Android: для iOS BotFather требует Team ID из
+/// учётки Apple Developer, которой у проекта нет (тот же блокер, из-за
+/// которого с недели 6 нет кнопки Apple). Когда Team ID появится, платформа
+/// добавляется переменной окружения — без релиза приложения.
+///
+/// Конфиг не доехал — кнопки нет: вход по номеру работает всегда, а кнопка,
+/// показанная на догадке, ведёт в отказ.
+final telegramSignInAvailableProvider = Provider<bool>((ref) {
+  final config = ref.watch(configProvider).value?.value;
+  if (config == null || config.telegramClientId.isEmpty) return false;
+
+  // `defaultTargetPlatform`, а не `dart:io`: последний не собирается под web
+  // (та же причина, что в `core/update/update_providers.dart`).
+  final platform = switch (defaultTargetPlatform) {
+    TargetPlatform.android => 'android',
+    TargetPlatform.iOS => 'ios',
+    _ => '',
+  };
+  return platform.isNotEmpty &&
+      config.telegramSignInPlatforms.contains(platform);
+});

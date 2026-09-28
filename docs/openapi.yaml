@@ -122,6 +122,34 @@ paths:
               schema:
                 $ref: '#/components/schemas/ApiError'
           description: ''
+  /api/v1/auth/telegram/:
+    post:
+      operationId: v1_auth_telegram_create
+      description: Вход через Telegram Login (§4.5, механика недели 12).
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TelegramSignIn'
+        required: true
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenPair'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
   /api/v1/config/:
     get:
       operationId: v1_config_retrieve
@@ -219,6 +247,40 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiError'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+  /api/v1/fantasy/club-battle/standings/:
+    get:
+      operationId: v1_fantasy_club_battle_standings_list
+      description: |-
+        Таблица битвы клубов за серию — очки 3-1-0 (неделя 12, `PROPOSALS.md` §1).
+
+        Не листается, в отличие от таблицы лиги: строк здесь столько, сколько клубов в сезоне —
+        шестнадцать, — и курсорная пагинация стоила бы клиенту второй ветки разбора ответа ради
+        страниц, которых не бывает (тот же приём, что у прайс-листа серии и списка лиг).
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ClubBattleRow'
           description: ''
         '401':
           content:
@@ -332,6 +394,11 @@ paths:
         description: Нәтижелер қайтарылатын бастапқы индекс.
         schema:
           type: integer
+      - in: query
+        name: phase
+        schema:
+          type: integer
+        description: Фаза рейтинга; без параметра — за всю серию
       tags:
       - v1
       security:
@@ -692,6 +759,51 @@ paths:
                   $ref: '#/components/schemas/PlayerPrice'
           description: ''
         '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: ''
+  /api/v1/fantasy/rounds/{round}/club-battle/:
+    get:
+      operationId: v1_fantasy_rounds_club_battle_retrieve
+      description: |-
+        Встречи клубов в туре: кто с кем и с каким средним баллом.
+
+        Механики нет в ТЗ — она спроектирована и утверждена заказчиком на неделе 12
+        (`PROPOSALS.md` §1), поэтому пункта спецификации у этой точки нет.
+
+        Тур спрашивается номером, как и всюду в фэнтези: номер — то, что видит пользователь, и
+        внутри серии он однозначен.
+
+        Своя команда не требуется, как и в сводке тура: битва клубов — публичное знание серии, и
+        человеку, открывшему экран до сбора состава, она отвечает встречами и пустым `my_club`.
+        Поэтому команда ищется, а не спрашивается через `own_team`, который её отсутствие считает
+        отказом.
+      parameters:
+      - in: path
+        name: round
+        schema:
+          type: integer
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoundClubBattle'
+          description: ''
+        '401':
           content:
             application/json:
               schema:
@@ -1154,6 +1266,57 @@ paths:
           description: ''
 components:
   schemas:
+    AccountLevel:
+      type: object
+      description: |-
+        Уровень аккаунта и то, чем он подписан в профиле (XP, неделя 12).
+
+        Подпись отдаётся тремя языками, как везде: смена языка в офлайне иначе показала бы
+        старое слово (§3.4). `name` — та же подпись на языке запроса, чтобы клиенту не пришлось
+        повторять выбор поля.
+
+        `next_points_from` пуст на верхней ступени шкалы — законный конец лестницы, а не ошибка:
+        строка профиля показывает уровень без «осталось N».
+
+        Сумма очков едет внутри уровня, а не отдельным полем профиля: она и уровень выводятся из
+        одного запроса и врозь не встречаются, а двумя независимыми полями дали бы клиенту четыре
+        состояния, из которых два невозможны.
+      properties:
+        level:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        name_kk:
+          type: string
+          readOnly: true
+        name_ru:
+          type: string
+          readOnly: true
+        name_en:
+          type: string
+          readOnly: true
+        points_from:
+          type: integer
+          readOnly: true
+        next_points_from:
+          type:
+          - integer
+          - 'null'
+          readOnly: true
+        total_points:
+          type: integer
+          readOnly: true
+      required:
+      - level
+      - name
+      - name_en
+      - name_kk
+      - name_ru
+      - next_points_from
+      - points_from
+      - total_points
     ApiError:
       type: object
       properties:
@@ -1272,6 +1435,106 @@ components:
         * `triple_captain` - Тройной капитан
         * `bench_boost` - Скамейка в дело
         * `wildcard` - Wildcard
+    ClubBattleRow:
+      type: object
+      description: |-
+        Строка таблицы битвы за серию: место, сыграно, В/Н/П, очки.
+
+        Очки — 3-1-0, как в настоящей таблице КПЛ, и подписи к столбцам клиент берёт из ARB:
+        сервер отдаёт числа, а не заголовки (§3.1 — интерфейс переводится, данные нет).
+      properties:
+        club:
+          type: integer
+          readOnly: true
+        place:
+          type: integer
+          readOnly: true
+        played:
+          type: integer
+          readOnly: true
+          description: Состоявшихся встреч; несостоявшиеся по порогу не в счёт.
+        won:
+          type: integer
+          readOnly: true
+        drawn:
+          type: integer
+          readOnly: true
+        lost:
+          type: integer
+          readOnly: true
+        points:
+          type: integer
+          readOnly: true
+        average_total:
+          type: integer
+          readOnly: true
+          description: Сумма средних баллов клуба по состоявшимся встречам — разряд
+            после очков.
+      required:
+      - average_total
+      - club
+      - drawn
+      - lost
+      - place
+      - played
+      - points
+      - won
+    ClubMeeting:
+      type: object
+      description: |-
+        Встреча двух клубов в туре.
+
+        `match` едет с парой, потому что с экрана битвы человек идёт смотреть саму игру: это тот
+        же матч календаря, и искать его клиенту по двум клубам не из чего.
+      properties:
+        match:
+          type: integer
+          readOnly: true
+        home:
+          allOf:
+          - $ref: '#/components/schemas/ClubSide'
+          readOnly: true
+        away:
+          allOf:
+          - $ref: '#/components/schemas/ClubSide'
+          readOnly: true
+        outcome:
+          allOf:
+          - $ref: '#/components/schemas/OutcomeEnum'
+          readOnly: true
+      required:
+      - away
+      - home
+      - match
+      - outcome
+    ClubSide:
+      type: object
+      description: |-
+        Сторона встречи клубов: клуб, его средний балл за тур и сколько человек его дали.
+
+        Клуб — идентификатором, а не вложенным объектом, по тому же решению, что и в паре тура
+        (`RoundFixtureSerializer`, kickoff этапа 1 недели 10): справочник клубов клиент держит
+        целиком и кеширует, а вложенный `TeamShortSerializer` везёт три языка, логотип и четыре
+        цвета — в таблице за серию это шестнадцать лишних копий одного и того же.
+      properties:
+        club:
+          type: integer
+          readOnly: true
+        average:
+          type:
+          - integer
+          - 'null'
+          readOnly: true
+          description: Средний балл болельщиков клуба за тур, округлённый до целого.
+            Пусто — за клуб в туре не играл никто.
+        fans:
+          type: integer
+          readOnly: true
+          description: Сколько болельщиков клуба сыграли в туре.
+      required:
+      - average
+      - club
+      - fans
     Config:
       type: object
       properties:
@@ -1287,6 +1550,12 @@ components:
           type: boolean
         club_kit_images_enabled:
           type: boolean
+        telegram_client_id:
+          type: string
+        telegram_sign_in_platforms:
+          type: array
+          items:
+            type: string
         languages:
           type: array
           items:
@@ -1333,6 +1602,8 @@ components:
       - standing_zones
       - store_url_android
       - store_url_ios
+      - telegram_client_id
+      - telegram_sign_in_platforms
       - timezone
       - tournament
     Device:
@@ -1513,6 +1784,42 @@ components:
         * `second_yellow` - Вторая жёлтая
         * `red_card` - Красная карточка
         * `substitution` - Замена
+    FantasyPhase:
+      type: object
+      description: |-
+        Фаза рейтинга: имя и её края номерами туров.
+
+        Номера, а не идентификаторы туров: подпись фазы в переключателе — это имя месяца, а
+        подсказка под ним — «туры 23–26», то есть ровно те числа, которыми тур зовут везде.
+        Идентификаторы клиенту не нужны ни для чего: фильтр таблицы берёт `id` самой фазы.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        name_kk:
+          type: string
+          maxLength: 200
+        name_ru:
+          type: string
+          maxLength: 200
+        name_en:
+          type: string
+          maxLength: 200
+        first_round:
+          type: integer
+          readOnly: true
+        last_round:
+          type: integer
+          readOnly: true
+      required:
+      - first_round
+      - id
+      - last_round
+      - name
+      - name_ru
     FantasyRoundShort:
       type: object
       description: 'Тур серии там, где он вложен: номер, дедлайн, статус очков и пары
@@ -1626,6 +1933,11 @@ components:
           items:
             $ref: '#/components/schemas/FantasyRoundShort'
           readOnly: true
+        phases:
+          type: array
+          items:
+            $ref: '#/components/schemas/FantasyPhase'
+          readOnly: true
       required:
       - budget
       - current_round
@@ -1634,6 +1946,7 @@ components:
       - injuries_supported
       - name
       - name_ru
+      - phases
       - rounds
       - season
       - start_round
@@ -2150,7 +2463,7 @@ components:
     Me:
       type: object
       description: |-
-        Профиль: имя, любимый клуб, язык (§4.5).
+        Профиль: имя, любимый клуб, язык (§4.5) и уровень аккаунта (неделя 12).
 
         Телефон и почта только на чтение: они — способ входа, а не поле анкеты, и менять их
         правкой профиля нельзя, иначе владение новым номером никем не проверяется.
@@ -2177,9 +2490,15 @@ components:
           - 'null'
         language:
           $ref: '#/components/schemas/LanguageEnum'
+        level:
+          oneOf:
+          - $ref: '#/components/schemas/AccountLevel'
+          - type: 'null'
+          readOnly: true
       required:
       - email
       - id
+      - level
       - phone
     MyTeam:
       type: object
@@ -2297,6 +2616,20 @@ components:
       - transfer_baseline
     NullEnum:
       type: 'null'
+    OutcomeEnum:
+      enum:
+      - upcoming
+      - skipped
+      - home
+      - away
+      - draw
+      type: string
+      description: |-
+        * `upcoming` - Впереди
+        * `skipped` - Не состоялась
+        * `home` - Победа хозяев
+        * `away` - Победа гостей
+        * `draw` - Ничья
     PaginatedLeagueStandingList:
       type: object
       required:
@@ -2367,7 +2700,7 @@ components:
     PatchedMe:
       type: object
       description: |-
-        Профиль: имя, любимый клуб, язык (§4.5).
+        Профиль: имя, любимый клуб, язык (§4.5) и уровень аккаунта (неделя 12).
 
         Телефон и почта только на чтение: они — способ входа, а не поле анкеты, и менять их
         правкой профиля нельзя, иначе владение новым номером никем не проверяется.
@@ -2394,6 +2727,11 @@ components:
           - 'null'
         language:
           $ref: '#/components/schemas/LanguageEnum'
+        level:
+          oneOf:
+          - $ref: '#/components/schemas/AccountLevel'
+          - type: 'null'
+          readOnly: true
     PatchedTeamProfile:
       type: object
       description: |-
@@ -2972,6 +3310,36 @@ components:
       - last_kickoff_at
       - matches
       - round
+    RoundClubBattle:
+      type: object
+      description: |-
+        Встречи клубов в туре — верх экрана битвы (неделя 12).
+
+        Тур номером, а не вложенным объектом: его пары клиент уже получил вместе с серией, и
+        второй их копии экран не просил (та же граница, что у `RoundSummarySerializer`).
+      properties:
+        round:
+          type: integer
+          readOnly: true
+        my_club:
+          type:
+          - integer
+          - 'null'
+          readOnly: true
+        threshold:
+          type: integer
+          readOnly: true
+          description: Сколько сыгравших болельщиков нужно клубу, чтобы встреча состоялась.
+        meetings:
+          type: array
+          items:
+            $ref: '#/components/schemas/ClubMeeting'
+          readOnly: true
+      required:
+      - meetings
+      - my_club
+      - round
+      - threshold
     RoundFixture:
       type: object
       description: |-
@@ -3611,6 +3979,17 @@ components:
       - logo_url
       - name
       - name_ru
+    TelegramSignIn:
+      type: object
+      description: 'Вход через Telegram: ID-токен, полученный приложением от нативного
+        SDK.'
+      properties:
+        id_token:
+          type: string
+          description: ID-токен Telegram Login. Проверяется по публичным ключам Telegram.
+          maxLength: 8192
+      required:
+      - id_token
     TokenPair:
       type: object
       description: Пара токенов. `access` живёт минуты, `refresh` — месяцы (см. `SIMPLE_JWT`).

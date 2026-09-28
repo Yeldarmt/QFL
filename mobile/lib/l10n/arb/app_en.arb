@@ -172,6 +172,10 @@
   "errorSmsQuotaExceeded": "Too many code requests. Try again later",
   "errorCodeExpired": "The code has expired. Request a new one",
   "errorCodeInvalid": "The code didn’t match",
+  "signInOr": "or",
+  "signInWithTelegram": "Sign in with Telegram",
+  "signInTelegramFailed": "Telegram sign-in failed. Try again or use your phone number",
+  "errorTelegramTokenInvalid": "Telegram sign-in failed",
   "errorAppleTokenInvalid": "Apple sign-in failed",
   "errorThrottled": "Too many requests. Try again later",
   "errorRetryAfterSeconds": "Wait {seconds}s.",
@@ -714,6 +718,22 @@
       }
     }
   },
+  "leaguePhaseWholeSeries": "Whole series",
+  "@leaguePhaseWholeSeries": {
+    "description": "Первая позиция переключателя фаз в таблице лиги: таблица за всю серию. На сервере это не фаза, а отсутствие фильтра, поэтому и подпись своя, а не имя записи из базы."
+  },
+  "leaguePhaseRounds": "rounds {first}–{last}",
+  "@leaguePhaseRounds": {
+    "description": "Края фазы номерами туров — подсказка под именем месяца. Фаза из одного тура тоже печатается диапазоном: «туры 23–23» честнее, чем отдельная форма ради одного случая.",
+    "placeholders": {
+      "first": {
+        "type": "int"
+      },
+      "last": {
+        "type": "int"
+      }
+    }
+  },
   "leagueMyPlace": "place {place}",
   "@leagueMyPlace": {
     "description": "Место команды пользователя в этой лиге — считается по сумме очков за серию (§4.4).",
@@ -1091,5 +1111,24 @@
   "fantasyHomePickTeam": "Pick team",
   "fantasyHomeRecap": "Round recap",
   "fantasyHomeMore": "More",
-  "fantasyMyTeamTitle": "My team"
+  "fantasyMyTeamTitle": "My team",
+  "clubBattleTitle": "Club battle",
+  "clubBattleEntryBody": "Your club meets its rival on the KPL calendar",
+  "clubBattleMyMeeting": "My club's meeting",
+  "clubBattleOtherMeetings": "Other meetings of the round",
+  "clubBattleRoundMeetings": "Meetings of the round",
+  "clubBattleTable": "Series table",
+  "clubBattleFans": "{count,plural,one{{count} fan}other{{count} fans}}",
+  "clubBattleSkipped": "No meeting: a club needs at least {threshold,plural,one{{threshold} fan}other{{threshold} fans}} who played",
+  "clubBattleUpcoming": "The round has not been played yet",
+  "clubBattleOpenMatch": "Open the match",
+  "clubBattleClubIdle": "{club} does not play in this round",
+  "clubBattleEmptyTitle": "No meetings this round",
+  "clubBattleEmptyBody": "Clubs do not meet in this round. Pick another round.",
+  "clubBattleNoClubTitle": "No favourite club",
+  "clubBattleNoClubBody": "Pick a club in your profile and you will play for it against other clubs' fans.",
+  "clubBattleNoClubAction": "Pick a club",
+  "profileLevelPoints": "{points,plural,one{{points} point}other{{points} points}}",
+  "profileLevelToNext": "{remaining,plural,one{{remaining} point}other{{remaining} points}} to the next level",
+  "profileLevelTop": "Top level"
 }
