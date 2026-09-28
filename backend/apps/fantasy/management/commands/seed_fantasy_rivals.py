@@ -20,9 +20,12 @@
 Что команда МЕНЯЕТ в базе, кроме добавленного:
 - дедлайны туров, отданных под «уже сыграно» (`--scored-rounds` > 1). Возврат к расписанию —
   `python manage.py setup_fantasy_rounds <series_id>`;
-- любимый клуб у пользователей, у которых он не выбран, — только у заведённых этой командой.
+- любимый клуб у пользователей, у которых он не выбран, — только у заведённых этой командой;
+- под `--freeze-fans` — дату создания ВСЕХ команд серии, включая живой тестовый аккаунт
+  (`_freeze_fans`): без этого продуктовая заморозка считает их отсутствовавшими на дедлайне.
 
-Чужие команды и составы живых пользователей не трогаются никогда.
+Составы живых пользователей не пишутся никогда. Чужие команды не трогаются, кроме этой
+единственной оговорки — состаривание даты создания под явным флагом, ничего в самом составе.
 
 Именно из-за первого пункта команда **не работает вне `DEBUG`** (`_refuse_outside_debug`):
 сдвинутый дедлайн и пересчёт по нему в боевой базе — это чужие очки, посчитанные не по тому
@@ -42,8 +45,10 @@ from django.db.models import Count
 
 from apps.accounts.models import User
 from apps.catalog.models import Player
+from apps.fantasy.battle import round_battle
 from apps.fantasy.leagues import (
     MINI_LEAGUE_LIMIT,
+    freeze_fan_clubs,
     generate_invite_code,
 )
 from apps.fantasy.lineup import (
@@ -66,12 +71,29 @@ from apps.fantasy.recalculation import RoundRecalculation, recalculate_round
 from apps.fantasy.schedule import DEADLINE_LEAD
 from apps.fantasy.scoring import SeriesPlayer, series_players
 from apps.matches.models import Match
+from apps.standings.models import Standing
 
 # Телефоны соперников берутся из отдельного блока, который живым тестовым аккаунтам не
 # принадлежит: +7 708 000 0NNN. По нему же они и находятся при повторном запуске — то есть
 # идемпотентность держится ключом, а не порядком строк в таблице. Три знака под номер, чтобы
 # сотый сосед (предел мини-лиги, §4.4) остался номером той же длины, а не стал длиннее всех.
 RIVAL_PHONE_PREFIX = "+77080000"
+
+# Сколько болельщиков достаётся клубу по его месту в таблице сезона — от лидера к аутсайдеру.
+#
+# Ровной раскладки (по кругу, всем поровну) битве клубов не хватает: тридцать соперников на
+# шестнадцать клубов дают по два болельщика, а порог участия — пять (`min_fans_per_club`), и
+# на стенде не состоялась бы НИ ОДНА встреча. На этапе 3 недели 12 порог из-за этого временно
+# опускали до двух, то есть правили продукт под фикстуру.
+#
+# Убывание привязано к таблице, а не к номеру клуба: у лидера болельщиков больше — это
+# единственная форма неравенства, которую человек на демо прочитает как правдоподобную, а не
+# как случайность генератора.
+#
+# **Хвост таблицы порога не добирает намеренно.** Два последних клуба остаются ниже пяти,
+# поэтому экран битвы показывает обе ветки сразу — встречу со счётом и встречу
+# «не состоялась». Стенд, где все встречи посчитаны, спрятал бы половину механики.
+FANS_BY_POSITION: tuple[int, ...] = (8, 7, 7, 6, 6, 6, 5, 5, 5, 5, 5, 5, 5, 5, 3, 2)
 
 # Стартовая одиннадцатка соперника: 1-4-4-2 из пятнадцати. Схема проверяется
 # `formation_is_valid`, здесь только порядок, в котором линии разбираются на старт и скамейку.
@@ -94,6 +116,7 @@ class Squad:
     starters: list[int]
     bench: list[int]
     captain_id: int
+    vice_captain_id: int
     price: Decimal
 
 
@@ -105,11 +128,14 @@ class Command(BaseCommand):
         parser.add_argument(
             "--rivals",
             type=int,
-            default=30,
+            default=sum(FANS_BY_POSITION),
             help=(
-                "Сколько соперников держать в серии. По умолчанию 30 — на десять строк больше "
-                f"страницы таблицы (20), то есть листание видно. Для отказа league_full нужно "
-                f"{MINI_LEAGUE_LIMIT} вместе с --full-league."
+                f"Сколько соперников держать в серии. По умолчанию {sum(FANS_BY_POSITION)} — "
+                "столько нужно, чтобы клубы набрали порог участия во встрече "
+                "(FANS_BY_POSITION); заодно таблица выходит длиннее страницы (20) и листание "
+                f"видно. Для отказа league_full нужно {MINI_LEAGUE_LIMIT} вместе с "
+                "--full-league. Меньшее число раздаётся сверху таблицы вниз: хвост останется "
+                "без болельщиков, и его встречи не состоятся."
             ),
         )
         parser.add_argument(
@@ -124,12 +150,24 @@ class Command(BaseCommand):
         parser.add_argument(
             "--played-round",
             type=int,
+            nargs="+",
             default=None,
             help=(
-                "Календарный тур с сыгранными матчами, который заводится в серию как уже "
-                "сыгранный. Без него посчитанным становится ПОСЛЕДНИЙ тур серии — то есть "
+                "Календарные туры с сыгранными матчами, которые заводятся в серию как уже "
+                "сыгранные. Без них посчитанным становится ПОСЛЕДНИЙ тур серии — то есть "
                 "будущее съедается прошлым, и на стенде не остаётся ближайших матчей. На "
-                "стенде недели 11 это тур 2 (раньше заводился руками)."
+                "стенде недели 12 это туры 1 и 2: второй посчитанный тур нужен фазам и "
+                "уровням — по одному туру не видно ни изменения места, ни движения по шкале."
+            ),
+        )
+        parser.add_argument(
+            "--freeze-fans",
+            action="store_true",
+            help=(
+                "Записать снимок «за какой клуб человек болел в туре» по посчитанным турам — "
+                "без него экран битвы пуст. Шаг отдельный и явный, потому что единственный "
+                "трогает команды, которые эта команда не заводила (в том числе живой тестовый "
+                "аккаунт): им состаривается дата создания до дедлайна."
             ),
         )
         parser.add_argument(
@@ -158,10 +196,12 @@ class Command(BaseCommand):
         with transaction.atomic():
             teams = self._rivals(series, wanted)
             self._favorites(series, teams)
-            if options["played_round"] is not None:
-                self._adopt_played_round(series, options["played_round"])
+            for number in options["played_round"] or []:
+                self._adopt_played_round(series, number)
             rounds = self._scored_rounds(series, options["scored_rounds"])
             written = self._squads(teams, rounds, roster, series.budget)
+            if options["freeze_fans"]:
+                self._freeze_fans(series, rounds)
             leagues = self._mini_leagues(series, teams, full=options["full_league"])
 
         # Пересчёт — вне транзакции соперников: он сам транзакционен по туру, и держать
@@ -172,6 +212,9 @@ class Command(BaseCommand):
                 f"  тур {fantasy_round.round}: начислений {outcome.entries}, "
                 f"итог изменился у {len(outcome.changed)} команд, статус {outcome.status}"
             )
+
+        if options["freeze_fans"]:
+            self._battle_report(series, rounds)
 
         self._report(series, teams, rounds, written, leagues)
 
@@ -222,6 +265,49 @@ class Command(BaseCommand):
             f"  тур {number} заведён в серию как сыгранный: {len(matches)} матчей, "
             f"дедлайн {deadline:%Y-%m-%d %H:%M}"
         )
+
+    def _freeze_fans(self, series: FantasySeries, rounds: list[FantasyRound]) -> None:
+        """Снимок принадлежности болельщиков по посчитанным турам — продуктовой заморозкой.
+
+        Своей записи в `FantasyRoundFan` здесь нет намеренно: правило «кто считается
+        болельщиком тура» живёт в `leagues.freeze_fan_clubs`, и второй его экземпляр в
+        фикстуре разошёлся бы с боем при первой же правке. Команде остаётся убрать
+        единственное, что мешает продуктовой заморозке отработать на стенде.
+
+        Мешает дата создания: заморозка берёт команды, существовавшие НА ДЕДЛАЙНЕ
+        (`created_at__lte`), а стенд заводит их сегодня при дедлайне посчитанного тура в
+        прошлом — то есть снимок выходил пустым, и экран битвы не показывал ничего. На этапе 3
+        недели 12 тридцать одну строку снимка из-за этого дописывали руками, и переживало это
+        ровно до следующей пересборки.
+
+        Состариваются команды ВСЕЙ серии, а не только заведённые этой командой, — иначе в
+        битве не будет «моего клуба»: после дедлайна он берётся из снимка, а живой тестовый
+        аккаунт свою команду завёл сегодня. Гарантия «чужие составы не трогаются» при этом
+        держится: правится дата создания и пишется снимок, состав живой команды остаётся
+        какой был. Ради этой единственной строчки шаг и сделан отдельным флагом.
+        """
+        if not rounds:
+            raise CommandError(
+                "Снимок болельщиков не по чему писать: посчитанных туров нет. "
+                "Уберите --freeze-fans или увеличьте --scored-rounds."
+            )
+        earliest = min(fantasy_round.deadline_at for fantasy_round in rounds)
+        born = earliest - timedelta(days=1)
+        aged = FantasyTeam.objects.filter(series=series, created_at__gt=born).update(
+            created_at=born
+        )
+        if aged:
+            self.stdout.write(
+                self.style.WARNING(
+                    f"  командам серии состарена дата создания до {born:%Y-%m-%d %H:%M}: {aged} "
+                    "шт. — без этого заморозка считает, что на дедлайне их ещё не было"
+                )
+            )
+        for fantasy_round in rounds:
+            self.stdout.write(
+                f"  тур {fantasy_round.round}: снимок болельщиков — "
+                f"{freeze_fan_clubs(fantasy_round)} команд"
+            )
 
     def _recalculate(self, fantasy_round: FantasyRound) -> RoundRecalculation:
         """Пересчёт тура, в том числе зафиксированного.
@@ -302,23 +388,40 @@ class Command(BaseCommand):
         return teams
 
     def _favorites(self, series: FantasySeries, teams: list[FantasyTeam]) -> None:
-        """Разложить любимые клубы по соперникам — чтобы клубная лига была не из одного.
+        """Разложить любимые клубы по соперникам — неравномерно, по месту клуба в таблице.
 
         Клубы берутся из календаря серии, а не из справочника: `Team` переживает вылет из
         лиги, и фанат клуба, который в этом сезоне не играет, попал бы в клубную лигу, для
         которой `setup_fantasy_leagues` лиги не заводил.
 
+        Раскладка идёт по норме `FANS_BY_POSITION` сверху таблицы вниз, а не по кругу: ровная
+        оставляла клубам по два болельщика при пороге участия пять, и битва клубов на стенде
+        была пуста целиком (этап 7 недели 12). Соперников меньше нормы — хвост таблицы
+        остаётся без болельщиков, и это честный исход: встречи внизу не состоятся, что экран и
+        обязан показать.
+
         Уже выбранный клуб не переписывается — иначе повторный запуск переселял бы
-        болельщиков, а с ними и состав клубных лиг.
+        болельщиков, а с ними и состав клубных лиг. Поэтому норма считается как НЕДОБОР: то,
+        сколько клубу не хватает поверх уже объявленных за него болельщиков.
         """
         club_ids = _series_clubs(series)
         if not club_ids:
             return
 
-        for index, team in enumerate(teams):
-            if team.user.favorite_team_id is None:
-                team.user.favorite_team_id = club_ids[index % len(club_ids)]
-                team.user.save(update_fields=["favorite_team"])
+        targets = _fan_targets(series, club_ids)
+        assigned = Counter(
+            team.user.favorite_team_id for team in teams if team.user.favorite_team_id is not None
+        )
+        queue = [
+            club_id
+            for club_id, target in targets.items()
+            for _ in range(max(0, target - assigned[club_id]))
+        ]
+
+        homeless = (team for team in teams if team.user.favorite_team_id is None)
+        for team, club_id in zip(homeless, queue, strict=False):
+            team.user.favorite_team_id = club_id
+            team.user.save(update_fields=["favorite_team"])
 
     def _scored_rounds(self, series: FantasySeries, wanted: int) -> list[FantasyRound]:
         """Туры серии, у которых есть сыгранные матчи, — [wanted] штук по порядку дедлайнов.
@@ -434,7 +537,7 @@ class Command(BaseCommand):
                             player_id=player_id,
                             is_starter=True,
                             is_captain=player_id == squad.captain_id,
-                            is_vice_captain=player_id == squad.starters[0],
+                            is_vice_captain=player_id == squad.vice_captain_id,
                         )
                         for player_id in squad.starters
                     ]
@@ -492,6 +595,35 @@ class Command(BaseCommand):
         )
         return league
 
+    def _battle_report(self, series: FantasySeries, rounds: list[FantasyRound]) -> None:
+        """Что получилось у битвы клубов — тем же расчётом, каким её увидит экран.
+
+        Считается ПОСЛЕ пересчёта и продуктовой `battle.round_battle`, а не собственной
+        арифметикой по снимку: в порог идут только болельщики С ИТОГОМ тура, и своя оценка
+        разошлась бы с экраном ровно там, где стенд и должен предупреждать. Раскладка
+        болельщиков задаётся нормой, а сойдётся ли она с порогом — зависит от того, сколько
+        соперников заказано, поэтому число встреч со счётом человек обязан увидеть в выводе,
+        а не на экране через десять минут.
+        """
+        counted = 0
+        for fantasy_round in rounds:
+            meetings = round_battle(fantasy_round).meetings
+            played = sum(1 for meeting in meetings if meeting.played)
+            counted += played
+            line = (
+                f"  тур {fantasy_round.round}: встреч со счётом {played}, "
+                f"не состоялось {len(meetings) - played} (порог {series.min_fans_per_club})"
+            )
+            self.stdout.write(line if played else self.style.WARNING(line))
+        if not counted:
+            self.stdout.write(
+                self.style.WARNING(
+                    "  экран битвы будет пуст: болельщиков не хватило ни одному клубу. "
+                    f"Соперников нужно около {sum(FANS_BY_POSITION)} (--rivals) либо порог "
+                    "ниже (FantasySeries.min_fans_per_club в админке)."
+                )
+            )
+
     def _report(
         self,
         series: FantasySeries,
@@ -531,6 +663,28 @@ def _series_clubs(series: FantasySeries) -> list[int]:
     home = set(matches.values_list("home_team_id", flat=True))
     away = set(matches.values_list("away_team_id", flat=True))
     return sorted(home | away)
+
+
+def _fan_targets(series: FantasySeries, club_ids: list[int]) -> dict[int, int]:
+    """Сколько болельщиков положено каждому клубу — в порядке мест в таблице сезона.
+
+    Клуб без строки в таблице встаёт в хвост: таблица наполняется сыгранными турами, и на
+    свежей базе её может не быть вовсе — тогда порядок вырождается в порядок календаря, а
+    раскладка остаётся неравномерной, просто без смысла «лидер популярнее».
+    """
+    ranked = list(
+        Standing.objects.filter(
+            tournament=series.tournament, season=series.season, team_id__in=club_ids
+        )
+        .order_by("position")
+        .values_list("team_id", flat=True)
+    )
+    tail = [club_id for club_id in club_ids if club_id not in set(ranked)]
+    last = FANS_BY_POSITION[-1]
+    return {
+        club_id: FANS_BY_POSITION[index] if index < len(FANS_BY_POSITION) else last
+        for index, club_id in enumerate(ranked + tail)
+    }
 
 
 def _has_played_matches(fantasy_round: FantasyRound) -> bool:
@@ -627,8 +781,22 @@ def _build_squad(roster: dict[int, SeriesPlayer], budget: Decimal, *, seed: int)
     _assert_legal(starters, bench, roster, price, budget)
     # Капитан — самый дорогой в старте: он и в жизни выбирается так, а очки капитана
     # удваиваются, то есть разброс сумм между соперниками от этого только честнее.
-    captain_id = max(starters, key=lambda player_id: (roster[player_id].price, player_id))
-    return Squad(starters=starters, bench=bench, captain_id=captain_id, price=price)
+    #
+    # Вице — следующий по цене, а НЕ первый в списке старта: первым бывает и сам капитан
+    # (вратарь дороже всех — состояние редкое, но законное), и тогда одна строка состава
+    # получала обе повязки, а констрейнт `fantasysquad_captain_is_not_vice` ронял всю
+    # раскладку стенда. При тридцати соперниках это не встречалось ни разу, при восьмидесяти
+    # пяти встретилось на третьем (этап 7 недели 12).
+    by_price = sorted(starters, key=lambda player_id: (roster[player_id].price, player_id))
+    captain_id = by_price[-1]
+    vice_captain_id = by_price[-2]
+    return Squad(
+        starters=starters,
+        bench=bench,
+        captain_id=captain_id,
+        vice_captain_id=vice_captain_id,
+        price=price,
+    )
 
 
 def _clubs_of(squad: list[int], roster: dict[int, SeriesPlayer]) -> Counter[int]:

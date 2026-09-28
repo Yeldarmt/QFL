@@ -10,13 +10,14 @@
 несуществующей фазе виден только ответом целиком.
 """
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 import pytest
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.test import Client
 from django.utils import timezone
 from rest_framework_simplejwt.tokens import AccessToken
@@ -440,3 +441,79 @@ def test_setup_command_does_not_move_the_borders_of_a_started_phase(
     assert narrow.last_round_id == opening.pk
     assert narrow.name_ru == "Қаңтар"
     assert same_month.pk != narrow.last_round_id
+
+
+@pytest.mark.django_db
+def test_setup_command_refuses_to_cover_a_hand_made_phase(active_series: FantasySeries) -> None:
+    """Расчётная фаза не ложится поверх заведённой руками — и не пишет ничего до отказа.
+
+    `update_or_create` идёт мимо `clean()`, то есть мимо `_assert_no_overlap`, и на стенде
+    недели 12 расчётная «Апрель (туры 1–2)» легла поверх ручной «Апрель (2–2)»: переключатель
+    показал два апреля подряд, а тур 2 попал в обе таблицы. Тур в двух фазах считается дважды,
+    и отличить это от замысла не может никто.
+    """
+    now = timezone.now()
+    first = FantasyRound.objects.create(
+        series=active_series,
+        round=1,
+        deadline_at=now - timedelta(days=10),
+        status=FantasyRound.Status.UPCOMING,
+    )
+    last = FantasyRound.objects.create(
+        series=active_series,
+        round=2,
+        deadline_at=now - timedelta(days=5),
+        status=FantasyRound.Status.UPCOMING,
+    )
+    hand_made = phase(active_series, "Апрель", last, last)
+
+    with pytest.raises(CommandError, match="считается дважды"):
+        call_command("setup_fantasy_phases", active_series.pk)
+
+    assert list(FantasyPhase.objects.filter(series=active_series)) == [hand_made], (
+        "до отказа не записано ничего"
+    )
+    assert FantasyPhase.objects.filter(series=active_series, first_round=first).count() == 0
+
+
+@pytest.mark.django_db
+def test_setup_command_recalculates_its_own_unstarted_phase_after_a_reschedule(
+    active_series: FantasySeries,
+) -> None:
+    """Регрессия pro-review этапа 7: перенос тура не должен спорить сам с собой.
+
+    Фаза, которую прошлый прогон завёл АВТОМАТИЧЕСКИ, не «заведена руками» — её
+    `first_round` совпадает с плановой группой, и цикл ниже её же и перепишет. Старая
+    проверка исключала такую фазу из overlap только для группы С ЕЁ ЖЕ `first_round`
+    (`.exclude(first_round=first)`), и падала на СОСЕДНЕЙ группе, в которую после переноса
+    попал её `last_round`, — то есть ровно на том пересчёте, ради которого команду и
+    перезапускают («календарь переносят, туры уезжают в соседний месяц», docstring файла).
+    """
+    make_aware = timezone.make_aware
+    round1 = FantasyRound.objects.create(
+        series=active_series,
+        round=1,
+        deadline_at=make_aware(datetime(2026, 3, 10, 12, 0)),
+        status=FantasyRound.Status.UPCOMING,
+    )
+    round2 = FantasyRound.objects.create(
+        series=active_series,
+        round=2,
+        deadline_at=make_aware(datetime(2026, 3, 20, 12, 0)),
+        status=FantasyRound.Status.UPCOMING,
+    )
+
+    call_command("setup_fantasy_phases", active_series.pk)
+    march = FantasyPhase.objects.get(series=active_series, first_round=round1)
+    assert march.last_round_id == round2.pk, "первый прогон свёл оба тура в один март"
+
+    # Матч тура 2 переносится в апрель — дедлайн уезжает в соседний месяц, как в жизни.
+    round2.deadline_at = make_aware(datetime(2026, 4, 5, 12, 0))
+    round2.save(update_fields=["deadline_at"])
+
+    call_command("setup_fantasy_phases", active_series.pk)  # не должно падать
+
+    march.refresh_from_db()
+    assert march.last_round_id == round1.pk, "март сузился до одного тура своим же прогоном"
+    april = FantasyPhase.objects.get(series=active_series, first_round=round2)
+    assert april.last_round_id == round2.pk, "апрель заведён для перенесённого тура"

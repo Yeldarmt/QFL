@@ -39,12 +39,18 @@ seed-kit-images: ## Разложить формы клубов для стенд
 # Стенд фэнтези целиком, одной командой. Медиа НЕ трогается: фото, логотипы и формы собраны
 # вручную и лежат вне git — `seed-mock-media` их затирает (грабля недели 10). Серия задаётся
 # переменной: SERIES=2 make seed-stand.
+#
+# Два сыгранных тура, а не один (неделя 12): по одному туру не видно ни изменения места в
+# таблице, ни движения по шкале уровней, а битве клубов нужен снимок болельщиков — его пишет
+# `--freeze-fans` продуктовой заморозкой. Фазы раскладываются после туров: они группируют
+# туры серии по месяцу дедлайна, то есть до `setup_fantasy_rounds` группировать нечего.
 SERIES ?= 1
-seed-stand: ## Разложить стенд фэнтези заново: календарь к «сейчас», цены, соперники, сыгранный тур
+seed-stand: ## Разложить стенд фэнтези заново: календарь к «сейчас», цены, соперники, два сыгранных тура, болельщики, фазы, уровни
 	$(BACKEND) python manage.py seed_mock --fresh
 	$(BACKEND) python manage.py setup_fantasy_rounds $(SERIES)
 	$(BACKEND) python manage.py seed_fantasy_prices $(SERIES)
-	$(BACKEND) python manage.py seed_fantasy_rivals $(SERIES) --played-round 2 --scored-rounds 1
+	$(BACKEND) python manage.py seed_fantasy_rivals $(SERIES) --played-round 1 2 --scored-rounds 2 --freeze-fans
+	$(BACKEND) python manage.py setup_fantasy_phases $(SERIES)
 	$(BACKEND) python manage.py setup_fantasy_levels
 
 schedule: ## Создать/обновить расписание задач ingest в БД (§6.4), идемпотентно

@@ -81,6 +81,8 @@ class Command(BaseCommand):
             )
             return
 
+        self._assert_no_manual_overlap(series, planned, started)
+
         touched: set[int] = set()
         for (year, month), rounds in planned:
             name_kk, name_ru, name_en = MONTH_NAMES[month - 1]
@@ -125,3 +127,68 @@ class Command(BaseCommand):
                 "Дальше границы правятся в админке без релиза."
             )
         )
+
+    def _assert_no_manual_overlap(
+        self,
+        series: FantasySeries,
+        planned: list[tuple[tuple[int, int], list[FantasyRound]]],
+        started: set[int],
+    ) -> None:
+        """Не дать расчёту лечь поверх фазы, заведённой руками, — до первой записи.
+
+        Наложения окон запрещены (`FantasyPhase._assert_no_overlap`): тур, попавший в две
+        фазы, считается дважды, и отличить это от замысла не может никто. Но проверка живёт в
+        `clean()`, а команда пишет `update_or_create`, то есть мимо неё — на стенде недели 12
+        так и вышло: поверх ручной «Апрель (2–2)» легла расчётная «Апрель (1–2)», и
+        переключатель показал два апреля подряд.
+
+        Проверка идёт ПЕРЕД циклом, а не внутри: отказ на третьем месяце оставил бы два
+        первых уже записанными, то есть серию в состоянии, которого не хотел никто.
+
+        Отказ, а не тихая правка чужих границ: фазу, заведённую руками, человек заводил
+        зачем-то, и снести её молча команда не вправе (§11).
+
+        **«Манёвр»** — не любая существующая фаза, а только та, которую этот прогон не
+        перепишет сам. Не начавшаяся фаза, чей `first_round` совпал с первым туром КАКОЙ-ТО
+        из запланированных групп, будет переписана циклом ниже (`update_or_create` ключуется
+        по нему) — и не важно, в какой группе она сейчас пересекается: к концу прогона её
+        окно станет ровно окном этой группы. Считать её конфликтом означало бы, что перенос
+        матча в соседний месяц — «календарь переносят, туры уезжают в соседний месяц» — не
+        может пересчитаться, потому что фаза перенесённого тура конфликтует САМА С СОБОЙ
+        вчерашней. Найдено ревью этапа 7: авто-фаза «Апрель» (туры 1–2), созданная прошлым
+        прогоном, при переносе тура 2 в май раскладывается на «Апрель» [1] и «Май» [2] —
+        старое `exclude(first_round=first)` исключало её только из проверки «Апрель», и
+        группа «Май» падала на пересечении со своим же прошлым состоянием, называя его
+        «заведённым отдельно».
+        """
+        recalculated = set(
+            FantasyPhase.objects.filter(
+                series=series,
+                first_round_id__in=[rounds[0].pk for _, rounds in planned],
+            )
+            .exclude(pk__in=started)
+            .values_list("pk", flat=True)
+        )
+        for _, rounds in planned:
+            first, last = rounds[0], rounds[-1]
+            existing = FantasyPhase.objects.filter(series=series, first_round=first).first()
+            if existing is not None and existing.pk in started:
+                continue
+            overlapping = (
+                FantasyPhase.objects.filter(series=series)
+                .exclude(pk__in=recalculated)
+                .filter(
+                    first_round__deadline_at__lte=last.deadline_at,
+                    last_round__deadline_at__gte=first.deadline_at,
+                )
+                .select_related("first_round", "last_round")
+                .first()
+            )
+            if overlapping is not None:
+                raise CommandError(
+                    f"Расчётная фаза туров {first.round}–{last.round} накрывает фазу "
+                    f"«{overlapping.name_ru}» (туры {overlapping.first_round.round}–"
+                    f"{overlapping.last_round.round}), заведённую отдельно. Тур в двух фазах "
+                    "считается дважды. Поправьте её границы в админке или удалите — и "
+                    "запустите команду снова."
+                )

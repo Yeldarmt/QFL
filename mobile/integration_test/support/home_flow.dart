@@ -54,12 +54,3 @@ Future<void> openTransfers(WidgetTester tester, AppL10n l10n) async {
     what: 'поле на экране трансферов',
   );
 }
-
-/// Возвращается назад по стрелке в шапке.
-///
-/// По иконке, а не по системной кнопке: `flutter drive` на Android обходит
-/// системную навигацию, и жест «назад» до приложения не доходит.
-Future<void> goBack(WidgetTester tester) async {
-  await tester.tap(find.byType(BackButton).first);
-  await tester.pump(tick);
-}
