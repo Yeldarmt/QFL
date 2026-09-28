@@ -115,8 +115,9 @@ class _PhoneStepState extends ConsumerState<_PhoneStep> {
           // (`apps/accounts/phone.py`), и вторая проверка здесь отказывала бы
           // абоненту нового операторского кода раньше, чем до него дойдёт
           // нормализация. Пустое поле — не про формат: отправлять нечего.
-          onPressed:
-              state.isBusy || _phone.text.trim().isEmpty ? null : _submit,
+          onPressed: state.isBusy || _phone.text.trim().isEmpty
+              ? null
+              : _submit,
           child: Text(l10n.signInRequestCode),
         ),
         if (ref.watch(telegramSignInAvailableProvider)) const _TelegramStep(),
@@ -209,7 +210,9 @@ class _CodeStepState extends ConsumerState<_CodeStep> {
 
   Future<void> _submit() async {
     if (_code.text.isEmpty) return;
-    final signedIn = await ref.read(signInProvider.notifier).submitCode(
+    final signedIn = await ref
+        .read(signInProvider.notifier)
+        .submitCode(
           _code.text,
         );
     // Поле НЕ очищается при отказе: человек видит, что именно он набрал, и
@@ -329,16 +332,24 @@ class _TelegramStep extends ConsumerWidget {
         ),
         const SizedBox(height: AppSpacing.md),
         if (state.telegramFailed) _FailureLine(l10n.signInTelegramFailed),
-        OutlinedButton(
+        OutlinedButton.icon(
           onPressed: state.isBusy ? null : () => _signIn(context, ref),
-          child: Text(l10n.signInWithTelegram),
+          // Значок из шрифта Material Icons, а не картинка: это
+          // лицензированный Google глиф Telegram, уже встроенный в шрифт,
+          // которым нарисованы все остальные иконки приложения, — не логотип,
+          // скачанный со стороннего сайта, и §11 (свои ассеты чужих сервисов
+          // в репозиторий не класть) здесь ни при чём. Тот же приём, что и в
+          // `ExternalLinkButton`.
+          icon: const Icon(Icons.telegram, size: AppSpacing.lg),
+          label: Text(l10n.signInWithTelegram),
         ),
       ],
     );
   }
 
   Future<void> _signIn(BuildContext context, WidgetRef ref) async {
-    final signedIn = await ref.read(signInProvider.notifier)
+    final signedIn = await ref
+        .read(signInProvider.notifier)
         .signInWithTelegram();
     // Экран закрывается тем же `pop`, что и после кода из SMS: он открыт
     // поверх таба, и человек возвращается туда, откуда пришёл.
@@ -362,8 +373,9 @@ class _FailureLine extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
       child: Text(
         text,
-        style: theme.textTheme.bodyMedium
-            ?.copyWith(color: theme.colorScheme.error),
+        style: theme.textTheme.bodyMedium?.copyWith(
+          color: theme.colorScheme.error,
+        ),
       ),
     );
   }
