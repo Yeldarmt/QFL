@@ -30,11 +30,11 @@ Per-context:
 |---|---|---|---|---|
 | backend | `ruff check . && ruff format --check .` | `mypy .` (strict, baseline 0, 241 файл) | `pytest` (baseline 1075) | `docker compose build` |
 | landing | — (eslint в проекте нет) | `cd landing && yarn typecheck` (`vue-tsc`, baseline 0; заодно проверяет полноту трёх локалей) | — | `cd landing && yarn generate` |
-| mobile | `flutter analyze` (very_good_analysis, baseline 0 issues) | входит в analyze | `flutter test` (baseline 684 passed, 1 skipped, замерено 2026-09-28 на main после недели 12) | `flutter build` |
+| mobile | `flutter analyze` (very_good_analysis, baseline 0 issues) | входит в analyze | `flutter test` (baseline 705 passed, 1 skipped, замерено 2026-09-29 на main после недели 12b) | `flutter build` |
 
 Размер сборки — тоже базлайн, и он меряется руками:
 `cd mobile && flutter build apk --target-platform android-arm64 --analyze-size` →
-**28 045 396 байта (26,75 МБ)** на ветке `feature/QFL-W12b-fdr-price-list` после недели 12b
+**28 045 396 байта (26,75 МБ)** на `main` после недели 12b
 (+196 948 Б к 27 848 448 после недели 12; прирост в `package:qfl` — два новых справочных экрана
 (сетка FDR, прайс-лист) и их провайдеры/виджеты; медиа неделя не добавила,
 `assets/flutter_assets` те же 572 КБ, что и после недели 12 — совпадает с §11, экраны
