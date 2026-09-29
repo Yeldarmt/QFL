@@ -54,3 +54,44 @@ Future<void> openTransfers(WidgetTester tester, AppL10n l10n) async {
     what: 'поле на экране трансферов',
   );
 }
+
+/// Открывает сетку сложности соперника (FDR) с дома — пункт списка «Ещё»
+/// (неделя 12b, этап 1).
+///
+/// Пункт лежит ниже сгиба на телефонной высоте холста, поэтому прокрутка
+/// нужна раньше тапа — та же грабля, что и у свободных мест поля
+/// (`_scrollToSlot`), только для дома, а не для сбора состава.
+Future<void> openFixtureDifficulty(WidgetTester tester, AppL10n l10n) async {
+  await waitForHome(tester, l10n);
+  await tester.scrollUntilVisible(
+    find.text(l10n.fixtureDifficultyTitle),
+    200,
+  );
+  await tester.tap(find.text(l10n.fixtureDifficultyTitle));
+  await tester.pump(tick);
+}
+
+/// Открывает полноэкранный прайс-лист с дома — пункт списка «Ещё» рядом с
+/// сеткой FDR (неделя 12b, этап 2).
+Future<void> openPriceListFromHome(WidgetTester tester, AppL10n l10n) async {
+  await waitForHome(tester, l10n);
+  await tester.scrollUntilVisible(find.text(l10n.priceListTitle), 200);
+  await tester.tap(find.text(l10n.priceListTitle));
+  await tester.pump(tick);
+}
+
+/// Открывает прайс-лист вторым входом — кнопкой в AppBar экрана трансферов
+/// (неделя 12b, этап 2: справочная витрина не привязана к сборке состава, и
+/// вход в неё есть и там, где уже листают игроков).
+Future<void> openPriceListFromTransfers(
+  WidgetTester tester,
+  AppL10n l10n,
+) async {
+  await waitFor(
+    tester,
+    find.byTooltip(l10n.priceListTitle),
+    what: 'кнопка прайс-листа в AppBar трансферов',
+  );
+  await tester.tap(find.byTooltip(l10n.priceListTitle));
+  await tester.pump(tick);
+}

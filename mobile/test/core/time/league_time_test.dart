@@ -33,14 +33,15 @@ void main() {
       );
     });
 
-    test('незнакомая зона не выдумывает смещение, а берёт часы устройства',
-        () {
+    test('незнакомая зона не выдумывает смещение, а берёт часы устройства', () {
       // Лига может сменить пояс на тот, которого нет в таблице: показать
       // время устройства честнее, чем показать неверный час лиги.
       final deviceHour = kickoff.toLocal().hour;
 
-      expect(LeagueTime.forZone('Europe/Berlin').toLeagueZone(kickoff).hour,
-          deviceHour);
+      expect(
+        LeagueTime.forZone('Europe/Berlin').toLeagueZone(kickoff).hour,
+        deviceHour,
+      );
       expect(LeagueTime.forZone(null).toLeagueZone(kickoff).hour, deviceHour);
     });
 
@@ -54,6 +55,19 @@ void main() {
 
       expect(kk, contains('14:00'));
       expect(en, contains('14:00'));
+      expect(kk, isNot(en));
+    });
+
+    test('только день и месяц — без часа матча', () {
+      // Заголовок колонки тура сетки FDR (неделя 12b) несёт день, но не час:
+      // в колонке несколько матчей сразу, и общее время сбило бы с толку.
+      final leagueTime = LeagueTime.forZone('Asia/Almaty');
+
+      final kk = leagueTime.formatDate(kickoff, 'kk');
+      final en = leagueTime.formatDate(kickoff, 'en');
+
+      expect(kk, isNot(contains(':')));
+      expect(en, isNot(contains(':')));
       expect(kk, isNot(en));
     });
   });

@@ -7,7 +7,9 @@ import 'package:qfl/core/theme/app_spacing.dart';
 import 'package:qfl/core/widgets/fact_row.dart';
 import 'package:qfl/core/widgets/section_title.dart';
 import 'package:qfl/features/catalog/widgets/season_stats_table.dart';
+import 'package:qfl/features/fantasy/data/player_calendar.dart';
 import 'package:qfl/features/fantasy/widgets/form_sparkline.dart';
+import 'package:qfl/features/fantasy/widgets/opponent_label.dart';
 import 'package:qfl/l10n/app_l10n.dart';
 
 /// Что известно об игроке из строки прайс-листа: статус, форма и статистика.
@@ -178,3 +180,130 @@ String _ownershipShare(double share, String locale) =>
       locale: locale,
       decimalDigits: 1,
     ).format(share / 100);
+
+/// Раздел календаря: прошедшие туры с очками или ближайшие матчи.
+///
+/// Публичный, а не только панели игрока: прайс-лист своим экраном (неделя
+/// 12b) рисует ближайшие туры той же строкой (`CalendarRow`) без этого
+/// заголовка секции — второй разбор `CalendarRound` расходился бы с этим на
+/// первом же новом поле контракта.
+class PlayerCalendarSection extends StatelessWidget {
+  /// Создаёт раздел календаря.
+  const PlayerCalendarSection({
+    required this.title,
+    required this.rounds,
+    required this.empty,
+    required this.showPoints,
+    super.key,
+  });
+
+  /// Заголовок раздела.
+  final String title;
+
+  /// Туры раздела, от раннего к позднему.
+  final List<CalendarRound> rounds;
+
+  /// Что сказать, когда туров нет: пустой список под заголовком читается как
+  /// незагрузившийся, а не как «их нет».
+  final String empty;
+
+  /// Показывать ли очки за тур: у будущих матчей их нет и быть не может.
+  final bool showPoints;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      SectionTitle(title: title),
+      if (rounds.isEmpty)
+        Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.lg,
+            vertical: AppSpacing.xs,
+          ),
+          child: Text(empty),
+        )
+      else
+        for (final round in rounds)
+          CalendarRow(round: round, showPoints: showPoints),
+    ],
+  );
+}
+
+/// Строка календаря: тур, соперник и очки за него.
+class CalendarRow extends StatelessWidget {
+  /// Создаёт строку календаря по туру [round].
+  const CalendarRow({
+    required this.round,
+    required this.showPoints,
+    super.key,
+  });
+
+  /// Тур календаря: соперники клуба и очки игрока за него.
+  final CalendarRound round;
+
+  /// Показывать ли очки за тур: у будущих матчей их нет и быть не может.
+  final bool showPoints;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final l10n = AppL10n.of(context);
+    final points = round.points;
+
+    // Одним узлом для скринридера: номер тура, соперник и очки — одно
+    // утверждение, а не три касания подряд.
+    return MergeSemantics(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.lg,
+          vertical: AppSpacing.xs,
+        ),
+        child: Row(
+          spacing: AppSpacing.sm,
+          children: [
+            Text(
+              l10n.roundLabel(round.number),
+              style: theme.textTheme.labelMedium,
+            ),
+            Expanded(
+              child: round.opponents.isEmpty
+                  // Пусто — и «у клуба в туре матча нет», и «справочник клубов
+                  // ещё не доехал». Оба случая говорят одно: подписать нечем.
+                  ? Text(
+                      l10n.fantasyPanelNoMatch,
+                      style: theme.textTheme.bodySmall,
+                    )
+                  : Wrap(
+                      spacing: AppSpacing.sm,
+                      children: [
+                        for (final opponent in round.opponents)
+                          OpponentLabel(
+                            opponent: opponent,
+                            style: theme.textTheme.bodyMedium,
+                          ),
+                      ],
+                    ),
+            ),
+            if (showPoints)
+              Semantics(
+                label: l10n.fantasyPickPointsLabel,
+                value: points == null
+                    ? l10n.valueMissing
+                    : plainPoints(points, l10n.localeName),
+                excludeSemantics: true,
+                child: Text(
+                  // Прочерк, а не ноль: «не играл» и «сыграл и не заработал» —
+                  // разные утверждения, и контракт различает их намеренно.
+                  points == null
+                      ? l10n.valueMissing
+                      : plainPoints(points, l10n.localeName),
+                  style: theme.textTheme.titleSmall,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}

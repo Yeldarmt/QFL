@@ -1130,5 +1130,17 @@
   "clubBattleNoClubAction": "Pick a club",
   "profileLevelPoints": "{points,plural,one{{points} point}other{{points} points}}",
   "profileLevelToNext": "{remaining,plural,one{{remaining} point}other{{remaining} points}} to the next level",
-  "profileLevelTop": "Top level"
+  "profileLevelTop": "Top level",
+  "fixtureDifficultyTitle": "Fixture difficulty",
+  "fixtureGridPreviousRounds": "Previous rounds",
+  "fixtureGridNextRounds": "Next rounds",
+  "fixtureDifficultyExplainedTitle": "What is FDR?",
+  "fixtureDifficultyExplainedBody": "A number from 1 to 5 shows how strong the opponent is: the higher it is, the harder the match. It is calculated from the club's position in the standings and updates whenever the admin moves the scale's thresholds.",
+  "priceListTitle": "Price list",
+  "fantasyPriceListSearchHint": "Search by name",
+  "fantasyPriceListFilters": "Filters",
+  "fantasyFilterPositionAll": "All positions",
+  "fantasyPriceListMaxPriceLabel": "Price ceiling: {price}",
+  "fantasyPriceListMaxPriceUnlimited": "No limit",
+  "fantasyPriceListFiltersClear": "Clear"
 }

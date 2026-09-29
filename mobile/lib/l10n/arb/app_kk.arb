@@ -2188,5 +2188,59 @@
   "profileLevelTop": "Ең жоғары деңгей",
   "@profileLevelTop": {
     "description": "Подпись вместо «осталось N» на верхней ступени шкалы: лестница кончилась, и следующего порога не существует."
+  },
+  "fixtureDifficultyTitle": "Қарсылас қиындығы",
+  "@fixtureDifficultyTitle": {
+    "description": "Заголовок сетки FDR (клубы серии на все её туры, неделя 12b) и подпись входа в неё из списка «Тағы» на доме фэнтези. Термин «қиындық» уже используется в fantasyOpponentDifficulty — второго слова для того же понятия не заводим."
+  },
+  "fixtureGridPreviousRounds": "Алдыңғы турлар",
+  "@fixtureGridPreviousRounds": {
+    "description": "Кнопка перелистывания сетки FDR на предыдущую полосу туров (неделя 12b)."
+  },
+  "fixtureGridNextRounds": "Келесі турлар",
+  "@fixtureGridNextRounds": {
+    "description": "Кнопка перелистывания сетки FDR на следующую полосу туров (неделя 12b)."
+  },
+  "fixtureDifficultyExplainedTitle": "FDR деген не?",
+  "@fixtureDifficultyExplainedTitle": {
+    "description": "Заголовок справочного блока внизу сетки FDR (неделя 12b)."
+  },
+  "fixtureDifficultyExplainedBody": "Сан 1-ден 5-ке дейін қарсыластың күшін білдіреді: сан үлкен болған сайын, ойын қиын болады. Ол қарсыластың турнирлік кестедегі орнынан есептеледі және әкімші шкаланың шектерін өзгерткенде жаңарады.",
+  "@fixtureDifficultyExplainedBody": {
+    "description": "Пояснение принципа FDR своими словами (§11, не перевод английского макета FPL): считается от места клуба в таблице сезона (apps/standings/difficulty.py), а не сложным алгоритмом источника — текст обязан говорить правду о том, как это работает у нас."
+  },
+  "priceListTitle": "Бағалар тізімі",
+  "@priceListTitle": {
+    "description": "Заголовок полноэкранного прайс-листа (неделя 12b, справочная витрина всех амплуа без ограничения по линии состава) и подпись входа в него из списка «Тағы» на доме фэнтези и кнопки в AppBar экрана трансферов."
+  },
+  "fantasyPriceListSearchHint": "Аты-жөні бойынша іздеу",
+  "@fantasyPriceListSearchHint": {
+    "description": "Подсказка в поле поиска прайс-листа. Поиск клиентский, по уже загруженному списку — контракт `/api/v1/fantasy/players/` параметра поиска не даёт (kickoff этапа 2, см. STAGES.md)."
+  },
+  "fantasyPriceListFilters": "Сүзгілер",
+  "@fantasyPriceListFilters": {
+    "description": "Подпись чипа, открывающего лист фильтров прайс-листа (позиция/клуб/потолок цены), и заголовок самого листа."
+  },
+  "fantasyFilterPositionAll": "Барлық позициялар",
+  "@fantasyFilterPositionAll": {
+    "description": "Фильтр прайс-листа по позиции: значение «без ограничения», парой к fantasyFilterClubAll."
+  },
+  "fantasyPriceListMaxPriceLabel": "Баға шегі: {price}",
+  "@fantasyPriceListMaxPriceLabel": {
+    "description": "Подпись ползунка потолка цены в листе фильтров прайс-листа, когда потолок задан.",
+    "placeholders": {
+      "price": {
+        "type": "String",
+        "example": "8,5"
+      }
+    }
+  },
+  "fantasyPriceListMaxPriceUnlimited": "Шектеусіз",
+  "@fantasyPriceListMaxPriceUnlimited": {
+    "description": "Подпись ползунка потолка цены, когда он выставлен на максимум — потолка нет."
+  },
+  "fantasyPriceListFiltersClear": "Тазалау",
+  "@fantasyPriceListFiltersClear": {
+    "description": "Кнопка листа фильтров прайс-листа: сбросить позицию, клуб и потолок цены к значениям по умолчанию."
   }
 }

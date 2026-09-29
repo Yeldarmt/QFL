@@ -7,15 +7,14 @@ import 'package:qfl/core/theme/app_spacing.dart';
 import 'package:qfl/core/widgets/data_age_banner.dart';
 import 'package:qfl/core/widgets/load_failure_view.dart';
 import 'package:qfl/core/widgets/notice_card.dart';
-import 'package:qfl/core/widgets/player_avatar.dart';
 import 'package:qfl/core/widgets/scrollable_status.dart';
 import 'package:qfl/core/widgets/status_view.dart';
 import 'package:qfl/features/catalog/catalog_providers.dart';
-import 'package:qfl/features/fantasy/data/pick_refusal_label.dart';
 import 'package:qfl/features/fantasy/data/price_catalog.dart';
 import 'package:qfl/features/fantasy/data/price_list_repository.dart';
 import 'package:qfl/features/fantasy/price_list_providers.dart';
-import 'package:qfl/features/fantasy/widgets/player_facts.dart';
+import 'package:qfl/features/fantasy/widgets/price_filter_chips.dart';
+import 'package:qfl/features/fantasy/widgets/price_list_row.dart';
 import 'package:qfl/l10n/app_l10n.dart';
 
 /// Открывает прайс-лист линии [position] и ждёт выбора (§6.3).
@@ -146,7 +145,7 @@ class _PlayerPickerState extends ConsumerState<_PlayerPicker> {
                 itemCount: value.value.length,
                 itemBuilder: (context, index) {
                   final price = value.value[index];
-                  return _PlayerRow(
+                  return PriceListRow(
                     // Ключ по игроку, а не по номеру строки: развёрнутая
                     // карточка живёт состоянием строки, и без ключа она
                     // осталась бы на позиции, а не на игроке. Сегодня это не
@@ -269,7 +268,7 @@ class _Filters extends ConsumerWidget {
       child: Row(
         spacing: AppSpacing.sm,
         children: [
-          _ClubFilter(
+          ClubFilterChip(
             clubs: clubs,
             selected: filter.clubId,
             onChanged: (clubId) => onChanged(
@@ -278,7 +277,7 @@ class _Filters extends ConsumerWidget {
                   : filter.copyWith(clubId: clubId),
             ),
           ),
-          _SortFilter(
+          SortFilterChip(
             sort: filter.sort,
             onChanged: (sort) => onChanged(filter.copyWith(sort: sort)),
           ),
@@ -294,266 +293,6 @@ class _Filters extends ConsumerWidget {
             ),
         ],
       ),
-    );
-  }
-}
-
-/// Выбор клуба: все или один.
-class _ClubFilter extends StatelessWidget {
-  const _ClubFilter({
-    required this.clubs,
-    required this.selected,
-    required this.onChanged,
-  });
-
-  final List<Team> clubs;
-  final int? selected;
-  final ValueChanged<int?> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppL10n.of(context);
-    final club = clubs.where((team) => team.id == selected).firstOrNull;
-
-    return MenuAnchor(
-      menuChildren: [
-        MenuItemButton(
-          onPressed: () => onChanged(null),
-          child: Text(l10n.fantasyFilterClubAll),
-        ),
-        for (final team in clubs)
-          MenuItemButton(
-            onPressed: () => onChanged(team.id),
-            child: Text(team.name),
-          ),
-      ],
-      builder: (context, controller, child) => FilterChip(
-        label: Text(club?.name ?? l10n.fantasyFilterClubAll),
-        selected: selected != null,
-        avatar: const Icon(Icons.expand_more),
-        onSelected: (_) =>
-            controller.isOpen ? controller.close() : controller.open(),
-      ),
-    );
-  }
-}
-
-/// Выбор порядка: по цене в обе стороны или по фамилии.
-class _SortFilter extends StatelessWidget {
-  const _SortFilter({required this.sort, required this.onChanged});
-
-  /// Порядки, которые шит предлагает.
-  ///
-  /// Все, что знает контракт: каждое поле, по которому здесь сортируют, в
-  /// строке видно — иначе список перестраивался бы без видимой пользователю
-  /// причины. Порядок пунктов меню — парами «больше сверху / меньше сверху»,
-  /// от денег к игре: цену человек держит в голове всегда, остальным
-  /// пользуется, когда выбирает между двумя по карману.
-  static const List<Sort> _offered = [
-    Sort.minusPrice,
-    Sort.price,
-    Sort.minusPoints,
-    Sort.points,
-    Sort.minusForm,
-    Sort.form,
-    Sort.minusOwnership,
-    Sort.ownership,
-    Sort.name,
-  ];
-
-  final Sort sort;
-  final ValueChanged<Sort> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppL10n.of(context);
-    String label(Sort sort) => switch (sort) {
-      Sort.minusPrice => l10n.fantasySortPriceDesc,
-      Sort.price => l10n.fantasySortPriceAsc,
-      Sort.minusPoints => l10n.fantasySortPointsDesc,
-      Sort.points => l10n.fantasySortPointsAsc,
-      Sort.minusForm => l10n.fantasySortFormDesc,
-      Sort.form => l10n.fantasySortFormAsc,
-      Sort.minusOwnership => l10n.fantasySortOwnershipDesc,
-      Sort.ownership => l10n.fantasySortOwnershipAsc,
-      Sort.name => l10n.fantasySortName,
-      Sort.$unknown => l10n.unknownCode,
-    };
-
-    return MenuAnchor(
-      menuChildren: [
-        for (final option in _offered)
-          MenuItemButton(
-            onPressed: () => onChanged(option),
-            child: Text(label(option)),
-          ),
-      ],
-      // Порядок задан всегда, поэтому «выбрано» здесь не про фильтрацию:
-      // подсвечивать нечего, чип только открывает меню.
-      builder: (context, controller, child) => FilterChip(
-        label: Text(label(sort)),
-        avatar: const Icon(Icons.swap_vert),
-        onSelected: (_) =>
-            controller.isOpen ? controller.close() : controller.open(),
-      ),
-    );
-  }
-}
-
-/// Строка прайс-листа: кого можно взять, за сколько, в какой он форме и
-/// почему нельзя.
-///
-/// Тап по строке берёт игрока, разворот — по отдельной кнопке (решение kickoff
-/// этапа 6 недели 8). Наоборот было бы дороже там, где дороже всего: состав
-/// собирается пятнадцатью выборами подряд, и лишний жест на каждом стоит
-/// больше, чем экономит на редком заглядывании в статистику.
-class _PlayerRow extends StatefulWidget {
-  const _PlayerRow({
-    required this.price,
-    required this.refusal,
-    required this.onPick,
-    super.key,
-  });
-
-  final PlayerPrice price;
-  final PickRefusal? refusal;
-  final VoidCallback onPick;
-
-  @override
-  State<_PlayerRow> createState() => _PlayerRowState();
-}
-
-class _PlayerRowState extends State<_PlayerRow> {
-  bool _expanded = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final l10n = AppL10n.of(context);
-    final price = widget.price;
-    final club = price.club;
-    final refusal = widget.refusal;
-    final missesRound = price.availability?.status.missesRound ?? false;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        // Нажатие висит на `InkWell` вокруг строки, а не на `ListTile.onTap`:
-        // показателей в строке стало больше, чем помещается в подзаголовок
-        // плитки (она считает высоту по трём строкам текста и обрезает
-        // остальное), и они вынесены под неё. Разворот в область нажатия не
-        // входит — иначе чтение статистики заканчивалось бы покупкой.
-        InkWell(
-          onTap: refusal == null ? widget.onPick : null,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ListTile(
-                // Недоступный игрок остаётся в списке недоступным, а не
-                // исчезает из него: по цене того, кого не потянуть, человек
-                // понимает, кого надо продать. `enabled` здесь только про вид
-                // и про скринридер — нажатие уже снято выше.
-                enabled: refusal == null,
-                isThreeLine: missesRound,
-                // Лицо, а не логотип клуба (решение 1 kickoff этапа 3):
-                // строка про игрока, и в её знаке стоит он сам. Клуб из
-                // строки не пропал — он подписан названием ниже, и лимит
-                // «три из одного клуба» читается оттуда.
-                leading: PlayerAvatar(photoUrl: price.player.photoUrlAvatar),
-                title: Text(price.player.name),
-                subtitle: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      refusal == null ? club?.name ?? '' : refusal.label(l10n),
-                      style: refusal == null
-                          ? null
-                          : theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.error,
-                            ),
-                    ),
-                    if (missesRound) const _MissesRound(),
-                  ],
-                ),
-                // Цена и шеврон стоят рядом, а не друг под другом: плитка
-                // отводит хвосту высоту своих строк, и кнопка под ценой в неё
-                // не помещается (переполнение на 12 пикселей).
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: AppSpacing.xs,
-                  children: [
-                    Text(
-                      Money.parse(price.price).format(l10n.localeName),
-                      style: theme.textTheme.titleSmall,
-                    ),
-                    IconButton(
-                      // Разворот остаётся живым и у недоступного игрока:
-                      // «почему нельзя» и «стоит ли продавать своего ради
-                      // него» — вопросы, на которые отвечает как раз карточка.
-                      onPressed: () => setState(() => _expanded = !_expanded),
-                      tooltip: _expanded
-                          ? l10n.fantasyPickCollapse
-                          : l10n.fantasyPickExpand,
-                      icon: Icon(
-                        _expanded ? Icons.expand_less : Icons.expand_more,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg,
-                  0,
-                  AppSpacing.lg,
-                  AppSpacing.xs,
-                ),
-                child: PlayerMetrics(price: price),
-              ),
-            ],
-          ),
-        ),
-        if (_expanded) PlayerFacts(price: price),
-      ],
-    );
-  }
-}
-
-/// Пометка «пропускает тур» — до выбора, а не после сохранения состава.
-///
-/// Только дисквалификация (`missesRound`): она означает пропуск наверняка.
-/// Травма и «под вопросом» — сведения о риске, и показывать их тем же знаком
-/// значило бы отговаривать от игрока, который выйдет в основе; их человек
-/// читает в развороте вместе с источником сведений.
-class _MissesRound extends StatelessWidget {
-  const _MissesRound();
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final l10n = AppL10n.of(context);
-
-    return Row(
-      spacing: AppSpacing.xs,
-      children: [
-        Icon(
-          Icons.block,
-          size: AppSizes.rowMarkIcon,
-          color: theme.colorScheme.error,
-        ),
-        // Подпись переносится, а не обрезается: на ширине телефона строка
-        // «Турды өткізеді» вместе со знаком не влезает в подзаголовок рядом с
-        // ценой и шевроном (переполнение на 41 пиксель), а пометка про
-        // пропущенный тур — последнее, что стоит прятать за многоточием.
-        Expanded(
-          child: Text(
-            l10n.fantasyPickMissesRound,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.error,
-            ),
-          ),
-        ),
-      ],
     );
   }
 }
