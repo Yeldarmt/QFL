@@ -198,8 +198,8 @@ class _TeamState extends ConsumerState<_Team> {
         ),
         SectionTitle(title: l10n.fantasyHomeMore),
         // Список ссылок снимка сведён к тем, за которыми есть экран: «Price
-        // Changes» и «Player Statistics» закрыты гейтами 3 и 5 недели 11,
-        // сложность соперника придёт своим этапом.
+        // Changes» и «Player Statistics» закрыты гейтами недели 11 (данных
+        // под них нет и не будет, см. STAGES.md недели 12b).
         ListTile(
           leading: const Icon(Icons.shield_outlined),
           title: Text(l10n.clubBattleTitle),
@@ -209,12 +209,16 @@ class _TeamState extends ConsumerState<_Team> {
           onTap: () => context.go(AppRoutes.clubBattle),
         ),
         ListTile(
-          leading: const Icon(Icons.calendar_month_outlined),
-          title: Text(l10n.navMatches),
+          leading: const Icon(Icons.grid_on_outlined),
+          title: Text(l10n.fixtureDifficultyTitle),
           trailing: const Icon(Icons.chevron_right),
-          // `go`, а не `push`: календарь живёт в соседнем табе, и переход
-          // обязан его переключить, а не положить матчи поверх фэнтези.
-          onTap: () => context.go(AppRoutes.matches),
+          // `push`, а не `go`: сетка живёт в той же ветке фэнтези, что и
+          // трансферы с очками (неделя 12b), — переход кладёт её поверх дома,
+          // а не переключает таб. Заменяет прежнюю ссылку на календарь
+          // (решение kickoff этапа 1): «Матчи» остаются доступны нижней
+          // навигацией, вход в сетку с дома был нужнее второго входа в тот же
+          // таб.
+          onTap: () => context.push(AppRoutes.fantasyFixtures),
         ),
       ],
     );

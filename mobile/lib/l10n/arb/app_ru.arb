@@ -1130,5 +1130,10 @@
   "clubBattleNoClubAction": "Выбрать клуб",
   "profileLevelPoints": "{points,plural,one{{points} очко}few{{points} очка}many{{points} очков}other{{points} очка}}",
   "profileLevelToNext": "До следующего уровня {remaining,plural,one{{remaining} очко}few{{remaining} очка}many{{remaining} очков}other{{remaining} очка}}",
-  "profileLevelTop": "Высший уровень"
+  "profileLevelTop": "Высший уровень",
+  "fixtureDifficultyTitle": "Сложность соперника",
+  "fixtureGridPreviousRounds": "Предыдущие туры",
+  "fixtureGridNextRounds": "Следующие туры",
+  "fixtureDifficultyExplainedTitle": "Что такое FDR?",
+  "fixtureDifficultyExplainedBody": "Число от 1 до 5 показывает, насколько силён соперник: чем оно больше, тем тяжелее матч. Считается по месту клуба в турнирной таблице и обновляется, когда администратор двигает границы шкалы."
 }

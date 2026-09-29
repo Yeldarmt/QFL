@@ -559,7 +559,15 @@ Map<String, Object?> roundFixture({
   required int id,
   required int home,
   required int away,
-}) => {'id': id, 'home': home, 'away': away};
+  int? homeDifficulty,
+  int? awayDifficulty,
+}) => {
+  'id': id,
+  'home': home,
+  'away': away,
+  'home_difficulty': homeDifficulty,
+  'away_difficulty': awayDifficulty,
+};
 
 /// Строка состава: игрок, его место и повязка.
 ///

@@ -2188,5 +2188,25 @@
   "profileLevelTop": "Ең жоғары деңгей",
   "@profileLevelTop": {
     "description": "Подпись вместо «осталось N» на верхней ступени шкалы: лестница кончилась, и следующего порога не существует."
+  },
+  "fixtureDifficultyTitle": "Қарсылас қиындығы",
+  "@fixtureDifficultyTitle": {
+    "description": "Заголовок сетки FDR (клубы серии на все её туры, неделя 12b) и подпись входа в неё из списка «Тағы» на доме фэнтези. Термин «қиындық» уже используется в fantasyOpponentDifficulty — второго слова для того же понятия не заводим."
+  },
+  "fixtureGridPreviousRounds": "Алдыңғы турлар",
+  "@fixtureGridPreviousRounds": {
+    "description": "Кнопка перелистывания сетки FDR на предыдущую полосу туров (неделя 12b)."
+  },
+  "fixtureGridNextRounds": "Келесі турлар",
+  "@fixtureGridNextRounds": {
+    "description": "Кнопка перелистывания сетки FDR на следующую полосу туров (неделя 12b)."
+  },
+  "fixtureDifficultyExplainedTitle": "FDR деген не?",
+  "@fixtureDifficultyExplainedTitle": {
+    "description": "Заголовок справочного блока внизу сетки FDR (неделя 12b)."
+  },
+  "fixtureDifficultyExplainedBody": "Сан 1-ден 5-ке дейін қарсыластың күшін білдіреді: сан үлкен болған сайын, ойын қиын болады. Ол қарсыластың турнирлік кестедегі орнынан есептеледі және әкімші шкаланың шектерін өзгерткенде жаңарады.",
+  "@fixtureDifficultyExplainedBody": {
+    "description": "Пояснение принципа FDR своими словами (§11, не перевод английского макета FPL): считается от места клуба в таблице сезона (apps/standings/difficulty.py), а не сложным алгоритмом источника — текст обязан говорить правду о том, как это работает у нас."
   }
 }

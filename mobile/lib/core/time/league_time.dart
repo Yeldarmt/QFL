@@ -48,9 +48,7 @@ class LeagueTime {
   /// Переводит момент времени в часы лиги.
   DateTime toLeagueZone(DateTime instant) {
     final offset = _offset;
-    return offset == null
-        ? instant.toLocal()
-        : instant.toUtc().add(offset);
+    return offset == null ? instant.toLocal() : instant.toUtc().add(offset);
   }
 
   /// Часы и минуты: «14:00».
@@ -63,4 +61,9 @@ class LeagueTime {
   /// английской записи он разный.
   String formatDayAndTime(DateTime instant, String locale) =>
       DateFormat.MMMd(locale).add_Hm().format(toLeagueZone(instant));
+
+  /// Только день и месяц: «7 наурыз». Заголовок колонки тура сетки FDR не
+  /// несёт часа матча — там его несколько, и общее время сбило бы с толку.
+  String formatDate(DateTime instant, String locale) =>
+      DateFormat.MMMd(locale).format(toLeagueZone(instant));
 }
