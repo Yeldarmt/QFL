@@ -1,17 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qfl/api/export.dart';
-import 'package:qfl/core/football/points_format.dart';
 import 'package:qfl/core/l10n/enum_labels.dart';
 import 'package:qfl/core/money/money.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
 import 'package:qfl/core/widgets/notice_card.dart';
 import 'package:qfl/core/widgets/player_avatar.dart';
-import 'package:qfl/core/widgets/section_title.dart';
-import 'package:qfl/features/fantasy/data/player_calendar.dart';
 import 'package:qfl/features/fantasy/my_team_providers.dart';
 import 'package:qfl/features/fantasy/price_list_providers.dart';
-import 'package:qfl/features/fantasy/widgets/opponent_label.dart';
 import 'package:qfl/features/fantasy/widgets/player_facts.dart';
 import 'package:qfl/l10n/app_l10n.dart';
 
@@ -180,13 +176,13 @@ class _PlayerPanel extends ConsumerWidget {
                 ],
               ),
             ),
-          _Calendar(
+          PlayerCalendarSection(
             title: l10n.fantasyPanelFormTitle,
             rounds: calendar.form,
             empty: l10n.fantasyPanelNoForm,
             showPoints: true,
           ),
-          _Calendar(
+          PlayerCalendarSection(
             title: l10n.fantasyPanelFixturesTitle,
             rounds: calendar.fixtures,
             empty: l10n.fantasyPanelNoFixtures,
@@ -391,115 +387,6 @@ class _Actions extends StatelessWidget {
             ],
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// Раздел календаря: прошедшие туры с очками или ближайшие матчи.
-class _Calendar extends StatelessWidget {
-  const _Calendar({
-    required this.title,
-    required this.rounds,
-    required this.empty,
-    required this.showPoints,
-  });
-
-  final String title;
-  final List<CalendarRound> rounds;
-
-  /// Что сказать, когда туров нет: пустой список под заголовком читается как
-  /// незагрузившийся, а не как «их нет».
-  final String empty;
-
-  /// Показывать ли очки за тур: у будущих матчей их нет и быть не может.
-  final bool showPoints;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      SectionTitle(title: title),
-      if (rounds.isEmpty)
-        Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.lg,
-            vertical: AppSpacing.xs,
-          ),
-          child: Text(empty),
-        )
-      else
-        for (final round in rounds)
-          _CalendarRow(round: round, showPoints: showPoints),
-    ],
-  );
-}
-
-/// Строка календаря: тур, соперник и очки за него.
-class _CalendarRow extends StatelessWidget {
-  const _CalendarRow({required this.round, required this.showPoints});
-
-  final CalendarRound round;
-  final bool showPoints;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final l10n = AppL10n.of(context);
-    final points = round.points;
-
-    // Одним узлом для скринридера: номер тура, соперник и очки — одно
-    // утверждение, а не три касания подряд.
-    return MergeSemantics(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.lg,
-          vertical: AppSpacing.xs,
-        ),
-        child: Row(
-          spacing: AppSpacing.sm,
-          children: [
-            Text(
-              l10n.roundLabel(round.number),
-              style: theme.textTheme.labelMedium,
-            ),
-            Expanded(
-              child: round.opponents.isEmpty
-                  // Пусто — и «у клуба в туре матча нет», и «справочник клубов
-                  // ещё не доехал». Оба случая говорят одно: подписать нечем.
-                  ? Text(
-                      l10n.fantasyPanelNoMatch,
-                      style: theme.textTheme.bodySmall,
-                    )
-                  : Wrap(
-                      spacing: AppSpacing.sm,
-                      children: [
-                        for (final opponent in round.opponents)
-                          OpponentLabel(
-                            opponent: opponent,
-                            style: theme.textTheme.bodyMedium,
-                          ),
-                      ],
-                    ),
-            ),
-            if (showPoints)
-              Semantics(
-                label: l10n.fantasyPickPointsLabel,
-                value: points == null
-                    ? l10n.valueMissing
-                    : plainPoints(points, l10n.localeName),
-                excludeSemantics: true,
-                child: Text(
-                  // Прочерк, а не ноль: «не играл» и «сыграл и не заработал» —
-                  // разные утверждения, и контракт различает их намеренно.
-                  points == null
-                      ? l10n.valueMissing
-                      : plainPoints(points, l10n.localeName),
-                  style: theme.textTheme.titleSmall,
-                ),
-              ),
-          ],
-        ),
       ),
     );
   }

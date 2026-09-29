@@ -46,11 +46,28 @@ class TransfersScreen extends StatelessWidget {
   const TransfersScreen({super.key});
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(AppL10n.of(context).transfersTitle)),
-    // Как и «Моя команда», экран требует аккаунта (§4.5).
-    body: const AccountGuard(child: _Transfers()),
-  );
+  Widget build(BuildContext context) {
+    final l10n = AppL10n.of(context);
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(l10n.transfersTitle),
+        actions: [
+          // Второй вход в полноэкранный прайс-лист (kickoff этапа 2 недели
+          // 12b, первый — с дома): здесь уже листают игроков через
+          // `showPlayerPicker`, и справочная витрина без ограничения по
+          // амплуа — соседнее действие, а не отдельный поход через дом.
+          IconButton(
+            onPressed: () => context.push(AppRoutes.fantasyPriceList),
+            tooltip: l10n.fantasyPriceListTitle,
+            icon: const Icon(Icons.list_alt_outlined),
+          ),
+        ],
+      ),
+      // Как и «Моя команда», экран требует аккаунта (§4.5).
+      body: const AccountGuard(child: _Transfers()),
+    );
+  }
 }
 
 class _Transfers extends ConsumerWidget {

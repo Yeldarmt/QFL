@@ -1135,5 +1135,12 @@
   "fixtureGridPreviousRounds": "Previous rounds",
   "fixtureGridNextRounds": "Next rounds",
   "fixtureDifficultyExplainedTitle": "What is FDR?",
-  "fixtureDifficultyExplainedBody": "A number from 1 to 5 shows how strong the opponent is: the higher it is, the harder the match. It is calculated from the club's position in the standings and updates whenever the admin moves the scale's thresholds."
+  "fixtureDifficultyExplainedBody": "A number from 1 to 5 shows how strong the opponent is: the higher it is, the harder the match. It is calculated from the club's position in the standings and updates whenever the admin moves the scale's thresholds.",
+  "fantasyPriceListTitle": "Price list",
+  "fantasyPriceListSearchHint": "Search by name",
+  "fantasyPriceListFilters": "Filters",
+  "fantasyFilterPositionAll": "All positions",
+  "fantasyPriceListMaxPriceLabel": "Price ceiling: {price}",
+  "fantasyPriceListMaxPriceUnlimited": "No limit",
+  "fantasyPriceListFiltersClear": "Clear"
 }

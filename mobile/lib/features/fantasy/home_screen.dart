@@ -220,6 +220,17 @@ class _TeamState extends ConsumerState<_Team> {
           // таб.
           onTap: () => context.push(AppRoutes.fantasyFixtures),
         ),
+        ListTile(
+          leading: const Icon(Icons.list_alt_outlined),
+          title: Text(l10n.fantasyPriceListTitle),
+          trailing: const Icon(Icons.chevron_right),
+          // `push`, а не `go`, по той же причине, что и сетка FDR рядом: экран
+          // принадлежит табу фэнтези, и возврат с него ведёт на дом. Второй
+          // вход в тот же экран — кнопкой AppBar трансферов (kickoff этапа 2
+          // недели 12b): витрина не привязана к сборке состава, и открывать
+          // её нужно и без похода в трансферы.
+          onTap: () => context.push(AppRoutes.fantasyPriceList),
+        ),
       ],
     );
   }

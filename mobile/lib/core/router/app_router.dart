@@ -15,6 +15,7 @@ import 'package:qfl/features/fantasy/fantasy_screen.dart';
 import 'package:qfl/features/fantasy/fixture_difficulty_screen.dart';
 import 'package:qfl/features/fantasy/home_screen.dart';
 import 'package:qfl/features/fantasy/points_screen.dart';
+import 'package:qfl/features/fantasy/price_list_screen.dart';
 import 'package:qfl/features/fantasy/transfers_screen.dart';
 import 'package:qfl/features/leagues/join_league_screen.dart';
 import 'package:qfl/features/leagues/league_screen.dart';
@@ -125,6 +126,12 @@ final routerProvider = Provider<GoRouter>((ref) {
                     path: 'fixtures',
                     builder: (context, state) =>
                         const FixtureDifficultyScreen(),
+                  ),
+                  GoRoute(
+                    // Относительным путём: `go_router` склеит его с
+                    // родительским в AppRoutes.fantasyPriceList.
+                    path: 'price-list',
+                    builder: (context, state) => const PriceListScreen(),
                   ),
                 ],
               ),

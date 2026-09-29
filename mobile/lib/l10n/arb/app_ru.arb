@@ -1135,5 +1135,12 @@
   "fixtureGridPreviousRounds": "Предыдущие туры",
   "fixtureGridNextRounds": "Следующие туры",
   "fixtureDifficultyExplainedTitle": "Что такое FDR?",
-  "fixtureDifficultyExplainedBody": "Число от 1 до 5 показывает, насколько силён соперник: чем оно больше, тем тяжелее матч. Считается по месту клуба в турнирной таблице и обновляется, когда администратор двигает границы шкалы."
+  "fixtureDifficultyExplainedBody": "Число от 1 до 5 показывает, насколько силён соперник: чем оно больше, тем тяжелее матч. Считается по месту клуба в турнирной таблице и обновляется, когда администратор двигает границы шкалы.",
+  "fantasyPriceListTitle": "Прайс-лист",
+  "fantasyPriceListSearchHint": "Поиск по имени",
+  "fantasyPriceListFilters": "Фильтры",
+  "fantasyFilterPositionAll": "Все позиции",
+  "fantasyPriceListMaxPriceLabel": "Потолок цены: {price}",
+  "fantasyPriceListMaxPriceUnlimited": "Без ограничения",
+  "fantasyPriceListFiltersClear": "Сбросить"
 }
