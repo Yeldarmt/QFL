@@ -59,7 +59,7 @@ class TransfersScreen extends StatelessWidget {
           // амплуа — соседнее действие, а не отдельный поход через дом.
           IconButton(
             onPressed: () => context.push(AppRoutes.fantasyPriceList),
-            tooltip: l10n.fantasyPriceListTitle,
+            tooltip: l10n.priceListTitle,
             icon: const Icon(Icons.list_alt_outlined),
           ),
         ],

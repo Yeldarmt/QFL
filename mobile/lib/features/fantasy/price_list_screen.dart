@@ -42,7 +42,7 @@ class PriceListScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(AppL10n.of(context).fantasyPriceListTitle)),
+    appBar: AppBar(title: Text(AppL10n.of(context).priceListTitle)),
     // Публичная справочная витрина, как и сетка FDR рядом (§4.5): бэкенд
     // (`PlayerPriceListView`) сам открыт всем, аккаунт экрану не нужен.
     body: const _Body(),

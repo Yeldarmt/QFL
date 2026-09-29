@@ -222,7 +222,7 @@ class _TeamState extends ConsumerState<_Team> {
         ),
         ListTile(
           leading: const Icon(Icons.list_alt_outlined),
-          title: Text(l10n.fantasyPriceListTitle),
+          title: Text(l10n.priceListTitle),
           trailing: const Icon(Icons.chevron_right),
           // `push`, а не `go`, по той же причине, что и сетка FDR рядом: экран
           // принадлежит табу фэнтези, и возврат с него ведёт на дом. Второй
