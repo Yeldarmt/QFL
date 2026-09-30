@@ -226,6 +226,22 @@ SENTRY_ENVIRONMENT = env("SENTRY_ENVIRONMENT", "local")
 # не с первого дня. Аварии приходят независимо от неё.
 SENTRY_TRACES_SAMPLE_RATE = env_float("SENTRY_TRACES_SAMPLE_RATE", 0)
 
+# Файловое хранилище (§7): бой — S3-совместимый сервер на VPS (SeaweedFS — §7 называет
+# конкретно minio, но его образ на сегодня закрыт и с Docker Hub, и с quay.io, и в виде
+# бинарника с dl.min.io, см. docker-compose.prod.yml), разработка — локальная ФС (дефолт
+# Django, `MEDIA_ROOT` выше). Переключение — в `config/settings/prod.py` (`STORAGES["default"]`),
+# не здесь: от пустых значений этих переменных дев-окружение зависеть не должно. Ни одна модель
+# сегодня не хранит файл через Django (`FileField`/`ImageField`) — все ссылки на фото и логотипы
+# внешние (URL от источника) или локальные мок-файлы для стенда
+# (`apps/providers/stand_media.py`, `seed_mock_media`/`seed_team_kit_images`). Контейнер и
+# хранилище заводятся сейчас по прямому требованию §7, не под конкретную фичу — когда появится
+# первая настоящая загрузка (права на медиа получены, редактирование через админку и т.п.), ей
+# будет куда писать.
+QFL_MEDIA_S3_ENDPOINT_URL = env("QFL_MEDIA_S3_ENDPOINT_URL", "")
+QFL_MEDIA_S3_ACCESS_KEY = env("QFL_MEDIA_S3_ACCESS_KEY", "")
+QFL_MEDIA_S3_SECRET_KEY = env("QFL_MEDIA_S3_SECRET_KEY", "")
+QFL_MEDIA_S3_BUCKET = env("QFL_MEDIA_S3_BUCKET", "")
+
 # Показ логотипов клубов. Файлы не храним — только ссылку источника; флаг выключается
 # перед публикацией в сторах, потому что именно логотипы требуют договорённости с КФФ (§5.2).
 QFL_CLUB_LOGOS_ENABLED = env_bool("QFL_CLUB_LOGOS_ENABLED", True)

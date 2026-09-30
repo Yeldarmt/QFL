@@ -1,5 +1,6 @@
-# Секреты (ТЗ 11: только .env.example)
+# Секреты (ТЗ 11: только .env.example/.env.prod.example)
 .env
+.env.prod
 *.env.local
 google-services.json
 GoogleService-Info.plist

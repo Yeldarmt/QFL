@@ -50,3 +50,24 @@ def refuse_dev_only_push_provider(code: str) -> None:
             f"отправки на телефоны. Нужен боевой канал (fcm) и service account проекта "
             f"Firebase."
         )
+
+
+def refuse_missing_media_storage(
+    endpoint_url: str, access_key: str, secret_key: str, bucket: str
+) -> None:
+    """Не дать боевому процессу подняться без адреса и ключей файлового хранилища (§7).
+
+    Четыре значения проверяются разом, а не по одному: боевой `STORAGES["default"]` в
+    `config/settings/prod.py` собирается из всех четырёх сразу, и с любым пустым `S3Boto3Storage`
+    не откажет сразу — он попытается обратиться в хранилище по неполному адресу и упадёт на
+    первой же попытке сохранить файл, то есть тихо в момент, когда файл уже нельзя не сохранить.
+    Отказ на старте честнее: до появления первой настоящей загрузки через Django (сегодня их нет
+    ни одной — все текущие ссылки на фото/логотипы внешние) это не дыра, а несобранная
+    инфраструктура, и поднимать процесс, который не сможет сохранить файл, не стоит вовсе.
+    """
+    if not (endpoint_url and access_key and secret_key and bucket):
+        raise ImproperlyConfigured(
+            "Файловое хранилище не сконфигурировано: нужны все четыре — "
+            "QFL_MEDIA_S3_ENDPOINT_URL, QFL_MEDIA_S3_ACCESS_KEY, QFL_MEDIA_S3_SECRET_KEY, "
+            "QFL_MEDIA_S3_BUCKET (§7 — S3-совместимое хранилище на VPS, SeaweedFS)."
+        )
