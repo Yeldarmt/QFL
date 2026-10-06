@@ -32,6 +32,15 @@
 - Цели `deploy-backup-schedule`, `deploy-backup`, `deploy-backup-verify`.
 - Подробности и рецепт восстановления — раздел «Бэкапы Postgres» ниже.
 
+## Что добавил этап 4: алерты на задержку очереди и аномалии данных
+
+- `apps/monitoring` — зонд задержки очереди Celery раз в минуту (`source=celery`) и сверка
+  данных фэнтези раз в 15 минут (`source=fantasy`): очки туров против независимого счёта и
+  целостность сыгранных матчей. Канал — тот же Telegram, что у ingest и бэкапов.
+- `QFL_QUEUE_LAG_THRESHOLD_SEC` / `QFL_QUEUE_LAG_REPEAT_MINUTES` в `.env.prod` — необязательны,
+  умолчания 120 с и 30 мин.
+- Цель `deploy-monitoring-schedule`. Подробности и проверка — раздел «Алерты мониторинга» ниже.
+
 ## Отступление от §7: SeaweedFS вместо minio
 
 §7 ТЗ называет конкретно minio. При реализации этого этапа выяснилось (проверено напрямую —
@@ -129,6 +138,7 @@ make deploy-up
 make deploy-migrate
 make deploy-collectstatic
 make deploy-backup-schedule   # расписание бэкапов (см. «Бэкапы Postgres»)
+make deploy-monitoring-schedule   # зонд очереди и сверка данных фэнтези (см. «Алерты мониторинга»)
 # ↑ Работает как есть, когда QFL_SMS_PROVIDER — настоящий зарегистрированный поставщик.
 # До этого (см. «Боевой SMS-провайдер» выше) эти же команды падают на проверках Django —
 # для проверки ИНФРАСТРУКТУРЫ без ожидания SMS-тикета звать `manage.py migrate`/
@@ -356,3 +366,47 @@ docker rm -f qfl-restore-db && docker network rm qfl-restore && rm -rf /tmp/qfl-
 При настоящей аварии шаги 2–3 делаются уже на новом сервере: поднять стек `make deploy-up`
 с пустым `pgdata_prod` и вместо шага 2 выполнить `pg_restore` в его `postgres`
 (`--no-owner --no-privileges` — роли нового кластера могут называться иначе).
+
+## Алерты мониторинга (этап 4)
+
+**Задержка очереди.** beat раз в минуту ставит зонд `monitoring.probe_queue_lag`; время
+постановки едет в заголовке задачи (`config/celery.py`), воркер сравнивает его с часами. Дольше
+`QFL_QUEUE_LAG_THRESHOLD_SEC` — алерт «QFL celery: очередь задач отстаёт» с секундами ожидания,
+повтор не чаще `QFL_QUEUE_LAG_REPEAT_MINUTES`, по возвращении под порог — «очередь задач
+восстановилась». Наглухо забитая очередь даёт алерт, когда до зонда дойдёт черёд. **Мёртвый
+воркер зонд не видит вовсе** — вне этапа; `restart: unless-stopped` поднимает упавший контейнер.
+
+**Данные фэнтези.** `monitoring.audit_fantasy_data` раз в 15 минут пересчитывает каждый
+незафиксированный тур независимым кодом (`apps/monitoring/independent_scoring.py` — тот же, что
+у сверки недели 4) и сравнивает с очками игроков и начислениями команд, записанными движком;
+заодно ищет сыгранные матчи без состава клуба и с голами в событиях, не сходящимися со счётом.
+Алерт — только если одна и та же проблема видна два прохода подряд (иначе ловилась бы гонка с
+пересчётом раз в 5 минут), повторно о той же проблеме не пишет. Тур с идущим матчем не сверяется.
+
+Как и `deploy-backup-schedule`, без боевого SMS-провайдера расписание заводится с `--skip-checks`:
+```bash
+docker compose --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml \
+  run --rm web python manage.py setup_monitoring_schedule --skip-checks
+```
+
+### Проверка (критерии приёмки этапа 4, см. `STAGES.md`)
+
+```bash
+PROD="docker compose --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml"
+
+# AC-1 / AC-2. Остановить воркер дольше порога — beat тем временем копит зонды:
+$PROD stop worker; sleep 180; $PROD start worker
+# Ожидается в Telegram: «QFL celery: очередь задач отстаёт» с lag_sec ≈ 180 (самый старый зонд),
+# следом, как только воркер дойдёт до свежего зонда, — «очередь задач восстановилась».
+# Второго алерта о задержке нет: накопленные зонды попадают в паузу повтора.
+
+# AC-3. Нужен тур с очками (на пустом стенде сверять нечего). Подмена и два прохода сверки —
+# одной командой: движок пересчитывает тур раз в 5 минут и вернёт число раньше, чем расписание
+# (раз в 15 минут) успеет увидеть подмену дважды. Ожидается: первый проход — без алерта, второй
+# — «QFL fantasy: очки расходятся с независимым расчётом» с «движок N+4, расчёт N».
+$PROD run --rm web python manage.py shell -c "from apps.fantasy.models import PlayerRoundPoints as P; \
+from apps.monitoring.fantasy_audit import audit_fantasy_data as a; \
+r = P.objects.filter(points__gt=0, round__status='provisional').first(); r.points += 4; r.save(); \
+print(a()); print(a())"
+# Следующий пересчёт движка (≤ 5 мин) вернёт число сам.
+```

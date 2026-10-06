@@ -143,7 +143,10 @@ deploy-backup: ## Снять бэкап Postgres прямо сейчас (мим
 deploy-backup-verify: ## Развернуть последний бэкап в отдельную базу и сверить с манифестом
 	$(PROD_RUN) web python manage.py verify_backup
 
+deploy-monitoring-schedule: ## Завести расписание мониторинга в БД: зонд задержки очереди (1 мин), сверка данных фэнтези (15 мин)
+	$(PROD_RUN) web python manage.py setup_monitoring_schedule
+
 deploy-cf-ips: ## Обновить диапазоны Cloudflare для realip nginx (закоммитить результат)
 	deploy/nginx/update-cloudflare-ips.sh
 
-.PHONY: help up down logs migrate makemigrations superuser seed-mock seed-mock-media seed-kit-images seed-stand schedule zones backfill ingest-once shell lint fmt type test schema gen-api gen-api-only gen-l10n landing-dev deploy-build deploy-up deploy-migrate deploy-collectstatic deploy-logs deploy-down deploy-backup-schedule deploy-backup deploy-backup-verify deploy-cf-ips
+.PHONY: help up down logs migrate makemigrations superuser seed-mock seed-mock-media seed-kit-images seed-stand schedule zones backfill ingest-once shell lint fmt type test schema gen-api gen-api-only gen-l10n landing-dev deploy-build deploy-up deploy-migrate deploy-collectstatic deploy-logs deploy-down deploy-backup-schedule deploy-backup deploy-backup-verify deploy-monitoring-schedule deploy-cf-ips

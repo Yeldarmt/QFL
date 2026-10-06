@@ -18,7 +18,7 @@ from apps.catalog.models import Player, Team
 from apps.fantasy.models import FantasySeries
 from apps.fantasy.scoring import match_awards
 from apps.matches.models import Match, MatchEvent
-from scripts.verify_fantasy_round import load_match, match_points
+from apps.monitoring.independent_scoring import load_match, match_points
 from tests.conftest import Squad
 
 GK = Player.Position.GOALKEEPER

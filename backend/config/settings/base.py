@@ -55,6 +55,7 @@ INSTALLED_APPS = [
     "apps.ingest",
     "apps.fantasy",
     "apps.backups",
+    "apps.monitoring",
 ]
 
 MIDDLEWARE = [
@@ -215,6 +216,13 @@ QFL_DATA_PROVIDER = env("QFL_DATA_PROVIDER", "mock")
 # Алерты ingest (§11). Пусто — алерты уходят только в лог, задачи не падают.
 TELEGRAM_ALERT_BOT_TOKEN = env("TELEGRAM_ALERT_BOT_TOKEN", "")
 TELEGRAM_ALERT_CHAT_ID = env("TELEGRAM_ALERT_CHAT_ID", "")
+
+# Задержка очереди Celery (§7, `apps/monitoring/queue.py`): сколько секунд задача может ждать
+# воркера, прежде чем это алерт. Две минуты — четыре пропущенных прохода живого матча (раз в 30
+# секунд); проверка восстановления бэкапа держит один процесс воркера минутами, но второй
+# процесс в это время свободен. Повтор при не уходящей задержке — не чаще раза в 30 минут.
+QFL_QUEUE_LAG_THRESHOLD_SEC = env_int("QFL_QUEUE_LAG_THRESHOLD_SEC", 120)
+QFL_QUEUE_LAG_REPEAT_MINUTES = env_int("QFL_QUEUE_LAG_REPEAT_MINUTES", 30)
 
 # Мониторинг (§7). Пусто — Sentry не поднимается вовсе, трейсбеки остаются в логах контейнера;
 # `manage.py check` предупреждает об этом вне DEBUG (`apps/devices/checks.py`). Политика
