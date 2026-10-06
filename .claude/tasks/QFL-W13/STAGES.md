@@ -7,8 +7,8 @@
 Источник требований: ТЗ §7 «Хостинг и деплой» + план `roadmap-w8-w14` (память пайплайна).
 Обновлено: 2026-09-29
 
-## Статус: этап 1 — чекеры пройдены (pro-review Approve with comments, deps-audit чисто),
-готов коммит; ждёт user-review на реальном VPS пользователя (агенту недоступен).
+## Статус: этап 2 — чекеры пройдены (pro-review Approve with comments, все фиксы внесены), готов
+коммит; user-review — после появления домена в Cloudflare. Этап 1 закрыт (`8441e57`, `fc8a825`).
 
 ## Продуктовые решения этого прохода (2026-09-29)
 
@@ -88,35 +88,52 @@
 - [x] user-review (реальный деплой на Google Cloud e2-micro, все 4 критерия подтверждены живьём
       — см. журнал; две находки по ходу (swap, healthcheck SeaweedFS) зафиксированы в коде и
       `deploy/README.md`)
-- [ ] commit: `QFL-W13: прод-топология контейнеров, VPS, файловое хранилище (SeaweedFS)`
+- [x] commit: `QFL-W13: прод-топология контейнеров, VPS, файловое хранилище (SeaweedFS)` — `8441e57`
+      (+ фикс по user-review `fc8a825`)
 
 ### Этап 2: Cloudflare перед nginx  [logic-only]
 Что сделать:
-- Домен заведён в Cloudflare (бесплатный план), TLS терминируется на Cloudflare или
-  проксируется до nginx (решить на kickoff — зависит от того, где проще боевые сертификаты).
-- Кеш статики Django (`/static/`) через Cloudflare.
-- Защита от всплесков (rate limiting/Under Attack Mode или эквивалент бесплатного плана) на
-  дни туров — пиковая нагрузка live-обновлений.
-- nginx настроен доверять реальный IP из заголовков Cloudflare (иначе логи/рейт-лимиты внутри
-  приложения увидят один IP Cloudflare на всех).
-Переиспользовать: nginx-конфиг этапа 1 как основа.
-Критерии приёмки:
-- WHEN запрос идёт через Cloudflare THEN приложение видит настоящий IP клиента, а не IP
-  Cloudflare.
-- WHEN статика запрашивается повторно THEN отдаётся из кеша Cloudflare, не доходя до `web`.
-- WHEN нагрузка резко растёт (день тура) THEN защита от всплесков активна (проверяется вручную
-  описанием сценария, не нагрузочным тестом — вне охвата этой недели).
+- Домен заведён в Cloudflare (бесплатный план); TLS — **Full (strict)**: Cloudflare Origin CA
+  сертификат на nginx (443), 80 — только редирект на https. Сертификат в git не кладётся.
+- Кеш статики Django (`/static/`) через Cloudflare; `/api/` не кешируется.
+- Защита от всплесков — одно бесплатное правило rate limiting; **без** Under Attack Mode / Bot
+  Fight Mode на `/api/` (JS-челлендж ломает мобильный клиент).
+- nginx доверяет реальный IP только из диапазонов Cloudflare (`realip`, `CF-Connecting-IP`),
+  в `X-Forwarded-For` уходит один `$remote_addr` — `QFL_NUM_PROXIES=1` остаётся верным.
+- Firewall VPS: 80/443 только с диапазонов Cloudflare — рецептом в `deploy/README.md`.
+- Настройки Cloudflare (DNS, SSL-режим, правило кеша, rate limiting) — рецептом в README, не
+  Terraform (одно-два правила не оправдывают зависимость).
+Решения: TLS Full (strict) + Origin CA; firewall на диапазоны CF рецептом; без челленджей на
+`/api/`; домен — шаг пользователя перед user-review, не отдельный этап (кода нет); поддоменов
+нет — один домен, `server_name` = он же (решения kickoff 2026-10-06).
+Переиспользовать: nginx-конфиг этапа 1 как основа; `Cache-Control: public, immutable` на
+`/static/` уже есть; `NUM_PROXIES` (`config/settings/base.py`).
+Критерии приёмки (переформулированы на kickoff — измеримые):
+- AC-1 [✅ локально — pro-review + implement; ⏳ live: user-side] WHEN запрос идёт через Cloudflare THEN в access-логе nginx — IP клиента (совпадает с
+  `curl ifconfig.me` с его машины), не IP Cloudflare; WHEN запрос идёт мимо Cloudflare с
+  поддельным `CF-Connecting-IP` THEN логируется настоящий адрес отправителя. Локально —
+  realip на подставных заголовках; `[live: user-side]` — через домен.
+- AC-2 [⏳ live: user-side — только на краю Cloudflare; рецепт проверен pro-review] WHEN `/static/…` запрашивается повторно THEN `cf-cache-status: HIT`; WHEN запрос к
+  `/api/` THEN `cf-cache-status` не `HIT` (`DYNAMIC`/`BYPASS`) — приватный JSON не кешируется.
+  `[live: user-side]`.
+- AC-3 [⏳ live: user-side — только на краю Cloudflare; рецепт проверен pro-review] WHEN цикл `curl` превышает порог правила rate limiting THEN Cloudflare отвечает `429`.
+  `[live: user-side]`.
+- AC-4 [✅ локально — pro-review + implement; ⏳ live: user-side] WHEN `https://<домен>/` THEN ответ без петли редиректов с валидным сертификатом
+  (не `301` на самого себя); WHEN `http://` THEN редирект на `https://`. Локально — на
+  самоподписанном сертификате вместо Origin CA; `[live: user-side]` — через домен.
+Домен: бесплатного стабильного варианта почти нет (Freenom закрыт) — кандидат `*.eu.org`
+(ручная модерация), запасной — дешёвый домен только с явного согласия пользователя.
 Пайплайн:
-- [ ] kickoff
-- [ ] implement
-- [ ] figma-compare      (skip — design_source: none)
-- [ ] devtools-verify    (skip — не применимо)
-- [ ] pro-review
-- [ ] dead-code          (skip: нет признака)
-- [ ] i18n-sweep         (skip: нет признака)
-- [ ] deps-audit         (skip: нет признака — манифест не тронут)
-- [ ] a11y               (skip — не применимо)
-- [ ] responsiveness     (skip — не применимо)
+- [x] kickoff
+- [x] implement
+- [x] figma-compare      (skip: logic-only)
+- [x] devtools-verify    (skip — не применимо)
+- [x] pro-review         (Approve with comments: 3 minor + 2 nit — исправлены, 1 nit отклонён)
+- [x] dead-code          (0 удалить, 1 вопрос — `X-Real-IP` оставлен: не осиротел этим дифом)
+- [x] i18n-sweep         (skip: нет признака)
+- [x] deps-audit         (skip: нет признака — манифест не тронут)
+- [x] a11y               (skip — не применимо)
+- [x] responsiveness     (skip — не применимо)
 - [ ] user-review (обязателен: живая проверка через домен — TLS, кеш статики, реальный IP в логах)
 - [ ] commit: `QFL-W13: Cloudflare перед nginx — TLS, кеш статики, защита от всплесков`
 
@@ -356,3 +373,33 @@
   реальный round-trip через SeaweedFS, `manage.py migrate --skip-checks` — `No migrations to
   apply` (применились раньше тем же прогоном, не при старте контейнера). Все 4 критерия
   приёмки подтверждены `[live: user-side]`, не только локально.
+- **2026-10-06, kickoff этапа 2.** Критерии переформулированы в измеримые (AC-1…AC-4): добавлены
+  проверка подмены `CF-Connecting-IP` мимо Cloudflare, «`/api/` не кешируется» (иначе утечка
+  приватного JSON между пользователями) и TLS без петли редиректов (Flexible даёт её
+  гарантированно при `SECURE_SSL_REDIRECT`). Решено: Full (strict) + Origin CA, firewall на
+  диапазоны CF рецептом, без Under Attack/Bot Fight на `/api/` — чтобы не сломать мобильный
+  клиент. Домена у пользователя нет: implement идёт без него (артефакты + локальная проверка),
+  получение домена — шаг пользователя до user-review, не отдельный этап. Поддоменов не нужно.
+- **2026-10-06, implement этапа 2.** `deploy/nginx/qfl.conf` — 443 (Origin CA из
+  `deploy/certs/`, в `.gitignore`), 80 — только редирект; `realip` по диапазонам CF из
+  `deploy/nginx/cloudflare-realip.conf` (генерирует `make deploy-cf-ips` →
+  `update-cloudflare-ips.sh`, падает громко на пустом/не-CIDR ответе); в `X-Forwarded-For` —
+  один `$remote_addr`, `QFL_NUM_PROXIES=1` без изменений. Рецепт Cloudflare (DNS, Full strict,
+  cache rules `/static/` + bypass `/api/`, rate limiting 100/10 с — в 5 раз выше `anon` из-за
+  CGNAT, firewall GCP на диапазоны CF; `ufw` не годится — Docker его обходит) и проверки
+  AC-1…AC-4 — в `deploy/README.md`. Локально, полным прод-стеком на самоподписанном
+  сертификате: AC-4 — `https` → `200`, `http` → `301 https://`, `-L` до `/admin/` без петли;
+  AC-1 — подмена `CF-Connecting-IP`/`X-Forwarded-For` мимо CF игнорируется и nginx-логом, и
+  DRF (ключ троттлинга в redis — `throttle_anon_<настоящий адрес>`); с доверенного адреса
+  (симуляция: источник Docker Desktop добавлен в `set_real_ip_from` во временном контейнере)
+  и лог, и DRF видят `203.0.113.7` из `CF-Connecting-IP`, а не подставленный XFF. AC-2/AC-3 —
+  только живьём (кеш и rate limiting существуют лишь на краю Cloudflare). Python не менялся —
+  `ruff`/`mypy`/`pytest` не перегонялись. Стек снесён (`down -v`), тестовые `.env.prod` и
+  сертификат удалены, дев-том и образы не тронуты.
+- **2026-10-06, stage-check этапа 2.** pro-review — Approve with comments (0 critical/major;
+  AC-1/AC-4 PASS локальным прогоном nginx, AC-2/AC-3 — рецепт верен). Исправлено за 1 итерацию:
+  проверка кеша через GET вместо HEAD; `firewall-rules update` рядом с `make deploy-cf-ips`;
+  AC-1 — `curl -4` и явный порядок «подмена — до шага 7»; скрипт IP — `chmod 644` и без
+  перезаписи при неизменных диапазонах. Отклонён nit про `$host` в редиректе (сам чекер: вреда
+  нет). dead-code — чисто. Отчёты — `checks/{pro-review,dead-code}-2.md`.
+  metrics: stage=2 checkers=pro-review,dead-code skipped=figma-compare,devtools-verify,i18n-sweep,deps-audit findings=7 dropped=2 iterations=1 fresh=no escalations=0 floor=0 diff=+270/-50

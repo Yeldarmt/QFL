@@ -134,4 +134,7 @@ deploy-logs: ## Логи боевого web
 deploy-down: ## Остановить боевой стек (данные в volumes сохраняются)
 	$(PROD_COMPOSE) down
 
-.PHONY: help up down logs migrate makemigrations superuser seed-mock seed-mock-media seed-kit-images seed-stand schedule zones backfill ingest-once shell lint fmt type test schema gen-api gen-api-only gen-l10n landing-dev deploy-build deploy-up deploy-migrate deploy-collectstatic deploy-logs deploy-down
+deploy-cf-ips: ## Обновить диапазоны Cloudflare для realip nginx (закоммитить результат)
+	deploy/nginx/update-cloudflare-ips.sh
+
+.PHONY: help up down logs migrate makemigrations superuser seed-mock seed-mock-media seed-kit-images seed-stand schedule zones backfill ingest-once shell lint fmt type test schema gen-api gen-api-only gen-l10n landing-dev deploy-build deploy-up deploy-migrate deploy-collectstatic deploy-logs deploy-down deploy-cf-ips

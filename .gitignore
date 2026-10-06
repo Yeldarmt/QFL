@@ -1,6 +1,8 @@
 # Секреты (ТЗ 11: только .env.example/.env.prod.example)
 .env
 .env.prod
+# Сертификат Cloudflare Origin CA и его ключ (неделя 13, этап 2) — только на сервере.
+deploy/certs/
 *.env.local
 google-services.json
 GoogleService-Info.plist

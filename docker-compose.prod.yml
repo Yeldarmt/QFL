@@ -77,15 +77,12 @@ services:
     volumes: !override []
     restart: unless-stopped
 
-  # Реверс-прокси и отдача статики (§7). TLS сюда не приходит на этом этапе — Cloudflare
-  # (неделя 13, этап 2) ещё не подключен, и до него `nginx` слушает только HTTP по 80-му порту.
-  # `SECURE_SSL_REDIRECT=True` в `config/settings/prod.py` уже включён, а `nginx.conf` честно
-  # шлёт Django `X-Forwarded-Proto: http` (см. `deploy/nginx/qfl.conf`) — значит ЛЮБОЙ запрос до
-  # этапа 2 получит от Django 301 на несуществующий HTTPS, а не страницу. Это ожидаемое и
-  # временное состояние, не баг: критерий приёмки этого этапа — что запрос ДОШЁЛ до Django и тот
-  # ответил своей политикой (редиректом), а не страницей — проверять так:
-  # `curl -sI -H "Host: <домен>" http://<VPS>/` изнутри или снаружи, ожидая `301` с
-  # `Location: https://...`. Страницу целиком браузер покажет только после этапа 2.
+  # Реверс-прокси и отдача статики (§7). TLS — Cloudflare «Full (strict)» (этап 2): снаружи
+  # Cloudflare, до сервера — тоже HTTPS на 443 с сертификатом Cloudflare Origin CA из
+  # `deploy/certs/` (в git не идёт; без `origin.pem`/`origin.key` nginx не стартует — громко, а
+  # не молча на HTTP). 80 — только редирект на https. Реальный IP клиента — `realip` по
+  # диапазонам Cloudflare (`deploy/nginx/cloudflare-realip.conf`, обновлять
+  # `make deploy-cf-ips`). Подробности и рецепт настройки Cloudflare — `deploy/README.md`.
   #
   # `alpine`, а не закреплённая минорная версия: у меня нет доступа к реестру, чтобы проверить
   # актуальный тег на дату деплоя. Перед долгоживущим боевым разворотом стоит закрепить
@@ -94,9 +91,12 @@ services:
     image: nginx:alpine
     volumes:
       - ./deploy/nginx/qfl.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./deploy/nginx/cloudflare-realip.conf:/etc/nginx/snippets/cloudflare-realip.conf:ro
+      - ./deploy/certs:/etc/nginx/certs:ro
       - static_data:/app/staticfiles:ro
     ports:
       - "80:80"
+      - "443:443"
     depends_on:
       - web
     restart: unless-stopped

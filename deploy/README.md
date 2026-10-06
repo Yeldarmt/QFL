@@ -13,6 +13,17 @@
 - `.env.prod.example` — шаблон боевого окружения.
 - `Makefile` цели `deploy-*` (`make help`).
 
+## Что добавил этап 2: Cloudflare перед nginx
+
+- `deploy/nginx/qfl.conf` — 443 с сертификатом Cloudflare Origin CA, 80 — только редирект на
+  https; реальный IP клиента из `CF-Connecting-IP`, но только от адресов Cloudflare.
+- `deploy/nginx/cloudflare-realip.conf` — диапазоны Cloudflare, сгенерированы
+  `make deploy-cf-ips` (раз в несколько месяцев — перегенерировать и закоммитить; заодно
+  обновить и firewall, см. «Cloudflare», шаг 7 — у них один источник, но живут раздельно).
+- `deploy/certs/` — сюда кладутся `origin.pem`/`origin.key` (в git не идут). Без них nginx не
+  стартует — нарочно: молча уехать на HTTP хуже, чем громко упасть.
+- Настройка самого Cloudflare — раздел «Cloudflare» ниже (это дашборд, не код).
+
 ## Отступление от §7: SeaweedFS вместо minio
 
 §7 ТЗ называет конкретно minio. При реализации этого этапа выяснилось (проверено напрямую —
@@ -56,10 +67,7 @@ echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab   # пережива�
 
 ## Что НЕ входит в этап 1 (сознательно)
 
-- **TLS** — на Cloudflare, этап 2 этой же недели. До него сайт отвечает 301 на несуществующий
-  HTTPS на каждый запрос (`SECURE_SSL_REDIRECT=True` уже включён в `config/settings/prod.py`,
-  честно) — это ожидаемое временное состояние, не баг. Смок-тест этапа 1 — не «страница
-  открылась в браузере», а «301 с `Location: https://...` пришёл», см. ниже.
+- **TLS** — закрыт этапом 2 (Cloudflare, см. ниже).
 - **Боевой SMS-провайдер** — отдельный тикет (§12 ТЗ, решение kickoff этапа 1 недели 13).
   Пока `QFL_SMS_PROVIDER=console`, боевой процесс **не поднимется вовсе**
   (`config/settings/guards.py::refuse_dev_only_sms_provider`). Для проверки ИНФРАСТРУКТУРЫ
@@ -93,6 +101,9 @@ echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab   # пережива�
 
 # На VPS, из корня репозитория:
 cp .env.prod.example .env.prod
+# Сертификат Cloudflare Origin CA (см. «Cloudflare», шаг 3) — до deploy-up, иначе nginx не
+# стартует:
+mkdir -p deploy/certs   # origin.pem и origin.key — сюда, chmod 600 на ключ
 # Заполнить .env.prod: DJANGO_SECRET_KEY, DJANGO_ALLOWED_HOSTS, POSTGRES_USER/PASSWORD,
 # QFL_MEDIA_S3_ACCESS_KEY/SECRET_KEY/BUCKET (минимум — для подъёма; SMS/push/Sentry можно
 # донастроить после первого смок-теста).
@@ -120,9 +131,10 @@ make deploy-collectstatic
 # 1. Процесс поднялся, гейты guards.py не сработали (иначе `web` в рестарт-цикле):
 docker compose --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml ps
 
-# 2. Запрос доходит до Django через nginx (301 на HTTPS — ожидаемо до этапа 2, см. выше):
-curl -sI -H "Host: <ваш-домен>" http://localhost/ | head -5
-# Ожидается: HTTP/1.1 301 ... Location: https://<ваш-домен>/...
+# 2. Запрос доходит до Django через nginx (на сервере, в обход Cloudflare; -k — сертификат
+# Origin CA браузерам и curl не известен, ему доверяет только Cloudflare):
+curl -skI --resolve <ваш-домен>:443:127.0.0.1 https://<ваш-домен>/admin/login/ | head -3
+# Ожидается: HTTP/2 200 (не 301 на тот же адрес — это была бы петля редиректов).
 
 # 3. Файл реально лежит в SeaweedFS, не в локальной ФС контейнера — переживает пересоздание.
 # `exists()` до и после delete в одном прогоне — самодостаточная проверка, второй инструмент
@@ -151,4 +163,93 @@ make deploy-build
 make deploy-up          # пересоздаёт изменившиеся контейнеры, старые данные — в volumes
 make deploy-migrate      # отдельным шагом, ПОСЛЕ подъёма новых контейнеров
 make deploy-collectstatic
+```
+
+## Cloudflare (этап 2)
+
+Решения kickoff этапа 2: SSL «Full (strict)» с сертификатом Cloudflare Origin CA на nginx;
+сервер принимает 443 только от Cloudflare; без Under Attack Mode и Bot Fight Mode на `/api/`.
+Поддоменов нет — один домен.
+
+1. **Домен в Cloudflare.** Добавить сайт на бесплатном плане, у регистратора сменить NS на
+   выданные Cloudflare (вступает в силу от минут до суток). Бесплатный вариант без оплаты —
+   `*.eu.org` (ручная модерация заявки, дни–недели); Freenom (`.tk`/`.ml`) закрыт.
+2. **DNS.** Запись `A` `@` → IP сервера, **Proxied** (оранжевое облако). Без «облака» трафик
+   идёт мимо Cloudflare, и ничего ниже не работает.
+3. **Сертификат.** SSL/TLS → Origin Server → Create Certificate (RSA, домен и `*.домен`,
+   15 лет). Сертификат → `deploy/certs/origin.pem`, ключ → `deploy/certs/origin.key`
+   (`chmod 600`). Ключ показывается один раз — потерян, значит выпустить новый.
+4. **Режим SSL.** SSL/TLS → Overview → **Full (strict)**. Не «Flexible»: в нём Cloudflare
+   ходит на сервер по HTTP, nginx отвечает 301 на https, Cloudflare снова идёт по HTTP —
+   петля редиректов. Edge Certificates → **Always Use HTTPS** — вкл.
+5. **Кеш.** Caching → Cache Rules, два правила:
+   - `starts_with(http.request.uri.path, "/static/")` → Eligible for cache, Edge TTL —
+     «Use cache-control header» (nginx отдаёт `public, immutable`, 30 дней).
+   - `starts_with(http.request.uri.path, "/api/")` → **Bypass cache**. JSON и так не
+     кешируется по умолчанию, но правило делает это явным: закешированный приватный ответ —
+     это утечка данных одного пользователя другим.
+6. **Защита от всплесков.** Security → WAF → Rate limiting rules (на бесплатном плане — одно
+   правило, окно 10 с; если дашборд предлагает иначе — следовать дашборду):
+   - выражение `starts_with(http.request.uri.path, "/api/")`, считать по IP;
+   - порог **100 запросов за 10 секунд**, действие Block (Cloudflare отвечает `429`), 10 с.
+   Порог нарочно в 5 раз выше `anon` в DRF (`120/min`, `config/settings/base.py`): тонкую
+   настройку делает приложение, край режет только флуд. Мобильные операторы сажают многих
+   абонентов за один IP (CGNAT) — более жёсткий порог на краю резал бы честных пользователей.
+   **Не включать** Under Attack Mode и Bot Fight Mode: их JS-челлендж мобильное приложение
+   пройти не может, и в день тура API просто перестанет отвечать.
+7. **Закрыть сервер от прямого доступа** — 443 только с диапазонов Cloudflare. Иначе прямой
+   запрос на IP обходит и кеш, и rate limiting. На тестовой GCP-машине — правило VPC
+   (бесплатно):
+   ```bash
+   gcloud compute firewall-rules create qfl-allow-cloudflare-https --project=qfl-infra \
+     --network=default --direction=INGRESS --action=ALLOW --rules=tcp:443 \
+     --source-ranges="$(curl -fsS https://www.cloudflare.com/ips-v4 | paste -sd, -)" \
+     --target-tags=qfl-origin
+   gcloud compute instances add-tags <vm> --zone=<zone> --project=qfl-infra --tags=qfl-origin
+   # и снять теги, которые открывают 80/443 всему интернету:
+   gcloud compute instances remove-tags <vm> --zone=<zone> --project=qfl-infra \
+     --tags=http-server,https-server
+   # Cloudflare изредка добавляет диапазоны: вместе с `make deploy-cf-ips` обновлять и правило,
+   # иначе запросы с нового диапазона молча перестанут доходить до сервера:
+   gcloud compute firewall-rules update qfl-allow-cloudflare-https --project=qfl-infra \
+     --source-ranges="$(curl -fsS https://www.cloudflare.com/ips-v4 | paste -sd, -)"
+   ```
+   На обычном VPS — фаервол панели провайдера. `ufw` для этого **не годится**: опубликованные
+   порты Docker обходят его правила (цепочка `DOCKER` идёт раньше) — если только через ОС, то
+   правилами в цепочке `DOCKER-USER`. SSH через IAP (`35.235.240.0/20`, порт 22) правило не
+   трогает.
+
+**HSTS.** `config/settings/prod.py` шлёт HSTS на год с `includeSubDomains` и `preload`.
+Браузер, раз открыв домен, год не пустит ни его, ни любой поддомен по HTTP — на домен с
+другими сайтами без HTTPS это не ставить. `preload` — только директива, в список браузеров
+домен сам не попадает.
+
+### Проверка (критерии приёмки этапа 2, см. `STAGES.md`)
+
+```bash
+# AC-4. TLS без петли редиректов, http → https (с любой машины):
+curl -sI https://<домен>/admin/login/ | head -1          # HTTP/2 200
+curl -sI http://<домен>/ | grep -i '^location'           # https://<домен>/
+
+# AC-1. Реальный IP: со своей машины запрос по IPv4 (`-4` — чтобы сверять адрес того же
+# семейства, что увидит Cloudflare), затем на сервере логи nginx (`make deploy-logs` — это web):
+curl -4 -s -o /dev/null https://<домен>/admin/login/ && curl -4 -s ifconfig.me; echo
+docker compose --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml logs nginx | tail -3
+# Первое поле последней строки — тот же адрес, что напечатал ifconfig.me, не 104.x/172.6x.
+# Подмена мимо Cloudflare — ДО шага 7, пока прямой доступ на 443 открыт:
+curl -4 -skI --resolve <домен>:443:<IP сервера> -H "CF-Connecting-IP: 6.6.6.6" https://<домен>/admin/login/
+# В логе nginx — ваш настоящий IP, не 6.6.6.6. ПОСЛЕ шага 7 тот же запрос должен повиснуть по
+# таймауту (сервер с вашего адреса недоступен) — это проверка самого firewall.
+
+# AC-2. Кеш: статика — HIT со второго раза, API — никогда. Именно GET (`-D -`), не HEAD
+# (`-I`): на HEAD Cloudflare объект в кеш кладёт не всегда, и HIT может не появиться вовсе.
+for i in 1 2; do curl -s -o /dev/null -D - https://<домен>/static/admin/css/base.css | grep -i cf-cache-status; done
+# Ожидается: MISS (или EXPIRED), затем HIT.
+curl -s -o /dev/null -D - https://<домен>/api/v1/config/ | grep -i cf-cache-status   # BYPASS/DYNAMIC
+
+# AC-3. Rate limiting: 200 запросов параллельно (уложиться в окно 10 с) — часть должна
+# получить 429. Путь нарочно несуществующий: Django отвечает 404 ещё до DRF, и 429 здесь
+# может прийти только от Cloudflare, а не от троттлинга приложения (`anon` 120/min).
+seq 200 | xargs -P 20 -I{} curl -s -o /dev/null -w "%{http_code}\n" https://<домен>/api/v1/rl-check/ | sort | uniq -c
+# Ожидается: сколько-то 404 и сколько-то 429. Через 10–20 с снова 404.
 ```
