@@ -121,15 +121,10 @@ class TestProductionStartup:
         with pytest.raises(ImproperlyConfigured, match="QFL_PUSH_PROVIDER"):
             _reimport_production_settings()
 
+    @pytest.mark.usefixtures("production_storage")
     def test_production_starts_with_the_real_channel(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(base_settings, "QFL_SMS_PROVIDER", "mobizon")
         monkeypatch.setattr(base_settings, "QFL_PUSH_PROVIDER", FcmPushSender.code)
-        # С недели 13 боевые настройки требуют ещё и файловое хранилище
-        # (`refuse_missing_media_storage`) — этот тест про push, гейт хранилища не должен мешать.
-        monkeypatch.setattr(base_settings, "QFL_MEDIA_S3_ENDPOINT_URL", "http://seaweedfs:8333")
-        monkeypatch.setattr(base_settings, "QFL_MEDIA_S3_ACCESS_KEY", "key")
-        monkeypatch.setattr(base_settings, "QFL_MEDIA_S3_SECRET_KEY", "secret")
-        monkeypatch.setattr(base_settings, "QFL_MEDIA_S3_BUCKET", "qfl-media")
 
         production = _reimport_production_settings()
 

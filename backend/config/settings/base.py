@@ -54,6 +54,7 @@ INSTALLED_APPS = [
     "apps.providers",
     "apps.ingest",
     "apps.fantasy",
+    "apps.backups",
 ]
 
 MIDDLEWARE = [
@@ -241,6 +242,22 @@ QFL_MEDIA_S3_ENDPOINT_URL = env("QFL_MEDIA_S3_ENDPOINT_URL", "")
 QFL_MEDIA_S3_ACCESS_KEY = env("QFL_MEDIA_S3_ACCESS_KEY", "")
 QFL_MEDIA_S3_SECRET_KEY = env("QFL_MEDIA_S3_SECRET_KEY", "")
 QFL_MEDIA_S3_BUCKET = env("QFL_MEDIA_S3_BUCKET", "")
+
+# Бэкапы Postgres (§7, `apps/backups`). Свои переменные, а не медийные, хотя на стенде они
+# указывают на тот же SeaweedFS: SeaweedFS живёт на том же диске, что и база, и на боевом
+# сервере бэкапы уезжают во внешнее хранилище правкой окружения, без кода (решение kickoff
+# этапа 3 недели 13). Ротация — 7 суточных плюс последний дамп каждой из 4 предыдущих недель.
+QFL_BACKUP_S3_ENDPOINT_URL = env("QFL_BACKUP_S3_ENDPOINT_URL", "")
+QFL_BACKUP_S3_ACCESS_KEY = env("QFL_BACKUP_S3_ACCESS_KEY", "")
+QFL_BACKUP_S3_SECRET_KEY = env("QFL_BACKUP_S3_SECRET_KEY", "")
+QFL_BACKUP_S3_BUCKET = env("QFL_BACKUP_S3_BUCKET", "")
+QFL_BACKUP_KEEP_DAILY = env_int("QFL_BACKUP_KEEP_DAILY", 7)
+QFL_BACKUP_KEEP_WEEKLY = env_int("QFL_BACKUP_KEEP_WEEKLY", 4)
+# Суточный бэкап плюс два часа запаса на медленный прогон: дольше — значит, бэкап не сделан.
+QFL_BACKUP_STALE_HOURS = env_int("QFL_BACKUP_STALE_HOURS", 26)
+# База, в которую проверка восстановления разворачивает дамп. Живёт на том же сервере Postgres
+# и удаляется после каждой проверки; с именем рабочей базы совпадать не может (`apps/backups`).
+QFL_BACKUP_RESTORE_DB = env("QFL_BACKUP_RESTORE_DB", "qfl_restore_check")
 
 # Показ логотипов клубов. Файлы не храним — только ссылку источника; флаг выключается
 # перед публикацией в сторах, потому что именно логотипы требуют договорённости с КФФ (§5.2).

@@ -5,6 +5,7 @@ from config.settings.base import *
 from config.settings.guards import (
     refuse_dev_only_push_provider,
     refuse_dev_only_sms_provider,
+    refuse_missing_backup_storage,
     refuse_missing_media_storage,
 )
 
@@ -24,6 +25,12 @@ refuse_dev_only_sms_provider(QFL_SMS_PROVIDER)
 refuse_dev_only_push_provider(QFL_PUSH_PROVIDER)
 refuse_missing_media_storage(
     QFL_MEDIA_S3_ENDPOINT_URL, QFL_MEDIA_S3_ACCESS_KEY, QFL_MEDIA_S3_SECRET_KEY, QFL_MEDIA_S3_BUCKET
+)
+refuse_missing_backup_storage(
+    QFL_BACKUP_S3_ENDPOINT_URL,
+    QFL_BACKUP_S3_ACCESS_KEY,
+    QFL_BACKUP_S3_SECRET_KEY,
+    QFL_BACKUP_S3_BUCKET,
 )
 
 # Мониторинг (§7). Пустой DSN бой не гейтит — в отличие от поставщика SMS выше: он означает не

@@ -134,7 +134,16 @@ deploy-logs: ## Логи боевого web
 deploy-down: ## Остановить боевой стек (данные в volumes сохраняются)
 	$(PROD_COMPOSE) down
 
+deploy-backup-schedule: ## Завести расписание бэкапов в БД: дамп 04:00, проверка восстановления по воскресеньям, контроль свежести
+	$(PROD_RUN) web python manage.py setup_backup_schedule
+
+deploy-backup: ## Снять бэкап Postgres прямо сейчас (мимо расписания) и прогнать ротацию
+	$(PROD_RUN) web python manage.py create_backup
+
+deploy-backup-verify: ## Развернуть последний бэкап в отдельную базу и сверить с манифестом
+	$(PROD_RUN) web python manage.py verify_backup
+
 deploy-cf-ips: ## Обновить диапазоны Cloudflare для realip nginx (закоммитить результат)
 	deploy/nginx/update-cloudflare-ips.sh
 
-.PHONY: help up down logs migrate makemigrations superuser seed-mock seed-mock-media seed-kit-images seed-stand schedule zones backfill ingest-once shell lint fmt type test schema gen-api gen-api-only gen-l10n landing-dev deploy-build deploy-up deploy-migrate deploy-collectstatic deploy-logs deploy-down deploy-cf-ips
+.PHONY: help up down logs migrate makemigrations superuser seed-mock seed-mock-media seed-kit-images seed-stand schedule zones backfill ingest-once shell lint fmt type test schema gen-api gen-api-only gen-l10n landing-dev deploy-build deploy-up deploy-migrate deploy-collectstatic deploy-logs deploy-down deploy-backup-schedule deploy-backup deploy-backup-verify deploy-cf-ips

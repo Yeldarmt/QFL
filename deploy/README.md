@@ -24,6 +24,14 @@
   стартует — нарочно: молча уехать на HTTP хуже, чем громко упасть.
 - Настройка самого Cloudflare — раздел «Cloudflare» ниже (это дашборд, не код).
 
+## Что добавил этап 3: бэкапы Postgres
+
+- `apps/backups` — суточный `pg_dump` в бакет `qfl-backups`, еженедельная проверка
+  восстановления, контроль свежести; все провалы — алертом в Telegram (`source=backup`).
+- `QFL_BACKUP_S3_*` в `.env.prod` — без них боевой процесс не поднимается.
+- Цели `deploy-backup-schedule`, `deploy-backup`, `deploy-backup-verify`.
+- Подробности и рецепт восстановления — раздел «Бэкапы Postgres» ниже.
+
 ## Отступление от §7: SeaweedFS вместо minio
 
 §7 ТЗ называет конкретно minio. При реализации этого этапа выяснилось (проверено напрямую —
@@ -105,8 +113,9 @@ cp .env.prod.example .env.prod
 # стартует:
 mkdir -p deploy/certs   # origin.pem и origin.key — сюда, chmod 600 на ключ
 # Заполнить .env.prod: DJANGO_SECRET_KEY, DJANGO_ALLOWED_HOSTS, POSTGRES_USER/PASSWORD,
-# QFL_MEDIA_S3_ACCESS_KEY/SECRET_KEY/BUCKET (минимум — для подъёма; SMS/push/Sentry можно
-# донастроить после первого смок-теста).
+# QFL_MEDIA_S3_ACCESS_KEY/SECRET_KEY/BUCKET, QFL_BACKUP_S3_* (на стенде — те же ключ и
+# секрет, что у медиа) — минимум для подъёма; SMS/push/Sentry можно донастроить после
+# первого смок-теста.
 
 make deploy-build
 make deploy-up
@@ -119,6 +128,7 @@ make deploy-up
 # ниже важен всегда):
 make deploy-migrate
 make deploy-collectstatic
+make deploy-backup-schedule   # расписание бэкапов (см. «Бэкапы Postgres»)
 # ↑ Работает как есть, когда QFL_SMS_PROVIDER — настоящий зарегистрированный поставщик.
 # До этого (см. «Боевой SMS-провайдер» выше) эти же команды падают на проверках Django —
 # для проверки ИНФРАСТРУКТУРЫ без ожидания SMS-тикета звать `manage.py migrate`/
@@ -253,3 +263,96 @@ curl -s -o /dev/null -D - https://<домен>/api/v1/config/ | grep -i cf-cache
 seq 200 | xargs -P 20 -I{} curl -s -o /dev/null -w "%{http_code}\n" https://<домен>/api/v1/rl-check/ | sort | uniq -c
 # Ожидается: сколько-то 404 и сколько-то 429. Через 10–20 с снова 404.
 ```
+
+## Бэкапы Postgres (этап 3)
+
+Решения kickoff этапа 3: суточный дамп в 04:00 по Алматы; ротация — 7 суточных плюс последний
+дамп каждой из 4 предыдущих недель (обычно воскресный), около пяти недель истории; проверка
+восстановления по воскресеньям в 05:00 в отдельную базу `qfl_restore_check` на том же
+Postgres; контроль свежести каждые 6 ч, порог — 26 ч.
+
+**Что лежит в бакете.** Пара `daily/qfl-<UTC>.dump` (`pg_dump --format=custom`) и
+`daily/qfl-<UTC>.json` — манифест: число строк в каждой таблице, посчитанное **в том же
+снапшоте**, что и дамп, плюс sha256 дампа. Манифест выгружается последним: дамп без него —
+оборванная выгрузка, следующий бэкап её удалит.
+
+**Где хранить.** На стенде — тот же SeaweedFS, что медиа, с теми же ключом и секретом. Но
+SeaweedFS лежит на том же диске, что и база: умрёт диск — пропадёт и то и другое. На боевом
+сервере `QFL_BACKUP_S3_*` указывают на внешнее S3-совместимое хранилище (бакет создаётся сам на
+первый бэкап); код при этом не меняется.
+
+**Клиент Postgres.** `pg_dump`/`pg_restore` из `postgresql-client-16` (PGDG, `backend/Dockerfile`):
+мажор клиента обязан совпадать с сервером `postgres:16`. Меняете образ Postgres — меняйте и
+клиент; тест `test_pg_client_major_matches_the_server` упадёт, если они разойдутся.
+
+**Пока нет боевого SMS-провайдера.** `deploy-backup`/`deploy-backup-verify` не проверяют
+конфигурацию Django — бэкап не должен ждать SMS-тикета. `deploy-backup-schedule` проверяет,
+поэтому на стенде его зовите с `--skip-checks`, как `migrate`:
+```bash
+docker compose --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml \
+  run --rm web python manage.py setup_backup_schedule --skip-checks
+```
+
+### Проверка (критерии приёмки этапа 3, см. `STAGES.md`)
+
+```bash
+# AC-1. Бэкап лежит вне контейнера postgres — в бакете, с манифестом:
+make deploy-backup
+# Ожидается: «Бэкап <время>: N байт, таблиц T, строк R; удалено ротацией: 0».
+docker compose --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml run --rm web \
+  python -c "import django; django.setup(); from apps.backups.storage import S3BackupStorage; \
+[print(o.key, o.size) for o in S3BackupStorage.from_settings().list('daily/')]"
+# Ожидается: пара .dump/.json с одним временем, размер .dump > 0.
+
+# AC-3. Восстановление в отдельную базу, сверка с манифестом:
+make deploy-backup-verify
+# Ожидается: «Восстановление OK: бэкап <время>, таблиц T, строк R — совпадает с манифестом»,
+# и та же строка в логе. Временной базы после проверки нет:
+docker compose --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml exec postgres \
+  psql -U <POSTGRES_USER из .env.prod> -d postgres -tc "SELECT datname FROM pg_database WHERE datname LIKE 'qfl_restore%'"
+
+# AC-2 / AC-4. Алерты: остановить хранилище и снять бэкап — в Telegram «QFL backup: бэкап не
+# удался», команда завершается ошибкой. Затем вернуть хранилище.
+docker compose --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml stop seaweedfs
+make deploy-backup; echo "exit=$?"
+docker compose --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml start seaweedfs
+# SeaweedFS отвечает не сразу: следующие команды — после `healthy` в `ps seaweedfs`.
+```
+
+### Полное восстановление на отдельном инстансе (AC-6, авария)
+
+Еженедельная проверка разворачивает дамп на том же сервере. Сценарий ниже — то, что делают
+при аварии и при user-review: свежий Postgres без единого общего тома с боевым.
+
+```bash
+# 1. Забрать дамп из бакета (имя — из списка выше, AC-1) в каталог на хосте:
+mkdir -p /tmp/qfl-restore
+docker compose --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml run --rm \
+  -v /tmp/qfl-restore:/restore web python -c "import django; django.setup(); \
+from apps.backups.storage import S3BackupStorage; from pathlib import Path; \
+S3BackupStorage.from_settings().download('daily/qfl-<UTC>.dump', Path('/restore/qfl.dump'))"
+
+# 2. Отдельный Postgres 16 — своя сеть, свой анонимный том, ничего общего с боевым стеком.
+# `sleep 3` после pg_isready нужен: официальный образ на первом старте отвечает «ready», затем
+# перезапускается после initdb, и pg_restore в это окно получает отказ.
+docker network create qfl-restore
+docker run -d --name qfl-restore-db --network qfl-restore \
+  -e POSTGRES_DB=qfl -e POSTGRES_USER=qfl -e POSTGRES_PASSWORD=restore postgres:16-alpine
+docker run --rm --network qfl-restore -v /tmp/qfl-restore:/restore -e PGPASSWORD=restore \
+  postgres:16-alpine sh -c 'until pg_isready -q -h qfl-restore-db; do sleep 1; done; sleep 3; \
+  pg_restore --no-owner --no-privileges --exit-on-error -h qfl-restore-db -U qfl -d qfl /restore/qfl.dump'
+
+# 3. Django на восстановленной базе: миграции уже все на месте, данные читаются.
+docker run --rm --network qfl-restore --env-file .env.prod -e POSTGRES_HOST=qfl-restore-db \
+  -e POSTGRES_USER=qfl -e POSTGRES_PASSWORD=restore -e POSTGRES_DB=qfl qfl-web-prod \
+  sh -c 'python manage.py migrate --skip-checks && python manage.py shell -c \
+  "from apps.fantasy.models import FantasyTeam; print(FantasyTeam.objects.count())"'
+# Ожидается: «No migrations to apply.» и число команд фэнтези — как на бою.
+
+# 4. Убрать за собой:
+docker rm -f qfl-restore-db && docker network rm qfl-restore && rm -rf /tmp/qfl-restore
+```
+
+При настоящей аварии шаги 2–3 делаются уже на новом сервере: поднять стек `make deploy-up`
+с пустым `pgdata_prod` и вместо шага 2 выполнить `pg_restore` в его `postgres`
+(`--no-owner --no-privileges` — роли нового кластера могут называться иначе).

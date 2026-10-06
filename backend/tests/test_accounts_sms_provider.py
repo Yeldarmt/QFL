@@ -195,21 +195,17 @@ class TestProductionStartup:
         with pytest.raises(ImproperlyConfigured):
             _reimport_production_settings()
 
+    @pytest.mark.usefixtures("production_storage")
     def test_production_starts_with_a_real_provider(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Обратная сторона запрета: с боевым поставщиком настройки поднимаются как прежде.
 
-        Канал пушей и файловое хранилище здесь тоже боевые: с недели 7 боевые настройки
-        отказываются подниматься с консольным каналом доставки
-        (`refuse_dev_only_push_provider`), а с недели 13 — без адреса и ключей хранилища
-        (`refuse_missing_media_storage`); этот тест — про SMS, оба остальных гейта просто не
-        должны мешать ему пройти.
+        Канал пушей и хранилища здесь тоже боевые: с недели 7 боевые настройки отказываются
+        подниматься с консольным каналом доставки (`refuse_dev_only_push_provider`), а с
+        недели 13 — без хранилищ медиа и бэкапов (фикстура `production_storage`); этот тест —
+        про SMS, остальные гейты просто не должны мешать ему пройти.
         """
         monkeypatch.setattr(base_settings, "QFL_SMS_PROVIDER", "mobizon")
         monkeypatch.setattr(base_settings, "QFL_PUSH_PROVIDER", "fcm")
-        monkeypatch.setattr(base_settings, "QFL_MEDIA_S3_ENDPOINT_URL", "http://seaweedfs:8333")
-        monkeypatch.setattr(base_settings, "QFL_MEDIA_S3_ACCESS_KEY", "key")
-        monkeypatch.setattr(base_settings, "QFL_MEDIA_S3_SECRET_KEY", "secret")
-        monkeypatch.setattr(base_settings, "QFL_MEDIA_S3_BUCKET", "qfl-media")
 
         production = _reimport_production_settings()
 
@@ -228,6 +224,7 @@ class TestProductionStartup:
             "QFL_MEDIA_S3_BUCKET",
         ],
     )
+    @pytest.mark.usefixtures("production_storage")
     def test_production_does_not_start_without_media_storage_credentials(
         self, monkeypatch: pytest.MonkeyPatch, missing: str
     ) -> None:
@@ -239,10 +236,6 @@ class TestProductionStartup:
         """
         monkeypatch.setattr(base_settings, "QFL_SMS_PROVIDER", "mobizon")
         monkeypatch.setattr(base_settings, "QFL_PUSH_PROVIDER", "fcm")
-        monkeypatch.setattr(base_settings, "QFL_MEDIA_S3_ENDPOINT_URL", "http://seaweedfs:8333")
-        monkeypatch.setattr(base_settings, "QFL_MEDIA_S3_ACCESS_KEY", "key")
-        monkeypatch.setattr(base_settings, "QFL_MEDIA_S3_SECRET_KEY", "secret")
-        monkeypatch.setattr(base_settings, "QFL_MEDIA_S3_BUCKET", "qfl-media")
         monkeypatch.setattr(base_settings, missing, "")
 
         with pytest.raises(ImproperlyConfigured):
