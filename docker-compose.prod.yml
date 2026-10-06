@@ -112,6 +112,13 @@ services:
   # (kickoff, доразведка на implement): SeaweedFS — открытый S3-совместимый сервер, активно
   # обновляется (Docker Hub `chrislusf/seaweedfs`, тысячи тегов, свежий пуш на день сверки).
   #
+  # Лимиты томов — не умолчания. По умолчанию сервер держит 8 томов по 30 ГБ, а каждый бакет —
+  # своя коллекция, и первая запись в неё забирает до 7 томов разом. Третьему бакету
+  # (`qfl-backups`, этап 3) томов не осталось: `No writable volumes and no free volumes left`,
+  # найдено user-review этапа 3 на VPS и воспроизведено локально. Тома по 1 ГБ и `-volume.max=0`
+  # (число — от свободного места на диске): тома разреженные, место заранее не занимают, а от
+  # переполнения диска сервер защищает свой `-volume.minFreeSpace` (1%).
+  #
   # `-s3.autoCreateBucket` включён по умолчанию для identity с правом `Admin` — отдельный
   # шаг создания бакета (как `minio-init` в прежнем плане) не нужен: бакет заводится сам на
   # первую загрузку. Идентификатор S3 (`identities.json`) генерируется прямо здесь из переменных
@@ -145,7 +152,8 @@ services:
         }
         JSON
         exec weed server -dir=/data -s3 -s3.port=8333 -ip=seaweedfs \
-          -s3.config=/etc/seaweedfs/s3_identities.json
+          -s3.config=/etc/seaweedfs/s3_identities.json \
+          -master.volumeSizeLimitMB=1024 -volume.max=0
     environment:
       QFL_MEDIA_S3_ACCESS_KEY: ${QFL_MEDIA_S3_ACCESS_KEY:?переменная нужна и Django, и SeaweedFS — см. .env.prod.example}
       QFL_MEDIA_S3_SECRET_KEY: ${QFL_MEDIA_S3_SECRET_KEY:?переменная нужна и Django, и SeaweedFS — см. .env.prod.example}

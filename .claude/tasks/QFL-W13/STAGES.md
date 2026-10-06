@@ -463,4 +463,15 @@ eu.org от 2026-10-06 в очереди модерации). Этап 3 про�
   Отклонены: «send_alert в except маскирует ошибку» (канал сам глотает сетевые сбои) и nit про
   таймаут 1 ч против visibility_timeout (на стенде недостижим). Отчёты — `checks/{pro-review,deps-audit}-3.md`.
   metrics: stage=3 checkers=pro-review,deps-audit skipped=figma-compare,devtools-verify,dead-code,i18n-sweep findings=9 dropped=1 iterations=1 fresh=no escalations=0 floor=0 diff=+1474/-32
+- **2026-10-06, user-review этапа 3 на VPS — находка.** Первый бэкап через воркер упал на
+  выгрузке: SeaweedFS `No writable volumes and no free volumes left` (`/dir/status`: `Max 8,
+  Free 0` — 7 томов у коллекции `""`, 1 у `qfl-media`, бакету `qfl-backups` не осталось ни
+  одного). Умолчание `weed server` — 8 томов по 30 ГБ, а каждая коллекция забирает до 7 разом;
+  локальная проверка implement прошла потому, что в медиа там никто не писал. Воспроизведено
+  локально (медиа + второй бакет → бэкап падает тем же алертом), фикс в
+  `docker-compose.prod.yml`: `-master.volumeSizeLimitMB=1024 -volume.max=0`. На той же
+  последовательности бэкап и проверка восстановления проходят. AC-2 этим же сбоем подтверждён
+  живьём (алерт в логе воркера; Telegram на стенде не настроен — бот заводится на user-review
+  этапа 4, решение пользователя). На время проверки `web` и `beat` остановлены (1 ГБ RAM: под
+  `run --rm web` IAP-сессия зависала трижды).
 
