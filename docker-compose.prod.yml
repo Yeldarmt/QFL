@@ -156,7 +156,11 @@ services:
       # Порт мастера (9333), не S3-порт: он отвечает раньше и без учётных данных — здесь важно
       # только «процесс жив», а не «S3 API готов принимать запросы» (для этого доступа нет и
       # не нужно, `depends_on` больше ничего не ждёт этот сервис).
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:9333/cluster/status"]
+      # Хост — `seaweedfs`, не `localhost`: `-ip=seaweedfs` в команде запуска (выше) заставляет
+      # master слушать именно на адресе этого хоста, а не на loopback — проверено на реальном
+      # VPS (`wget` на `localhost:9333` стабильно получал Connection refused, тот же `wget` на
+      # `seaweedfs:9333` — 200 OK).
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://seaweedfs:9333/cluster/status"]
       interval: 5s
       timeout: 3s
       retries: 10
