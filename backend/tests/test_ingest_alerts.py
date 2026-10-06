@@ -74,3 +74,26 @@ def test_telegram_rejection_does_not_leak_token(
     assert token not in caplog.text
     assert "SECRET-TOKEN-VALUE" not in caplog.text
     assert "401" in caplog.text
+
+
+@respx.mock
+def test_delivered_alert_does_not_leak_token(
+    settings: SettingsWrapper, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Успешная отправка тоже не пишет токен: строку запроса с полным URL печатает сама httpx.
+
+    Найдено на user-review этапа 4 недели 13: с корневым логгером на INFO каждый доставленный
+    алерт клал боевой токен в `docker logs` воркера. Закрыто уровнем логгера `httpx` в
+    `LOGGING`, поэтому тест идёт через настоящий клиент httpx (respx подменяет только сеть).
+    """
+    token = "1234567:SECRET-TOKEN-VALUE"  # тестовое значение, не секрет
+    settings.TELEGRAM_ALERT_BOT_TOKEN = token
+    settings.TELEGRAM_ALERT_CHAT_ID = "-100500"
+    respx.post(f"{TELEGRAM_API}/bot{token}/sendMessage").mock(
+        return_value=httpx.Response(200, json={"ok": True})
+    )
+
+    with caplog.at_level(logging.INFO):
+        assert send_alert(AlertKind.STRUCTURE_CHANGED, "маркер X") is True
+
+    assert "SECRET-TOKEN-VALUE" not in caplog.text

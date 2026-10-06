@@ -405,4 +405,12 @@ LOGGING = {
     "formatters": {"verbose": {"format": "{levelname} {asctime} {name} {message}", "style": "{"}},
     "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "verbose"}},
     "root": {"handlers": ["console"], "level": env("DJANGO_LOG_LEVEL", "INFO")},
+    "loggers": {
+        # httpx на INFO пишет каждый запрос строкой `HTTP Request: POST <полный URL>`, а у
+        # Telegram токен бота лежит в пути URL. С корнем на INFO боевой токен уходил в stdout
+        # воркера при каждом успешном алерте и в хлебные крошки Sentry — найдено на user-review
+        # этапа 4 недели 13. `config/alerts.py` закрывает ту же дыру для ошибок, здесь — для
+        # успеха. Предупреждения и ошибки httpx остаются видны.
+        "httpx": {"level": "WARNING"},
+    },
 }
