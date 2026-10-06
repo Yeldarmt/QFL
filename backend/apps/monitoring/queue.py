@@ -22,12 +22,19 @@ from django.core.cache import cache
 
 from apps.monitoring.alerts import SOURCE_QUEUE, AlertKind, send_alert
 
-# Два ключа, а не один: время последнего алерта и открытость инцидента живут разной жизнью.
-# Сбрасывай паузу повтора вместе с закрытием инцидента — и задержка у самого порога (121 с,
-# потом 119, потом снова 121) давала бы пару «отстаёт / восстановилась» каждую минуту. Пауза
-# поэтому переживает восстановление, а «восстановилась» шлётся только после алерта, который
-# реально ушёл. Без срока жизни: инцидент длиннее любого TTL не должен закрываться молча.
-ALERTED_AT_KEY = "monitoring:queue_lag:alerted_at"
+# Два ключа, а не один: пауза повтора и открытость инцидента живут разной жизнью. Сбрасывай
+# паузу вместе с закрытием инцидента — и задержка у самого порога (121 с, потом 119, потом снова
+# 121) давала бы пару «отстаёт / восстановилась» каждую минуту. Пауза поэтому переживает
+# восстановление, а «восстановилась» шлётся только после алерта, который реально ушёл.
+#
+# Решение «слать или нет» принимает атомарная операция Redis, а не чтение с последующей
+# записью: у воркера несколько процессов, и после простоя накопленные зонды разбираются ими
+# одновременно. На user-review этапа 4 два процесса прочитали «алерта ещё не было» раньше, чем
+# любой успел записать, и чат получил два «отстаёт» и два «восстановилась». `add` — это
+# `SET NX` (ключ занимает ровно один процесс, TTL и есть пауза повтора), `delete` возвращает,
+# удалил ли ключ именно этот вызов.
+COOLDOWN_KEY = "monitoring:queue_lag:cooldown"
+# Без срока жизни: инцидент длиннее любого TTL не должен закрываться молча.
 INCIDENT_OPEN_KEY = "monitoring:queue_lag:open"
 
 
@@ -40,15 +47,13 @@ class QueueLag:
     recovered: bool = False
 
 
-def check_queue_lag(sent_at: float, now: float | None = None) -> QueueLag:
+def check_queue_lag(sent_at: float) -> QueueLag:
     """Сравнить время постановки зонда с текущим и при необходимости поднять тревогу."""
-    moment = time.time() if now is None else now
-    lag = max(moment - sent_at, 0.0)
-    alerted_at: float | None = cache.get(ALERTED_AT_KEY)
+    lag = max(time.time() - sent_at, 0.0)
 
     if lag > settings.QFL_QUEUE_LAG_THRESHOLD_SEC:
         repeat = settings.QFL_QUEUE_LAG_REPEAT_MINUTES * 60
-        if alerted_at is not None and moment - alerted_at < repeat:
+        if not cache.add(COOLDOWN_KEY, True, timeout=repeat):
             return QueueLag(seconds=lag)
         send_alert(
             SOURCE_QUEUE,
@@ -56,11 +61,10 @@ def check_queue_lag(sent_at: float, now: float | None = None) -> QueueLag:
             f"задача ждала воркера {lag:.0f} с — порог {settings.QFL_QUEUE_LAG_THRESHOLD_SEC} с",
             context={"lag_sec": round(lag)},
         )
-        cache.set(ALERTED_AT_KEY, moment, timeout=None)
         cache.set(INCIDENT_OPEN_KEY, True, timeout=None)
         return QueueLag(seconds=lag, alerted=True)
 
-    if not cache.get(INCIDENT_OPEN_KEY):
+    if not cache.delete(INCIDENT_OPEN_KEY):
         return QueueLag(seconds=lag)
     send_alert(
         SOURCE_QUEUE,
@@ -68,5 +72,4 @@ def check_queue_lag(sent_at: float, now: float | None = None) -> QueueLag:
         f"задача ждала воркера {lag:.0f} с — снова ниже порога",
         context={"lag_sec": round(lag)},
     )
-    cache.delete(INCIDENT_OPEN_KEY)
     return QueueLag(seconds=lag, recovered=True)

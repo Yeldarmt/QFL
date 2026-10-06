@@ -8,6 +8,7 @@ eager-запуск Celery минует брокер, и тест доказал 
 если с другой стороны стоит движок, а не подогнанные под проверку строки.
 """
 
+import time
 from io import StringIO
 from typing import Any
 
@@ -62,7 +63,25 @@ def alerts(monkeypatch: pytest.MonkeyPatch) -> list[Alert]:
 
 # --- Очередь задач ----------------------------------------------------------------------
 
-NOW = 1_800_000_000.0
+
+class Clock:
+    """Часы теста: пауза повтора — это TTL ключа в кеше, и двигать надо те же часы, по которым
+    кеш считает истечение, а не передавать время параметром."""
+
+    def __init__(self) -> None:
+        self.now = 1_800_000_000.0
+
+    def probe(self, *, at_minute: int, lag: float) -> queue.QueueLag:
+        """Зонд, взятый воркером на минуте [at_minute] после [lag] секунд ожидания."""
+        self.now = 1_800_000_000.0 + at_minute * 60
+        return check_queue_lag(sent_at=self.now - lag)
+
+
+@pytest.fixture
+def clock(monkeypatch: pytest.MonkeyPatch) -> Clock:
+    fake = Clock()
+    monkeypatch.setattr(time, "time", lambda: fake.now)
+    return fake
 
 
 def test_publish_stamps_the_time_and_keeps_the_original_on_retry() -> None:
@@ -76,10 +95,10 @@ def test_publish_stamps_the_time_and_keeps_the_original_on_retry() -> None:
 
 
 def test_lag_over_the_threshold_alerts_with_seconds_and_its_own_source(
-    alerts: list[Alert],
+    clock: Clock, alerts: list[Alert]
 ) -> None:
     """AC-1: алерт `source=celery`, в нём фактическая задержка."""
-    result = check_queue_lag(sent_at=NOW - 150, now=NOW)
+    result = clock.probe(at_minute=0, lag=150)
 
     assert result.alerted and result.seconds == 150
     assert [(source, kind) for source, kind, _, _ in alerts] == [
@@ -88,41 +107,65 @@ def test_lag_over_the_threshold_alerts_with_seconds_and_its_own_source(
     assert alerts[0][3] == {"lag_sec": 150}
 
 
-def test_lag_under_the_threshold_is_silent(alerts: list[Alert]) -> None:
-    assert not check_queue_lag(sent_at=NOW - 119, now=NOW).alerted
+def test_lag_under_the_threshold_is_silent(clock: Clock, alerts: list[Alert]) -> None:
+    assert not clock.probe(at_minute=0, lag=119).alerted
     assert alerts == []
 
 
-def test_threshold_is_a_setting(settings: SettingsWrapper, alerts: list[Alert]) -> None:
+def test_threshold_is_a_setting(
+    settings: SettingsWrapper, clock: Clock, alerts: list[Alert]
+) -> None:
     settings.QFL_QUEUE_LAG_THRESHOLD_SEC = 30
-    assert check_queue_lag(sent_at=NOW - 45, now=NOW).alerted
+    assert clock.probe(at_minute=0, lag=45).alerted
 
 
-def test_lasting_lag_repeats_no_more_than_every_30_minutes(alerts: list[Alert]) -> None:
+def test_lasting_lag_repeats_no_more_than_every_30_minutes(
+    clock: Clock, alerts: list[Alert]
+) -> None:
     """AC-2: пока задержка держится, зонд срабатывает ежеминутно — чат получает два алерта за 30
     минут, а не тридцать."""
     for minute in range(31):
-        check_queue_lag(sent_at=NOW + minute * 60 - 300, now=NOW + minute * 60)
+        clock.probe(at_minute=minute, lag=300)
 
     assert [kind for _, kind, _, _ in alerts] == [AlertKind.QUEUE_LAG, AlertKind.QUEUE_LAG]
 
 
-def test_recovery_is_reported_once(alerts: list[Alert]) -> None:
+def test_recovery_is_reported_once(clock: Clock, alerts: list[Alert]) -> None:
     """AC-2: закрытие инцидента — одно сообщение, дальше снова тишина."""
-    check_queue_lag(sent_at=NOW - 300, now=NOW)
-    first = check_queue_lag(sent_at=NOW + 50, now=NOW + 60)
-    second = check_queue_lag(sent_at=NOW + 110, now=NOW + 120)
+    clock.probe(at_minute=0, lag=300)
+    first = clock.probe(at_minute=1, lag=10)
+    second = clock.probe(at_minute=2, lag=10)
 
     assert first.recovered and not second.recovered
     assert [kind for _, kind, _, _ in alerts] == [AlertKind.QUEUE_LAG, AlertKind.QUEUE_RECOVERED]
 
 
-def test_lag_hovering_at_the_threshold_does_not_flap(alerts: list[Alert]) -> None:
+def test_lag_hovering_at_the_threshold_does_not_flap(clock: Clock, alerts: list[Alert]) -> None:
     """Задержка у самого порога: 121, 119, 121, 119… — один алерт и одно «восстановилась» за
     полчаса, а не пара сообщений каждую минуту (pro-review этапа 4)."""
     for minute in range(30):
-        lag = 121 if minute % 2 == 0 else 119
-        check_queue_lag(sent_at=NOW + minute * 60 - lag, now=NOW + minute * 60)
+        clock.probe(at_minute=minute, lag=121 if minute % 2 == 0 else 119)
+
+    assert [kind for _, kind, _, _ in alerts] == [AlertKind.QUEUE_LAG, AlertKind.QUEUE_RECOVERED]
+
+
+def test_backlog_drained_by_several_processes_alerts_once(
+    clock: Clock, alerts: list[Alert], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Найдено на user-review этапа 4: после трёх минут простоя накопленные зонды разобрали два
+    процесса воркера разом, и каждый прочитал «алерта ещё не было» до того, как другой записал.
+
+    Гонку здесь изображает кеш, чьё чтение всегда отстаёт от записи: каждый процесс видит
+    «паузы нет, инцидент открыт». Решение обязано опираться на атомарную запись (`add`,
+    `delete`), а не на прочитанное — тогда исход один при любом отставании чтения.
+    """
+    monkeypatch.setattr(
+        cache, "get", lambda key, default=None: True if key.endswith(":open") else None
+    )
+    for lag in (237, 177, 121):
+        clock.probe(at_minute=0, lag=lag)
+    for lag in (60, 0):
+        clock.probe(at_minute=0, lag=lag)
 
     assert [kind for _, kind, _, _ in alerts] == [AlertKind.QUEUE_LAG, AlertKind.QUEUE_RECOVERED]
 
