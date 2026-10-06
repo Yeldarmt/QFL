@@ -7,8 +7,8 @@
 Источник требований: ТЗ §7 «Хостинг и деплой» + план `roadmap-w8-w14` (память пайплайна).
 Обновлено: 2026-09-29
 
-## Статус: этап 2 — чекеры пройдены (pro-review Approve with comments, все фиксы внесены), готов
-коммит; user-review — после появления домена в Cloudflare. Этап 1 закрыт (`8441e57`, `fc8a825`).
+## Статус: этап 2 закоммичен (`0996ef8`); user-review ждёт одобрения домена `qflkz.eu.org` (заявка
+eu.org от 2026-10-06 в очереди модерации). Этап 1 закрыт (`8441e57`, `fc8a825`).
 
 ## Продуктовые решения этого прохода (2026-09-29)
 
@@ -403,3 +403,8 @@
   перезаписи при неизменных диапазонах. Отклонён nit про `$host` в редиректе (сам чекер: вреда
   нет). dead-code — чисто. Отчёты — `checks/{pro-review,dead-code}-2.md`.
   metrics: stage=2 checkers=pro-review,dead-code skipped=figma-compare,devtools-verify,i18n-sweep,deps-audit findings=7 dropped=2 iterations=1 fresh=no escalations=0 floor=0 diff=+270/-50
+- **2026-10-06, домен для user-review этапа 2.** `qfl.eu.org` невозможен — eu.org требует имя от 4
+  символов. Взят `qflkz.eu.org`: зона заведена в Cloudflare (Free, NS `aliza`/`norman.ns.cloudflare.com`,
+  `A @ → 34.63.65.104` Proxied), заявка eu.org `20261006082404-arf-46408` прошла DNS-проверку и
+  ждёт ручной модерации (дни–недели). Контакт eu.org — handle пользователя, ящик не Gmail (Gmail
+  отклоняет письма eu.org). Тестовый стенд, не боевой домен — боевой `.kz` от заказчика.
