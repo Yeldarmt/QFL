@@ -21,6 +21,14 @@
    (`apps/accounts/sms/console.py:20`) — то есть номер и код разом. Разобрать такое регулярным
    выражением нельзя, поэтому крошки этого логгера отбрасываются целиком (`drop_secret_logs`).
 
+4. **Секрет внутри значения, а не под секретным именем.** Токен бота Telegram стоит в пути URL
+   (`/bot<id>:<секрет>/sendMessage`), и интеграция httpx в SDK кладёт этот URL крошкой
+   `httplib` в каждое следующее событие — уровень логгера `httpx` на неё не влияет, а ключ
+   `url` секретным не назовёшь (найдено финальным security-review недели 13: после алерта о
+   провале бэкапа событие Celery уезжало с токеном). Так же пароль приезжает внутри
+   `redis://:пароль@…` в окружении, которое бэкапы держат локальной переменной. Закрывает
+   `_scrub_text` — маскировка по виду значения в каждой строке события и каждой крошки.
+
 Что считать секретным именем ключа, решает `is_secret_key` — и решает двумя способами разом
 (корни и точные имена); почему не одним, написано у самих наборов.
 
@@ -29,6 +37,7 @@
 самих точек входа, а не переписывает руками, — иначе он проверял бы список против себя же.
 """
 
+import re
 from typing import Any
 
 import sentry_sdk
@@ -50,6 +59,10 @@ SECRET_KEY_PARTS = (
     "password",
     "secret",
     "api_key",
+    # `QFL_BACKUP_S3_ACCESS_KEY` и медийный близнец — бэкапы держат окружение целиком
+    # локальной переменной (`apps/backups/postgres.py`), и при сбое `pg_dump` оно в кадре.
+    "access_key",
+    "dsn",
 )
 
 # **Точные имена** — короткие слова, которые как корень захватили бы лишнее. Здесь важен именно
@@ -83,6 +96,13 @@ SECRET_KEYS = frozenset(
 SECRET_LOGGER_PREFIXES = ("apps.accounts.sms", "apps.devices.push.console")
 
 MASK = "[filtered]"
+
+# Секреты, которые узнаются по виду значения (пункт 4 докстроки). Токен бота — `<id>:<35 знаков>`
+# после `bot` в пути Bot API; пароль в URL — между `://логин:` и `@`.
+SECRET_VALUE_PATTERNS = (
+    (re.compile(r"(/bot)\d+:[A-Za-z0-9_-]+"), rf"\1{MASK}"),
+    (re.compile(r"(://[^/:@\s]*:)[^@/\s]+(@)"), rf"\1{MASK}\2"),
+)
 
 
 def init_sentry(dsn: str, environment: str, traces_sample_rate: float) -> bool:
@@ -122,11 +142,12 @@ def scrub_event(event: Event, hint: Hint) -> Event:
 
 
 def drop_secret_logs(crumb: Breadcrumb, hint: BreadcrumbHint) -> Breadcrumb | None:
-    """Выбросить крошку, если её оставил логгер с секретом в тексте (пункт 3 докстроки)."""
+    """Выбросить крошку секретного логгера (пункт 3), остальные — очистить (пункты 2 и 4)."""
     logger = crumb.get("category") or ""
     if isinstance(logger, str) and logger.startswith(SECRET_LOGGER_PREFIXES):
         return None
-    return crumb
+    scrubbed: Breadcrumb = _scrub(crumb)
+    return scrubbed
 
 
 def is_secret_key(name: object) -> bool:
@@ -140,7 +161,10 @@ def is_secret_key(name: object) -> bool:
 
 
 def _scrub(value: Any) -> Any:
-    """Рекурсивно заменить значения под секретными ключами на маску."""
+    """Рекурсивно заменить значения под секретными ключами на маску, а секреты в строках —
+    по их виду."""
+    if isinstance(value, str):
+        return _scrub_text(value)
     if isinstance(value, dict):
         return {key: MASK if is_secret_key(key) else _scrub(item) for key, item in value.items()}
     if isinstance(value, list):
@@ -148,3 +172,9 @@ def _scrub(value: Any) -> Any:
     if isinstance(value, tuple):
         return tuple(_scrub(item) for item in value)
     return value
+
+
+def _scrub_text(text: str) -> str:
+    for pattern, replacement in SECRET_VALUE_PATTERNS:
+        text = pattern.sub(replacement, text)
+    return text

@@ -28,6 +28,7 @@ from apps.fantasy.models import (
     ScoringRules,
 )
 from apps.matches.models import Lineup, Match
+from config.settings import base as base_settings
 
 
 @pytest.fixture(autouse=True)
@@ -45,6 +46,21 @@ def isolated_cache(settings: SettingsWrapper) -> None:
         }
     }
     cache.clear()
+
+
+@pytest.fixture
+def production_storage(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Заполнить хранилища, без которых боевые настройки не поднимаются.
+
+    С недели 13 `config/settings/prod.py` отказывается стартовать без медиа-хранилища
+    (`refuse_missing_media_storage`) и хранилища бэкапов (`refuse_missing_backup_storage`).
+    Тесты старта про SMS и пуши этих гейтов не касаются — им нужно, чтобы те просто не мешали.
+    """
+    for prefix, bucket in (("QFL_MEDIA_S3", "qfl-media"), ("QFL_BACKUP_S3", "qfl-backups")):
+        monkeypatch.setattr(base_settings, f"{prefix}_ENDPOINT_URL", "http://seaweedfs:8333")
+        monkeypatch.setattr(base_settings, f"{prefix}_ACCESS_KEY", "key")
+        monkeypatch.setattr(base_settings, f"{prefix}_SECRET_KEY", "secret")
+        monkeypatch.setattr(base_settings, f"{prefix}_BUCKET", bucket)
 
 
 @pytest.fixture

@@ -1,0 +1,421 @@
+# Деплой QFL (§7 ТЗ, неделя 13)
+
+Разворачивается **вручную, на настоящем VPS** — у агента нет доступа к ps.kz/Hoster.kz,
+домену или оплате (решение kickoff этапа 1 недели 13). Этот файл — рецепт для того, кто
+держит сервер.
+
+## Что уже готово (этап 1)
+
+- `docker-compose.prod.yml` — прод-профиль поверх `docker-compose.yml`: боевой образ
+  (`requirements/base.txt`), `nginx` (реверс-прокси + статика), `SeaweedFS` (файловое
+  хранилище — **не minio**, см. ниже).
+- `deploy/nginx/qfl.conf` — конфиг nginx.
+- `.env.prod.example` — шаблон боевого окружения.
+- `Makefile` цели `deploy-*` (`make help`).
+
+## Что добавил этап 2: Cloudflare перед nginx
+
+- `deploy/nginx/qfl.conf` — 443 с сертификатом Cloudflare Origin CA, 80 — только редирект на
+  https; реальный IP клиента из `CF-Connecting-IP`, но только от адресов Cloudflare.
+- `deploy/nginx/cloudflare-realip.conf` — диапазоны Cloudflare, сгенерированы
+  `make deploy-cf-ips` (раз в несколько месяцев — перегенерировать и закоммитить; заодно
+  обновить и firewall, см. «Cloudflare», шаг 7 — у них один источник, но живут раздельно).
+- `deploy/certs/` — сюда кладутся `origin.pem`/`origin.key` (в git не идут). Без них nginx не
+  стартует — нарочно: молча уехать на HTTP хуже, чем громко упасть.
+- Настройка самого Cloudflare — раздел «Cloudflare» ниже (это дашборд, не код).
+
+## Что добавил этап 3: бэкапы Postgres
+
+- `apps/backups` — суточный `pg_dump` в бакет `qfl-backups`, еженедельная проверка
+  восстановления, контроль свежести; все провалы — алертом в Telegram (`source=backup`).
+- `QFL_BACKUP_S3_*` в `.env.prod` — без них боевой процесс не поднимается.
+- Цели `deploy-backup-schedule`, `deploy-backup`, `deploy-backup-verify`.
+- Подробности и рецепт восстановления — раздел «Бэкапы Postgres» ниже.
+
+## Что добавил этап 4: алерты на задержку очереди и аномалии данных
+
+- `apps/monitoring` — зонд задержки очереди Celery раз в минуту (`source=celery`) и сверка
+  данных фэнтези раз в 15 минут (`source=fantasy`): очки туров против независимого счёта и
+  целостность сыгранных матчей. Канал — тот же Telegram, что у ingest и бэкапов.
+- `QFL_QUEUE_LAG_THRESHOLD_SEC` / `QFL_QUEUE_LAG_REPEAT_MINUTES` в `.env.prod` — необязательны,
+  умолчания 120 с и 30 мин.
+- Цель `deploy-monitoring-schedule`. Подробности и проверка — раздел «Алерты мониторинга» ниже.
+
+## Отступление от §7: SeaweedFS вместо minio
+
+§7 ТЗ называет конкретно minio. При реализации этого этапа выяснилось (проверено напрямую —
+Docker Hub API, quay.io, прямая раздача бинарника с `dl.min.io`), что свободно затянуть образ
+minio на сегодня нельзя ни одним из трёх независимых каналов — распространение закрыто.
+Решение пользователя: SeaweedFS — открытый, активно обновляемый S3-совместимый сервер.
+Код Django (`config/settings/prod.py`, `S3Boto3Storage`) от конкретного сервера не зависит —
+любой S3-совместимый бэкенд с path-style-адресацией подойдёт без правок, кроме имени сервиса
+в `QFL_MEDIA_S3_ENDPOINT_URL`. Если однажды появится доступ к настоящему minio (платная
+подписка или свои креды) — переключение обратно не требует правки кода, только замены сервиса
+в `docker-compose.prod.yml`.
+
+## Минимальные требования к серверу: нужен swap на машинах с 1 ГБ RAM
+
+Проверено на реальном бесплатном VPS (Google Cloud e2-micro, 1 ГБ RAM, Always Free tier,
+§7-альтернатива для теста/демо — боевой сервер в Казахстане заведёт заказчик отдельно): весь
+прод-стек (7 контейнеров — `postgres`/`redis`/`seaweedfs`/`nginx`/`web`/`worker`/`beat`)
+без swap на такой машине приводит не просто к медленной работе, а к **полному сетевому
+коллапсу хоста** — контейнеры уходят в цикл падение/рестарт (нехватка памяти под нагрузкой),
+частое создание/удаление `veth`-интерфейсов Docker при каждом рестарте вызывает конкуренцию за
+`iptables` (`xtables contention detected`) и в итоге ломает сеть самой VM — становятся
+недоступны даже служебные адреса (`169.254.169.254`), включая SSH. Увидено не один раз, не
+разовая случайность. Восстановление без диагностики: перезагрузка VM, с диагностикой (serial
+console — единственный канал, не зависящий от сломанной сети самой VM) — `journalctl`/
+`/var/log/syslog` на самой машине.
+
+Фикс — добавить 2 ГБ swap **до** первого подъёма полного стека (на машинах с 1 ГБ RAM и
+меньше; на 2+ ГБ не требовалось):
+
+```bash
+sudo fallocate -l 2G /swapfile
+sudo chmod 600 /swapfile
+sudo mkswap /swapfile
+sudo swapon /swapfile
+echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab   # переживает перезагрузку VM
+```
+
+После этого полный стек поднимается и держится стабильно (своп используется как подстраховка
+под пиковую нагрузку — несколько сотен МБ в зафиксированном прогоне, — не как постоянная
+подкачка).
+
+## Что НЕ входит в этап 1 (сознательно)
+
+- **TLS** — закрыт этапом 2 (Cloudflare, см. ниже).
+- **Боевой SMS-провайдер** — отдельный тикет (§12 ТЗ, решение kickoff этапа 1 недели 13).
+  Пока `QFL_SMS_PROVIDER=console`, боевой процесс **не поднимется вовсе**
+  (`config/settings/guards.py::refuse_dev_only_sms_provider`). Для проверки ИНФРАСТРУКТУРЫ
+  (не входа по SMS) можно временно подставить в `.env.prod` любое небанальное значение —
+  этого хватает, чтобы `web`/`worker`/`beat` стартовали (`guards.py` проверяет только «не
+  `console`»), **но не хватает** для `manage.py migrate`/`collectstatic` и любой другой
+  команды: система проверок Django (`apps/accounts/checks.py::check_accounts_config`,
+  `accounts.E001`) отдельно и строже проверяет код против списка РЕАЛЬНО зарегистрированных
+  поставщиков (сегодня в нём один — `console`) и обрывает команду ошибкой на любом другом
+  значении, включая заглушку. Проверено этим же прогоном — `migrate` с `QFL_SMS_PROVIDER=
+  mobizon` падает на `accounts.E001` без `--skip-checks`. Для одноразовой проверки
+  инфраструктуры до появления реального провайдера — `--skip-checks` явно, только на время
+  проверки, не как обычный способ деплоя:
+  ```bash
+  docker compose --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml \
+    run --rm web python manage.py migrate --skip-checks
+  docker compose --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml \
+    run --rm web python manage.py collectstatic --noinput --skip-checks
+  ```
+  `make deploy-migrate`/`make deploy-collectstatic` НЕ содержат `--skip-checks` нарочно: как
+  только SMS-тикет закроется, обычные команды снова должны проходить проверки, а не тихо
+  скрывать их до следующего аудита.
+
+## Первый разворот
+
+```bash
+# На машине с 1 ГБ RAM или меньше — СНАЧАЛА swap (см. «Минимальные требования к серверу»
+# выше), иначе следующий шаг (deploy-up) рискует уронить сеть самой VM:
+#   sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile \
+#     && sudo swapon /swapfile && echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+
+# На VPS, из корня репозитория:
+cp .env.prod.example .env.prod && chmod 600 .env.prod   # в нём все пароли и ключи стенда
+# Сертификат Cloudflare Origin CA (см. «Cloudflare», шаг 3) — до deploy-up, иначе nginx не
+# стартует:
+mkdir -p deploy/certs   # origin.pem и origin.key — сюда, chmod 600 на ключ
+# Ключ service account Firebase для пушей — сюда, под именем из QFL_FCM_CREDENTIALS_FILE
+# (`fcm-service-account.json`). В git и в образ он не попадает (`backend/.dockerignore`),
+# в `web` и `worker` каталог смонтирован как /run/secrets только для чтения:
+mkdir -p deploy/secrets && chmod 700 deploy/secrets
+# Заполнить .env.prod: DJANGO_SECRET_KEY, DJANGO_ALLOWED_HOSTS, POSTGRES_USER/PASSWORD,
+# QFL_MEDIA_S3_ACCESS_KEY/SECRET_KEY/BUCKET, QFL_BACKUP_S3_* (на стенде — те же ключ и
+# секрет, что у медиа) — минимум для подъёма; SMS/push/Sentry можно донастроить после
+# первого смок-теста.
+
+make deploy-build
+make deploy-up
+# Дать SeaweedFS подняться (несколько секунд) — бакет создаётся сам на первую загрузку
+# (`-s3.autoCreateBucket`, включено по умолчанию для identity с правом Admin), отдельного
+# шага инициализации не нужно. Затем — ДО первого реального запроса, не после: между
+# `deploy-up` и `deploy-collectstatic` `STORAGES["staticfiles"]`
+# (`ManifestStaticFilesStorage`) ещё не собрал манифест, и `/admin/` в этом окне отдаст 500
+# (pro-review этапа 1, nit — риск ниже на первом деплое без трафика, но порядок команд
+# ниже важен всегда):
+make deploy-migrate
+make deploy-collectstatic
+make deploy-schedule          # синхронизация с источником (ingest) и пересчёт туров (фэнтези)
+make deploy-backup-schedule   # расписание бэкапов (см. «Бэкапы Postgres»)
+make deploy-monitoring-schedule   # зонд очереди и сверка данных фэнтези (см. «Алерты мониторинга»)
+# ↑ Работает как есть, когда QFL_SMS_PROVIDER — настоящий зарегистрированный поставщик.
+# До этого (см. «Боевой SMS-провайдер» выше) ВСЕ шесть команд от deploy-migrate до
+# deploy-monitoring-schedule падают на проверках Django — для проверки ИНФРАСТРУКТУРЫ без
+# ожидания SMS-тикета звать те же `manage.py migrate`, `collectstatic`, `setup_ingest_schedule`,
+# `setup_fantasy_schedule`, `setup_backup_schedule`, `setup_monitoring_schedule` напрямую с
+# `--skip-checks`, не через `make deploy-*` (на работающем стеке — `docker exec qfl-worker-1
+# python manage.py <команда> --skip-checks`: второй контейнер на 1 ГБ RAM лишний).
+# Без deploy-schedule сервер поднят, но не синхронизирует данные и не пересчитывает туры.
+```
+
+## Проверка (критерии приёмки этапа 1, см. `STAGES.md`)
+
+```bash
+# 1. Процесс поднялся, гейты guards.py не сработали (иначе `web` в рестарт-цикле):
+docker compose --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml ps
+
+# 2. Запрос доходит до Django через nginx (на сервере, в обход Cloudflare; -k — сертификат
+# Origin CA браузерам и curl не известен, ему доверяет только Cloudflare):
+curl -skI --resolve <ваш-домен>:443:127.0.0.1 https://<ваш-домен>/admin/login/ | head -3
+# Ожидается: HTTP/2 200 (не 301 на тот же адрес — это была бы петля редиректов).
+
+# 3. Файл реально лежит в SeaweedFS, не в локальной ФС контейнера — переживает пересоздание.
+# `exists()` до и после delete в одном прогоне — самодостаточная проверка, второй инструмент
+# (веб-консоль/CLI) не нужен:
+docker compose --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml \
+  exec web python manage.py shell -c "
+from django.core.files.base import ContentFile
+from django.core.files.storage import default_storage
+name = default_storage.save('smoke-test.txt', ContentFile(b'ok'))
+print('saved as', name, '- exists after save:', default_storage.exists(name))
+default_storage.delete(name)
+print('exists after delete:', default_storage.exists(name))
+"
+# Ожидается: True, затем False.
+
+# 4. Миграции применяются отдельным шагом, не при рестарте контейнера — уже гарантировано
+# тем, что `deploy-migrate` не входит в `deploy-up`/CMD образа; перезапустите `web` без
+# `deploy-migrate` и убедитесь, что контейнер поднимается тем же состоянием БД.
+```
+
+## Повторный деплой (новая версия кода)
+
+```bash
+git pull
+make deploy-build
+make deploy-up          # пересоздаёт изменившиеся контейнеры, старые данные — в volumes
+make deploy-migrate      # отдельным шагом, ПОСЛЕ подъёма новых контейнеров
+make deploy-collectstatic
+```
+
+## Cloudflare (этап 2)
+
+Решения kickoff этапа 2: SSL «Full (strict)» с сертификатом Cloudflare Origin CA на nginx;
+сервер принимает 443 только от Cloudflare; без Under Attack Mode и Bot Fight Mode на `/api/`.
+Поддоменов нет — один домен.
+
+1. **Домен в Cloudflare.** Добавить сайт на бесплатном плане, у регистратора сменить NS на
+   выданные Cloudflare (вступает в силу от минут до суток). Бесплатный вариант без оплаты —
+   `*.eu.org` (ручная модерация заявки, дни–недели); Freenom (`.tk`/`.ml`) закрыт.
+2. **DNS.** Запись `A` `@` → IP сервера, **Proxied** (оранжевое облако). Без «облака» трафик
+   идёт мимо Cloudflare, и ничего ниже не работает.
+3. **Сертификат.** SSL/TLS → Origin Server → Create Certificate (RSA, домен и `*.домен`,
+   15 лет). Сертификат → `deploy/certs/origin.pem`, ключ → `deploy/certs/origin.key`
+   (`chmod 600`). Ключ показывается один раз — потерян, значит выпустить новый.
+4. **Режим SSL.** SSL/TLS → Overview → **Full (strict)**. Не «Flexible»: в нём Cloudflare
+   ходит на сервер по HTTP, nginx отвечает 301 на https, Cloudflare снова идёт по HTTP —
+   петля редиректов. Edge Certificates → **Always Use HTTPS** — вкл.
+5. **Кеш.** Caching → Cache Rules, два правила:
+   - `starts_with(http.request.uri.path, "/static/")` → Eligible for cache, Edge TTL —
+     «Use cache-control header» (nginx отдаёт `public, immutable`, 30 дней).
+   - `starts_with(http.request.uri.path, "/api/")` → **Bypass cache**. JSON и так не
+     кешируется по умолчанию, но правило делает это явным: закешированный приватный ответ —
+     это утечка данных одного пользователя другим.
+6. **Защита от всплесков.** Security → WAF → Rate limiting rules (на бесплатном плане — одно
+   правило, окно 10 с; если дашборд предлагает иначе — следовать дашборду):
+   - выражение `starts_with(http.request.uri.path, "/api/")`, считать по IP;
+   - порог **100 запросов за 10 секунд**, действие Block (Cloudflare отвечает `429`), 10 с.
+   Порог нарочно в 5 раз выше `anon` в DRF (`120/min`, `config/settings/base.py`): тонкую
+   настройку делает приложение, край режет только флуд. Мобильные операторы сажают многих
+   абонентов за один IP (CGNAT) — более жёсткий порог на краю резал бы честных пользователей.
+   **Не включать** Under Attack Mode и Bot Fight Mode: их JS-челлендж мобильное приложение
+   пройти не может, и в день тура API просто перестанет отвечать.
+7. **Закрыть сервер от прямого доступа** — 443 только с диапазонов Cloudflare. Иначе прямой
+   запрос на IP обходит и кеш, и rate limiting. На тестовой GCP-машине — правило VPC
+   (бесплатно):
+   ```bash
+   gcloud compute firewall-rules create qfl-allow-cloudflare-https --project=qfl-infra \
+     --network=default --direction=INGRESS --action=ALLOW --rules=tcp:443 \
+     --source-ranges="$(curl -fsS https://www.cloudflare.com/ips-v4 | paste -sd, -)" \
+     --target-tags=qfl-origin
+   gcloud compute instances add-tags <vm> --zone=<zone> --project=qfl-infra --tags=qfl-origin
+   # и снять теги, которые открывают 80/443 всему интернету:
+   gcloud compute instances remove-tags <vm> --zone=<zone> --project=qfl-infra \
+     --tags=http-server,https-server
+   # Cloudflare изредка добавляет диапазоны: вместе с `make deploy-cf-ips` обновлять и правило,
+   # иначе запросы с нового диапазона молча перестанут доходить до сервера:
+   gcloud compute firewall-rules update qfl-allow-cloudflare-https --project=qfl-infra \
+     --source-ranges="$(curl -fsS https://www.cloudflare.com/ips-v4 | paste -sd, -)"
+   ```
+   На обычном VPS — фаервол панели провайдера. `ufw` для этого **не годится**: опубликованные
+   порты Docker обходят его правила (цепочка `DOCKER` идёт раньше) — если только через ОС, то
+   правилами в цепочке `DOCKER-USER`. SSH через IAP (`35.235.240.0/20`, порт 22) правило не
+   трогает.
+
+**HSTS.** `config/settings/prod.py` шлёт HSTS на год с `includeSubDomains` и `preload`.
+Браузер, раз открыв домен, год не пустит ни его, ни любой поддомен по HTTP — на домен с
+другими сайтами без HTTPS это не ставить. `preload` — только директива, в список браузеров
+домен сам не попадает.
+
+### Проверка (критерии приёмки этапа 2, см. `STAGES.md`)
+
+```bash
+# AC-4. TLS без петли редиректов, http → https (с любой машины):
+curl -sI https://<домен>/admin/login/ | head -1          # HTTP/2 200
+curl -sI http://<домен>/ | grep -i '^location'           # https://<домен>/
+
+# AC-1. Реальный IP: со своей машины запрос по IPv4 (`-4` — чтобы сверять адрес того же
+# семейства, что увидит Cloudflare), затем на сервере логи nginx (`make deploy-logs` — это web):
+curl -4 -s -o /dev/null https://<домен>/admin/login/ && curl -4 -s ifconfig.me; echo
+docker compose --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml logs nginx | tail -3
+# Первое поле последней строки — тот же адрес, что напечатал ifconfig.me, не 104.x/172.6x.
+# Подмена мимо Cloudflare — ДО шага 7, пока прямой доступ на 443 открыт:
+curl -4 -skI --resolve <домен>:443:<IP сервера> -H "CF-Connecting-IP: 6.6.6.6" https://<домен>/admin/login/
+# В логе nginx — ваш настоящий IP, не 6.6.6.6. ПОСЛЕ шага 7 тот же запрос должен повиснуть по
+# таймауту (сервер с вашего адреса недоступен) — это проверка самого firewall.
+
+# AC-2. Кеш: статика — HIT со второго раза, API — никогда. Именно GET (`-D -`), не HEAD
+# (`-I`): на HEAD Cloudflare объект в кеш кладёт не всегда, и HIT может не появиться вовсе.
+for i in 1 2; do curl -s -o /dev/null -D - https://<домен>/static/admin/css/base.css | grep -i cf-cache-status; done
+# Ожидается: MISS (или EXPIRED), затем HIT.
+curl -s -o /dev/null -D - https://<домен>/api/v1/config/ | grep -i cf-cache-status   # BYPASS/DYNAMIC
+
+# AC-3. Rate limiting: 200 запросов параллельно (уложиться в окно 10 с) — часть должна
+# получить 429. Путь нарочно несуществующий: Django отвечает 404 ещё до DRF, и 429 здесь
+# может прийти только от Cloudflare, а не от троттлинга приложения (`anon` 120/min).
+seq 200 | xargs -P 20 -I{} curl -s -o /dev/null -w "%{http_code}\n" https://<домен>/api/v1/rl-check/ | sort | uniq -c
+# Ожидается: сколько-то 404 и сколько-то 429. Через 10–20 с снова 404.
+```
+
+## Бэкапы Postgres (этап 3)
+
+Решения kickoff этапа 3: суточный дамп в 04:00 по Алматы; ротация — 7 суточных плюс последний
+дамп каждой из 4 предыдущих недель (обычно воскресный), около пяти недель истории; проверка
+восстановления по воскресеньям в 05:00 в отдельную базу `qfl_restore_check` на том же
+Postgres; контроль свежести каждые 6 ч, порог — 26 ч.
+
+**Что лежит в бакете.** Пара `daily/qfl-<UTC>.dump` (`pg_dump --format=custom`) и
+`daily/qfl-<UTC>.json` — манифест: число строк в каждой таблице, посчитанное **в том же
+снапшоте**, что и дамп, плюс sha256 дампа. Манифест выгружается последним: дамп без него —
+оборванная выгрузка, следующий бэкап её удалит.
+
+**Где хранить.** На стенде — тот же SeaweedFS, что медиа, с теми же ключом и секретом. Но
+SeaweedFS лежит на том же диске, что и база: умрёт диск — пропадёт и то и другое. На боевом
+сервере `QFL_BACKUP_S3_*` указывают на внешнее S3-совместимое хранилище (бакет создаётся сам на
+первый бэкап); код при этом не меняется.
+
+**Клиент Postgres.** `pg_dump`/`pg_restore` из `postgresql-client-16` (PGDG, `backend/Dockerfile`):
+мажор клиента обязан совпадать с сервером `postgres:16`. Меняете образ Postgres — меняйте и
+клиент; тест `test_pg_client_major_matches_the_server` упадёт, если они разойдутся.
+
+**Пока нет боевого SMS-провайдера.** `deploy-backup`/`deploy-backup-verify` не проверяют
+конфигурацию Django — бэкап не должен ждать SMS-тикета. `deploy-backup-schedule` проверяет,
+поэтому на стенде его зовите с `--skip-checks`, как `migrate`:
+```bash
+docker compose --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml \
+  run --rm web python manage.py setup_backup_schedule --skip-checks
+```
+
+### Проверка (критерии приёмки этапа 3, см. `STAGES.md`)
+
+```bash
+# AC-1. Бэкап лежит вне контейнера postgres — в бакете, с манифестом:
+make deploy-backup
+# Ожидается: «Бэкап <время>: N байт, таблиц T, строк R; удалено ротацией: 0».
+docker compose --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml run --rm web \
+  python -c "import django; django.setup(); from apps.backups.storage import S3BackupStorage; \
+[print(o.key, o.size) for o in S3BackupStorage.from_settings().list('daily/')]"
+# Ожидается: пара .dump/.json с одним временем, размер .dump > 0.
+
+# AC-3. Восстановление в отдельную базу, сверка с манифестом:
+make deploy-backup-verify
+# Ожидается: «Восстановление OK: бэкап <время>, таблиц T, строк R — совпадает с манифестом»,
+# и та же строка в логе. Временной базы после проверки нет:
+docker compose --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml exec postgres \
+  psql -U <POSTGRES_USER из .env.prod> -d postgres -tc "SELECT datname FROM pg_database WHERE datname LIKE 'qfl_restore%'"
+
+# AC-2 / AC-4. Алерты: остановить хранилище и снять бэкап — в Telegram «QFL backup: бэкап не
+# удался», команда завершается ошибкой. Затем вернуть хранилище.
+docker compose --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml stop seaweedfs
+make deploy-backup; echo "exit=$?"
+docker compose --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml start seaweedfs
+# SeaweedFS отвечает не сразу: следующие команды — после `healthy` в `ps seaweedfs`.
+```
+
+### Полное восстановление на отдельном инстансе (AC-6, авария)
+
+Еженедельная проверка разворачивает дамп на том же сервере. Сценарий ниже — то, что делают
+при аварии и при user-review: свежий Postgres без единого общего тома с боевым.
+
+```bash
+# 1. Забрать дамп из бакета (имя — из списка выше, AC-1) в каталог на хосте:
+mkdir -p /tmp/qfl-restore
+docker compose --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml run --rm \
+  -v /tmp/qfl-restore:/restore web python -c "import django; django.setup(); \
+from apps.backups.storage import S3BackupStorage; from pathlib import Path; \
+S3BackupStorage.from_settings().download('daily/qfl-<UTC>.dump', Path('/restore/qfl.dump'))"
+
+# 2. Отдельный Postgres 16 — своя сеть, свой анонимный том, ничего общего с боевым стеком.
+# `sleep 3` после pg_isready нужен: официальный образ на первом старте отвечает «ready», затем
+# перезапускается после initdb, и pg_restore в это окно получает отказ.
+docker network create qfl-restore
+docker run -d --name qfl-restore-db --network qfl-restore \
+  -e POSTGRES_DB=qfl -e POSTGRES_USER=qfl -e POSTGRES_PASSWORD=restore postgres:16-alpine
+docker run --rm --network qfl-restore -v /tmp/qfl-restore:/restore -e PGPASSWORD=restore \
+  postgres:16-alpine sh -c 'until pg_isready -q -h qfl-restore-db; do sleep 1; done; sleep 3; \
+  pg_restore --no-owner --no-privileges --exit-on-error -h qfl-restore-db -U qfl -d qfl /restore/qfl.dump'
+
+# 3. Django на восстановленной базе: миграции уже все на месте, данные читаются.
+docker run --rm --network qfl-restore --env-file .env.prod -e POSTGRES_HOST=qfl-restore-db \
+  -e POSTGRES_USER=qfl -e POSTGRES_PASSWORD=restore -e POSTGRES_DB=qfl qfl-web-prod \
+  sh -c 'python manage.py migrate --skip-checks && python manage.py shell -c \
+  "from apps.fantasy.models import FantasyTeam; print(FantasyTeam.objects.count())"'
+# Ожидается: «No migrations to apply.» и число команд фэнтези — как на бою.
+
+# 4. Убрать за собой:
+docker rm -f qfl-restore-db && docker network rm qfl-restore && rm -rf /tmp/qfl-restore
+```
+
+При настоящей аварии шаги 2–3 делаются уже на новом сервере: поднять стек `make deploy-up`
+с пустым `pgdata_prod` и вместо шага 2 выполнить `pg_restore` в его `postgres`
+(`--no-owner --no-privileges` — роли нового кластера могут называться иначе).
+
+## Алерты мониторинга (этап 4)
+
+**Задержка очереди.** beat раз в минуту ставит зонд `monitoring.probe_queue_lag`; время
+постановки едет в заголовке задачи (`config/celery.py`), воркер сравнивает его с часами. Дольше
+`QFL_QUEUE_LAG_THRESHOLD_SEC` — алерт «QFL celery: очередь задач отстаёт» с секундами ожидания,
+повтор не чаще `QFL_QUEUE_LAG_REPEAT_MINUTES`, по возвращении под порог — «очередь задач
+восстановилась». Наглухо забитая очередь даёт алерт, когда до зонда дойдёт черёд. **Мёртвый
+воркер зонд не видит вовсе** — вне этапа; `restart: unless-stopped` поднимает упавший контейнер.
+
+**Данные фэнтези.** `monitoring.audit_fantasy_data` раз в 15 минут пересчитывает каждый
+незафиксированный тур независимым кодом (`apps/monitoring/independent_scoring.py` — тот же, что
+у сверки недели 4) и сравнивает с очками игроков и начислениями команд, записанными движком;
+заодно ищет сыгранные матчи без состава клуба и с голами в событиях, не сходящимися со счётом.
+Алерт — только если одна и та же проблема видна два прохода подряд (иначе ловилась бы гонка с
+пересчётом раз в 5 минут), повторно о той же проблеме не пишет. Тур с идущим матчем не сверяется.
+
+Как и `deploy-backup-schedule`, без боевого SMS-провайдера расписание заводится с `--skip-checks`:
+```bash
+docker compose --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml \
+  run --rm web python manage.py setup_monitoring_schedule --skip-checks
+```
+
+### Проверка (критерии приёмки этапа 4, см. `STAGES.md`)
+
+```bash
+PROD="docker compose --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml"
+
+# AC-1 / AC-2. Остановить воркер дольше порога — beat тем временем копит зонды:
+$PROD stop worker; sleep 180; $PROD start worker
+# Ожидается в Telegram: «QFL celery: очередь задач отстаёт» с lag_sec ≈ 180 (самый старый зонд),
+# следом, как только воркер дойдёт до свежего зонда, — «очередь задач восстановилась».
+# Второго алерта о задержке нет: накопленные зонды попадают в паузу повтора.
+
+# AC-3. Нужен тур с очками (на пустом стенде сверять нечего). Подмена и два прохода сверки —
+# одной командой: движок пересчитывает тур раз в 5 минут и вернёт число раньше, чем расписание
+# (раз в 15 минут) успеет увидеть подмену дважды. Ожидается: первый проход — без алерта, второй
+# — «QFL fantasy: очки расходятся с независимым расчётом» с «движок N+4, расчёт N».
+$PROD run --rm web python manage.py shell -c "from apps.fantasy.models import PlayerRoundPoints as P; \
+from apps.monitoring.fantasy_audit import audit_fantasy_data as a; \
+r = P.objects.filter(points__gt=0, round__status='provisional').first(); r.points += 4; r.save(); \
+print(a()); print(a())"
+# Следующий пересчёт движка (≤ 5 мин) вернёт число сам.
+```

@@ -195,11 +195,14 @@ class TestProductionStartup:
         with pytest.raises(ImproperlyConfigured):
             _reimport_production_settings()
 
+    @pytest.mark.usefixtures("production_storage")
     def test_production_starts_with_a_real_provider(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Обратная сторона запрета: с боевым поставщиком настройки поднимаются как прежде.
 
-        Канал пушей здесь тоже боевой: с недели 7 боевые настройки отказываются подниматься и
-        с консольным каналом доставки (`refuse_dev_only_push_provider`), а этот тест — про SMS.
+        Канал пушей и хранилища здесь тоже боевые: с недели 7 боевые настройки отказываются
+        подниматься с консольным каналом доставки (`refuse_dev_only_push_provider`), а с
+        недели 13 — без хранилищ медиа и бэкапов (фикстура `production_storage`); этот тест —
+        про SMS, остальные гейты просто не должны мешать ему пройти.
         """
         monkeypatch.setattr(base_settings, "QFL_SMS_PROVIDER", "mobizon")
         monkeypatch.setattr(base_settings, "QFL_PUSH_PROVIDER", "fcm")
@@ -208,3 +211,32 @@ class TestProductionStartup:
 
         assert production.DEBUG is False
         assert production.SECURE_SSL_REDIRECT is True
+        assert (
+            production.STORAGES["default"]["BACKEND"] == "storages.backends.s3boto3.S3Boto3Storage"
+        )
+
+    @pytest.mark.parametrize(
+        "missing",
+        [
+            "QFL_MEDIA_S3_ENDPOINT_URL",
+            "QFL_MEDIA_S3_ACCESS_KEY",
+            "QFL_MEDIA_S3_SECRET_KEY",
+            "QFL_MEDIA_S3_BUCKET",
+        ],
+    )
+    @pytest.mark.usefixtures("production_storage")
+    def test_production_does_not_start_without_media_storage_credentials(
+        self, monkeypatch: pytest.MonkeyPatch, missing: str
+    ) -> None:
+        """Любое из четырёх значений хранилища пустое — отказ, а не попытка с неполным адресом.
+
+        Параметризовано по каждому из четырёх: `refuse_missing_media_storage` проверяет их
+        вместе, и тест обязан показать, что дыры нет ни у одного поодиночке, а не только у
+        всех четырёх пустых разом.
+        """
+        monkeypatch.setattr(base_settings, "QFL_SMS_PROVIDER", "mobizon")
+        monkeypatch.setattr(base_settings, "QFL_PUSH_PROVIDER", "fcm")
+        monkeypatch.setattr(base_settings, missing, "")
+
+        with pytest.raises(ImproperlyConfigured):
+            _reimport_production_settings()

@@ -30,10 +30,23 @@ module = ["celery.*", "django_celery_beat.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
+# У boto3/botocore нет py.typed, а `boto3-stubs` — отдельная зависимость ради трёх вызовов
+# клиента в `apps/backups/storage.py`, где клиент и так объявлен `Any` (§11).
+module = ["boto3.*", "boto3", "botocore.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
 # У celery нет стабов, поэтому `shared_task` для mypy — нетипизированный декоратор, и
 # задачи под ним считаются нетипизированными целиком. Сами задачи аннотированы; отключаем
 # ровно одно правило и ровно в модулях задач, чтобы не тянуть celery-types ради них (§11).
-module = ["apps.ingest.tasks", "apps.fantasy.tasks"]
+# `config.celery` — там же сигнал `before_task_publish`, декоратор того же рода.
+module = [
+    "apps.ingest.tasks",
+    "apps.fantasy.tasks",
+    "apps.backups.tasks",
+    "apps.monitoring.tasks",
+    "config.celery",
+]
 disallow_untyped_decorators = false
 
 [tool.django-stubs]

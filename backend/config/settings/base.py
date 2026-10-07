@@ -54,6 +54,8 @@ INSTALLED_APPS = [
     "apps.providers",
     "apps.ingest",
     "apps.fantasy",
+    "apps.backups",
+    "apps.monitoring",
 ]
 
 MIDDLEWARE = [
@@ -215,6 +217,13 @@ QFL_DATA_PROVIDER = env("QFL_DATA_PROVIDER", "mock")
 TELEGRAM_ALERT_BOT_TOKEN = env("TELEGRAM_ALERT_BOT_TOKEN", "")
 TELEGRAM_ALERT_CHAT_ID = env("TELEGRAM_ALERT_CHAT_ID", "")
 
+# Задержка очереди Celery (§7, `apps/monitoring/queue.py`): сколько секунд задача может ждать
+# воркера, прежде чем это алерт. Две минуты — четыре пропущенных прохода живого матча (раз в 30
+# секунд); проверка восстановления бэкапа держит один процесс воркера минутами, но второй
+# процесс в это время свободен. Повтор при не уходящей задержке — не чаще раза в 30 минут.
+QFL_QUEUE_LAG_THRESHOLD_SEC = env_int("QFL_QUEUE_LAG_THRESHOLD_SEC", 120)
+QFL_QUEUE_LAG_REPEAT_MINUTES = env_int("QFL_QUEUE_LAG_REPEAT_MINUTES", 30)
+
 # Мониторинг (§7). Пусто — Sentry не поднимается вовсе, трейсбеки остаются в логах контейнера;
 # `manage.py check` предупреждает об этом вне DEBUG (`apps/devices/checks.py`). Политика
 # персональных данных — в `config/sentry.py`, и она не умолчание SDK, а наш код.
@@ -225,6 +234,38 @@ SENTRY_ENVIRONMENT = env("SENTRY_ENVIRONMENT", "local")
 # Доля запросов в трассировке. Ноль по умолчанию: трассировка — это деньги и объём, а нужна она
 # не с первого дня. Аварии приходят независимо от неё.
 SENTRY_TRACES_SAMPLE_RATE = env_float("SENTRY_TRACES_SAMPLE_RATE", 0)
+
+# Файловое хранилище (§7): бой — S3-совместимый сервер на VPS (SeaweedFS — §7 называет
+# конкретно minio, но его образ на сегодня закрыт и с Docker Hub, и с quay.io, и в виде
+# бинарника с dl.min.io, см. docker-compose.prod.yml), разработка — локальная ФС (дефолт
+# Django, `MEDIA_ROOT` выше). Переключение — в `config/settings/prod.py` (`STORAGES["default"]`),
+# не здесь: от пустых значений этих переменных дев-окружение зависеть не должно. Ни одна модель
+# сегодня не хранит файл через Django (`FileField`/`ImageField`) — все ссылки на фото и логотипы
+# внешние (URL от источника) или локальные мок-файлы для стенда
+# (`apps/providers/stand_media.py`, `seed_mock_media`/`seed_team_kit_images`). Контейнер и
+# хранилище заводятся сейчас по прямому требованию §7, не под конкретную фичу — когда появится
+# первая настоящая загрузка (права на медиа получены, редактирование через админку и т.п.), ей
+# будет куда писать.
+QFL_MEDIA_S3_ENDPOINT_URL = env("QFL_MEDIA_S3_ENDPOINT_URL", "")
+QFL_MEDIA_S3_ACCESS_KEY = env("QFL_MEDIA_S3_ACCESS_KEY", "")
+QFL_MEDIA_S3_SECRET_KEY = env("QFL_MEDIA_S3_SECRET_KEY", "")
+QFL_MEDIA_S3_BUCKET = env("QFL_MEDIA_S3_BUCKET", "")
+
+# Бэкапы Postgres (§7, `apps/backups`). Свои переменные, а не медийные, хотя на стенде они
+# указывают на тот же SeaweedFS: SeaweedFS живёт на том же диске, что и база, и на боевом
+# сервере бэкапы уезжают во внешнее хранилище правкой окружения, без кода (решение kickoff
+# этапа 3 недели 13). Ротация — 7 суточных плюс последний дамп каждой из 4 предыдущих недель.
+QFL_BACKUP_S3_ENDPOINT_URL = env("QFL_BACKUP_S3_ENDPOINT_URL", "")
+QFL_BACKUP_S3_ACCESS_KEY = env("QFL_BACKUP_S3_ACCESS_KEY", "")
+QFL_BACKUP_S3_SECRET_KEY = env("QFL_BACKUP_S3_SECRET_KEY", "")
+QFL_BACKUP_S3_BUCKET = env("QFL_BACKUP_S3_BUCKET", "")
+QFL_BACKUP_KEEP_DAILY = env_int("QFL_BACKUP_KEEP_DAILY", 7)
+QFL_BACKUP_KEEP_WEEKLY = env_int("QFL_BACKUP_KEEP_WEEKLY", 4)
+# Суточный бэкап плюс два часа запаса на медленный прогон: дольше — значит, бэкап не сделан.
+QFL_BACKUP_STALE_HOURS = env_int("QFL_BACKUP_STALE_HOURS", 26)
+# База, в которую проверка восстановления разворачивает дамп. Живёт на том же сервере Postgres
+# и удаляется после каждой проверки; с именем рабочей базы совпадать не может (`apps/backups`).
+QFL_BACKUP_RESTORE_DB = env("QFL_BACKUP_RESTORE_DB", "qfl_restore_check")
 
 # Показ логотипов клубов. Файлы не храним — только ссылку источника; флаг выключается
 # перед публикацией в сторах, потому что именно логотипы требуют договорённости с КФФ (§5.2).
@@ -364,4 +405,13 @@ LOGGING = {
     "formatters": {"verbose": {"format": "{levelname} {asctime} {name} {message}", "style": "{"}},
     "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "verbose"}},
     "root": {"handlers": ["console"], "level": env("DJANGO_LOG_LEVEL", "INFO")},
+    "loggers": {
+        # httpx на INFO пишет каждый запрос строкой `HTTP Request: POST <полный URL>`, а у
+        # Telegram токен бота лежит в пути URL. С корнем на INFO боевой токен уходил в stdout
+        # воркера при каждом успешном алерте — найдено на user-review этапа 4 недели 13.
+        # `config/alerts.py` закрывает ту же дыру для ошибок, здесь — для успеха. Sentry этим
+        # не закрыт: его интеграция httpx пишет URL крошкой мимо логгера — это делает
+        # `config/sentry.py` (маскировка по виду значения). Предупреждения и ошибки httpx видны.
+        "httpx": {"level": "WARNING"},
+    },
 }

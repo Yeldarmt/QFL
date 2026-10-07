@@ -50,3 +50,58 @@ def refuse_dev_only_push_provider(code: str) -> None:
             f"отправки на телефоны. Нужен боевой канал (fcm) и service account проекта "
             f"Firebase."
         )
+
+
+def refuse_missing_media_storage(
+    endpoint_url: str, access_key: str, secret_key: str, bucket: str
+) -> None:
+    """Не дать боевому процессу подняться без адреса и ключей файлового хранилища (§7).
+
+    Четыре значения проверяются разом, а не по одному: боевой `STORAGES["default"]` в
+    `config/settings/prod.py` собирается из всех четырёх сразу, и с любым пустым `S3Boto3Storage`
+    не откажет сразу — он попытается обратиться в хранилище по неполному адресу и упадёт на
+    первой же попытке сохранить файл, то есть тихо в момент, когда файл уже нельзя не сохранить.
+    Отказ на старте честнее: до появления первой настоящей загрузки через Django (сегодня их нет
+    ни одной — все текущие ссылки на фото/логотипы внешние) это не дыра, а несобранная
+    инфраструктура, и поднимать процесс, который не сможет сохранить файл, не стоит вовсе.
+    """
+    refuse_incomplete_s3(
+        "Файловое хранилище (§7 — S3-совместимое хранилище на VPS, SeaweedFS)",
+        QFL_MEDIA_S3_ENDPOINT_URL=endpoint_url,
+        QFL_MEDIA_S3_ACCESS_KEY=access_key,
+        QFL_MEDIA_S3_SECRET_KEY=secret_key,
+        QFL_MEDIA_S3_BUCKET=bucket,
+    )
+
+
+def refuse_missing_backup_storage(
+    endpoint_url: str, access_key: str, secret_key: str, bucket: str
+) -> None:
+    """Не дать боевому процессу подняться без хранилища бэкапов (§7, `apps/backups`).
+
+    Без него суточная задача падала бы каждую ночь — громко, алертом, но только ночью и уже
+    на работающем бою. Потеря очков невосстановима (§7), и бой без единого бэкапа — та же дыра,
+    что бой без хранилища медиа: на стенде переменные указывают на тот же SeaweedFS, что и
+    медиа, поэтому заполнить их ничего не стоит.
+    """
+    refuse_incomplete_s3(
+        "Хранилище бэкапов (§7 — бэкапы Postgres, см. .env.prod.example)",
+        QFL_BACKUP_S3_ENDPOINT_URL=endpoint_url,
+        QFL_BACKUP_S3_ACCESS_KEY=access_key,
+        QFL_BACKUP_S3_SECRET_KEY=secret_key,
+        QFL_BACKUP_S3_BUCKET=bucket,
+    )
+
+
+def refuse_incomplete_s3(purpose: str, **values: str) -> None:
+    """Общая проверка S3-хранилища: все значения обязаны быть непустыми, иначе отказ.
+
+    Пустое значение не проявляется на старте: клиент S3 с неполным адресом создаётся молча и
+    падает только при первой попытке записать. Зовётся и гейтами боевых настроек
+    выше, и `apps/backups/storage.py` — там без боевых гейтов (дев, ручной прогон).
+    """
+    missing = [name for name, value in values.items() if not value]
+    if missing:
+        raise ImproperlyConfigured(
+            f"{purpose} не сконфигурировано: нужны все {len(values)} — пусто {', '.join(missing)}."
+        )

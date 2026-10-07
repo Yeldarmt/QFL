@@ -1,5 +1,13 @@
-# Секреты (ТЗ 11: только .env.example)
+# Секреты (ТЗ 11: только .env.example/.env.prod.example)
 .env
+.env.prod
+# Копии боевого окружения (`.env.prod.bak` и т.п.) — тот же секрет под другим именем.
+.env.prod.*
+!.env.prod.example
+# Сертификат Cloudflare Origin CA и его ключ (неделя 13, этап 2) — только на сервере.
+deploy/certs/
+# Ключи, монтируемые в контейнеры (service account Firebase) — только на сервере.
+deploy/secrets/
 *.env.local
 google-services.json
 GoogleService-Info.plist

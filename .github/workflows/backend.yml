@@ -45,6 +45,20 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements/*.txt
       - run: pip install -r requirements/dev.txt
+      # Тесты бэкапов гоняют настоящие `pg_dump`/`pg_restore` против сервиса `postgres:16`, и
+      # мажор клиента обязан совпадать с сервером (`apps/backups`, `backend/Dockerfile`). Из
+      # PGDG, а не штатного apt: в новом `ubuntu-latest` клиента 16 может не быть. Каталог
+      # бинарников — в PATH явно: обёртка `/usr/bin/pg_dump` берёт самый новый установленный
+      # клиент, а на раннере он может оказаться предустановлен.
+      - name: Клиент Postgres 16
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
+            https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(. /etc/os-release && echo "$VERSION_CODENAME")-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends postgresql-client-16
+          echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
       - run: ruff check .
       - run: ruff format --check .
       - run: mypy .

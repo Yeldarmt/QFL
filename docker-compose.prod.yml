@@ -1,0 +1,188 @@
+# Прод-профиль поверх docker-compose.yml (§7, неделя 13) — не самостоятельный файл, а
+# переопределение того, что в бою ОБЯЗАНО отличаться от разработки:
+#   docker compose --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml up -d
+# (тот же приём и порядок оформлен в Makefile — цели deploy-*, см. `make help`).
+#
+# Список меняется всего в двух местах и по одной причине каждое:
+# - web/worker/beat: боевой образ (requirements/base.txt, без dev/test-зависимостей), боевые
+#   настройки (`.env.prod` → `config.settings.prod`), без bind-mount кода разработки.
+# - добавлены nginx (реверс-прокси + отдача статики) и SeaweedFS (файловое хранилище, §7 —
+#   §7 называет конкретно minio, но его больше нельзя свободно затянуть, см. комментарий у
+#   сервиса `seaweedfs` ниже).
+# Postgres и redis не переопределяются вовсе: наружу их порты просто не нужны — доступ только
+# из сети compose, торчит только nginx.
+#
+# `!override` — не украшение, а необходимость: по умолчанию Compose СЛИВАЕТ одноимённые
+# списковые поля (`env_file`, `ports`, `volumes`) между базовым файлом и этим, а не заменяет —
+# просто `env_file: .env.prod` без тега оставил бы дев-`.env` подключённым ВМЕСТЕ с ним
+# (`DJANGO_DEBUG=true` и дев-CORS утекли бы в бой), а `volumes: []` без тега молча не очищает
+# унаследованный bind-mount `./backend:/app` (список полей мержится «по значению», и пустой
+# список — это ноль пунктов для слияния, а не команда очистить чужие). Проверено эмпирически
+# `docker compose ... config` перед этим комментарием — расхождение с интуицией достаточно
+# тонкое, чтобы не доверять предположению без сверки.
+
+services:
+  postgres:
+    # Свой volume, ОТДЕЛЬНЫЙ от дев-профиля: `docker-compose.yml` называет том `pgdata` без
+    # переопределения здесь, и на одной машине с обоими профилями (та же ситуация, что и с
+    # именем образа `web` выше — проверено этим же прогоном) прод получил бы кластер Postgres,
+    # уже инициализированный дев-пользователем/паролем «qfl»/«qfl», и `POSTGRES_USER`/
+    # `POSTGRES_PASSWORD` из `.env.prod` молча не подействовали бы: Postgres накатывает их
+    # только на пустой каталог данных. На настоящем VPS, где прод — единственный профиль,
+    # коллизии бы не было, но она реальна на любой машине, где проверяют оба профиля разом.
+    volumes: !override
+      - pgdata_prod:/var/lib/postgresql/data
+    ports: !override []
+    restart: unless-stopped
+
+  redis:
+    ports: !override []
+    restart: unless-stopped
+
+  web:
+    # Своё имя образа, ОТДЕЛЬНОЕ от дев-профиля: без `image:` Compose называет образ
+    # `<project>-<service>` (`qfl-web`) одинаково что в dev, что здесь — второй `build` с тем же
+    # именем молча ЗАМЕНИЛ БЫ дев-образ прод-слимом (без pytest/ruff/mypy, `requirements/base.txt`
+    # вместо `dev.txt`), и следующий `make test`/`make lint` упал бы уже не на своей находке, а
+    # на постороннем окружении. Найдено этим же прогоном — `docker compose ... build` перезаписал
+    # `qfl-web` до того, как это всплыло в `docker images`.
+    image: qfl-web-prod
+    build:
+      args:
+        REQUIREMENTS: requirements/base.txt
+    # Явно, хотя это и умолчание Dockerfile (`CMD`): dev-профиль перекрывает его на
+    # `runserver`, и без явного значения здесь прод унаследовал бы ИМЕННО его, а не образ.
+    command: gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 3
+    env_file: !override .env.prod
+    volumes: !override
+      - static_data:/app/staticfiles
+      # Ключи, которых нет ни в git, ни в образе (`backend/.dockerignore`): service account
+      # Firebase для пушей. Каталог, а не файл: отсутствующий файл Docker молча подменил бы
+      # пустой папкой, и FCM упал бы на чтении с непонятной ошибкой вместо «файла нет».
+      - ./deploy/secrets:/run/secrets:ro
+    ports: !override []
+    restart: unless-stopped
+
+  worker:
+    image: qfl-worker-prod
+    build:
+      args:
+        REQUIREMENTS: requirements/base.txt
+    env_file: !override .env.prod
+    # Пуши рассылает воркер — ему ключ Firebase нужен в первую очередь (см. `web` выше).
+    volumes: !override
+      - ./deploy/secrets:/run/secrets:ro
+    restart: unless-stopped
+
+  beat:
+    image: qfl-beat-prod
+    build:
+      args:
+        REQUIREMENTS: requirements/base.txt
+    env_file: !override .env.prod
+    volumes: !override []
+    restart: unless-stopped
+
+  # Реверс-прокси и отдача статики (§7). TLS — Cloudflare «Full (strict)» (этап 2): снаружи
+  # Cloudflare, до сервера — тоже HTTPS на 443 с сертификатом Cloudflare Origin CA из
+  # `deploy/certs/` (в git не идёт; без `origin.pem`/`origin.key` nginx не стартует — громко, а
+  # не молча на HTTP). 80 — только редирект на https. Реальный IP клиента — `realip` по
+  # диапазонам Cloudflare (`deploy/nginx/cloudflare-realip.conf`, обновлять
+  # `make deploy-cf-ips`). Подробности и рецепт настройки Cloudflare — `deploy/README.md`.
+  #
+  # Закреплено тегом и дайджестом ровно того образа, что отработал этапы 1–4 на стенде (снят с
+  # VPS 2026-10-07, финальный deps-audit недели 13). `alpine` без версии тихо подтягивал бы
+  # новый nginx при каждой пересборке. Обновление — осознанно: сменить обе части строки.
+  nginx:
+    image: nginx:1.31.6-alpine@sha256:df221db836e1754089190208cee7eeda94f233197056426eda74a43ab1abeac2
+    volumes:
+      - ./deploy/nginx/qfl.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./deploy/nginx/cloudflare-realip.conf:/etc/nginx/snippets/cloudflare-realip.conf:ro
+      - ./deploy/certs:/etc/nginx/certs:ro
+      - static_data:/app/staticfiles:ro
+    ports:
+      - "80:80"
+      - "443:443"
+    depends_on:
+      - web
+    restart: unless-stopped
+
+  # Файловое хранилище (§7, S3-совместимо) — SeaweedFS, не MinIO.
+  #
+  # **Смена решения по ходу этапа, не изначальный план**: §7 называет конкретно minio, но
+  # реального публичного образа minio на сегодня нет — проверено напрямую, не по памяти:
+  # `hub.docker.com/v2/repositories/minio/minio` → `object not found` (репозиторий убран
+  # целиком), `quay.io/minio/minio` → `401` на ЛЮБОЙ тег, включая старые `RELEASE.*`, прямая
+  # раздача бинарника `dl.min.io` → `410 Gone`. Три независимых канала гаснут одинаково
+  # стабильно — это не опечатка в теге и не сбой сети, а закрытая раздача. Решение пользователя
+  # (kickoff, доразведка на implement): SeaweedFS — открытый S3-совместимый сервер, активно
+  # обновляется (Docker Hub `chrislusf/seaweedfs`, тысячи тегов, свежий пуш на день сверки).
+  #
+  # Лимиты томов — не умолчания. По умолчанию сервер держит 8 томов по 30 ГБ, а каждый бакет —
+  # своя коллекция, и первая запись в неё забирает до 7 томов разом. Третьему бакету
+  # (`qfl-backups`, этап 3) томов не осталось: `No writable volumes and no free volumes left`,
+  # найдено user-review этапа 3 на VPS и воспроизведено локально. Тома по 1 ГБ и `-volume.max=0`
+  # (число — от свободного места на диске): тома разреженные, место заранее не занимают, а от
+  # переполнения диска сервер защищает свой `-volume.minFreeSpace` (1%).
+  #
+  # `-s3.autoCreateBucket` включён по умолчанию для identity с правом `Admin` — отдельный
+  # шаг создания бакета (как `minio-init` в прежнем плане) не нужен: бакет заводится сам на
+  # первую загрузку. Идентификатор S3 (`identities.json`) генерируется прямо здесь из переменных
+  # окружения — SeaweedFS не умеет подставлять `${VAR}` внутрь JSON-конфига сам, поэтому
+  # обёрнуто в `sh -c`, который пишет файл и передаёт управление `weed` (`exec`, чтобы сигналы
+  # `docker stop` доходили до самого процесса, а не до обёртки).
+  #
+  # Проверено вручную перед тем, как записать сюда (не только "образ качается"): контейнер
+  # поднят локально с тем же конфигом идентичности, боевой код (`boto3`/`S3Boto3Storage`,
+  # `addressing_style: path`) реально записал, прочитал и удалил объект через S3 API. Учётные
+  # данные — те же `QFL_MEDIA_S3_ACCESS_KEY`/`QFL_MEDIA_S3_SECRET_KEY`, что читает Django
+  # (`config/settings/prod.py`) — единая пара, отдельного пользователя не заводим.
+  #
+  # Версия закреплена так же, как у nginx: 4.48 — та, на которой проверены бэкапы этапа 3 и
+  # исправлен лимит томов (`985ac18`); `latest` мог бы молча сменить формат хранилища данных.
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.48@sha256:4e61d15fd35994cb1e43e1e553dff106794841fd9a99ade2fc8c8bfce4d7872d
+    entrypoint: sh
+    command:
+      - -c
+      - |
+        mkdir -p /etc/seaweedfs
+        cat > /etc/seaweedfs/s3_identities.json <<JSON
+        {
+          "identities": [
+            {
+              "name": "qfl",
+              "credentials": [
+                {"accessKey": "$${QFL_MEDIA_S3_ACCESS_KEY}", "secretKey": "$${QFL_MEDIA_S3_SECRET_KEY}"}
+              ],
+              "actions": ["Admin", "Read", "Write"]
+            }
+          ]
+        }
+        JSON
+        exec weed server -dir=/data -s3 -s3.port=8333 -ip=seaweedfs \
+          -s3.config=/etc/seaweedfs/s3_identities.json \
+          -master.volumeSizeLimitMB=1024 -volume.max=0
+    environment:
+      QFL_MEDIA_S3_ACCESS_KEY: ${QFL_MEDIA_S3_ACCESS_KEY:?переменная нужна и Django, и SeaweedFS — см. .env.prod.example}
+      QFL_MEDIA_S3_SECRET_KEY: ${QFL_MEDIA_S3_SECRET_KEY:?переменная нужна и Django, и SeaweedFS — см. .env.prod.example}
+    volumes:
+      - seaweed_data:/data
+    restart: unless-stopped
+    healthcheck:
+      # Порт мастера (9333), не S3-порт: он отвечает раньше и без учётных данных — здесь важно
+      # только «процесс жив», а не «S3 API готов принимать запросы» (для этого доступа нет и
+      # не нужно, `depends_on` больше ничего не ждёт этот сервис).
+      # Хост — `seaweedfs`, не `localhost`: `-ip=seaweedfs` в команде запуска (выше) заставляет
+      # master слушать именно на адресе этого хоста, а не на loopback — проверено на реальном
+      # VPS (`wget` на `localhost:9333` стабильно получал Connection refused, тот же `wget` на
+      # `seaweedfs:9333` — 200 OK).
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://seaweedfs:9333/cluster/status"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  static_data:
+  seaweed_data:
+  pgdata_prod:

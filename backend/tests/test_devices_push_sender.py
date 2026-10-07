@@ -121,6 +121,7 @@ class TestProductionStartup:
         with pytest.raises(ImproperlyConfigured, match="QFL_PUSH_PROVIDER"):
             _reimport_production_settings()
 
+    @pytest.mark.usefixtures("production_storage")
     def test_production_starts_with_the_real_channel(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(base_settings, "QFL_SMS_PROVIDER", "mobizon")
         monkeypatch.setattr(base_settings, "QFL_PUSH_PROVIDER", FcmPushSender.code)

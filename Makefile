@@ -3,6 +3,14 @@ COMPOSE := docker compose
 BACKEND := $(COMPOSE) run --rm web
 KIT_SOURCE ?= media/kits-source
 
+# Прод-профиль (§7, неделя 13): свой compose-стек (`docker-compose.prod.yml` поверх
+# `docker-compose.yml`) и свой `.env.prod` (в git не идёт, `.env.prod.example` — шаблон).
+# `run --rm` без `web` в конце — команда добавляется в месте вызова (см. `deploy-migrate` и
+# похожие), потому что боевой образ прод-профиля собран из `requirements/base.txt`, а не
+# `dev.txt`, и внутри него нет ни pytest, ни ruff — только то, что нужно самому приложению.
+PROD_COMPOSE := docker compose --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml
+PROD_RUN := $(PROD_COMPOSE) run --rm
+
 help: ## Список команд
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
 
@@ -104,4 +112,45 @@ gen-api-only: ## Перегенерировать Dart-клиент из docs/op
 landing-dev: ## Dev-сервер лендинга
 	cd landing && yarn dev
 
-.PHONY: help up down logs migrate makemigrations superuser seed-mock seed-mock-media seed-kit-images seed-stand schedule zones backfill ingest-once shell lint fmt type test schema gen-api gen-api-only gen-l10n landing-dev
+# --- Прод (§7, неделя 13) --------------------------------------------------------------
+# Разворачивается не агентом — на реальном VPS у него нет ни доступа, ни кредов (kickoff
+# этапа 1). Цели ниже — рецепт для того, кто держит сервер, а не для CI.
+
+deploy-build: ## Собрать боевые образы (requirements/base.txt, без dev-зависимостей)
+	$(PROD_COMPOSE) build
+
+deploy-up: ## Поднять боевой стек (postgres/redis/web/worker/beat/nginx/seaweedfs); миграции — отдельно
+	$(PROD_COMPOSE) up -d
+
+deploy-migrate: ## Применить миграции на бою — отдельным шагом, не при старте контейнера (§7)
+	$(PROD_RUN) web python manage.py migrate
+
+deploy-collectstatic: ## Собрать статику в общий с nginx том
+	$(PROD_RUN) web python manage.py collectstatic --noinput
+
+deploy-logs: ## Логи боевого web
+	$(PROD_COMPOSE) logs -f web
+
+deploy-down: ## Остановить боевой стек (данные в volumes сохраняются)
+	$(PROD_COMPOSE) down
+
+deploy-schedule: ## Завести расписание ingest (синхронизация с источником) и фэнтези (заморозка, пересчёт туров, напоминания) в БД
+	$(PROD_RUN) web python manage.py setup_ingest_schedule
+	$(PROD_RUN) web python manage.py setup_fantasy_schedule
+
+deploy-backup-schedule: ## Завести расписание бэкапов в БД: дамп 04:00, проверка восстановления по воскресеньям, контроль свежести
+	$(PROD_RUN) web python manage.py setup_backup_schedule
+
+deploy-backup: ## Снять бэкап Postgres прямо сейчас (мимо расписания) и прогнать ротацию
+	$(PROD_RUN) web python manage.py create_backup
+
+deploy-backup-verify: ## Развернуть последний бэкап в отдельную базу и сверить с манифестом
+	$(PROD_RUN) web python manage.py verify_backup
+
+deploy-monitoring-schedule: ## Завести расписание мониторинга в БД: зонд задержки очереди (1 мин), сверка данных фэнтези (15 мин)
+	$(PROD_RUN) web python manage.py setup_monitoring_schedule
+
+deploy-cf-ips: ## Обновить диапазоны Cloudflare для realip nginx (закоммитить результат)
+	deploy/nginx/update-cloudflare-ips.sh
+
+.PHONY: help up down logs migrate makemigrations superuser seed-mock seed-mock-media seed-kit-images seed-stand schedule zones backfill ingest-once shell lint fmt type test schema gen-api gen-api-only gen-l10n landing-dev deploy-build deploy-up deploy-migrate deploy-collectstatic deploy-schedule deploy-logs deploy-down deploy-backup-schedule deploy-backup deploy-backup-verify deploy-monitoring-schedule deploy-cf-ips
