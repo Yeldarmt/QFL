@@ -117,10 +117,14 @@ echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab   # пережива�
 #     && sudo swapon /swapfile && echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
 
 # На VPS, из корня репозитория:
-cp .env.prod.example .env.prod
+cp .env.prod.example .env.prod && chmod 600 .env.prod   # в нём все пароли и ключи стенда
 # Сертификат Cloudflare Origin CA (см. «Cloudflare», шаг 3) — до deploy-up, иначе nginx не
 # стартует:
 mkdir -p deploy/certs   # origin.pem и origin.key — сюда, chmod 600 на ключ
+# Ключ service account Firebase для пушей — сюда, под именем из QFL_FCM_CREDENTIALS_FILE
+# (`fcm-service-account.json`). В git и в образ он не попадает (`backend/.dockerignore`),
+# в `web` и `worker` каталог смонтирован как /run/secrets только для чтения:
+mkdir -p deploy/secrets && chmod 700 deploy/secrets
 # Заполнить .env.prod: DJANGO_SECRET_KEY, DJANGO_ALLOWED_HOSTS, POSTGRES_USER/PASSWORD,
 # QFL_MEDIA_S3_ACCESS_KEY/SECRET_KEY/BUCKET, QFL_BACKUP_S3_* (на стенде — те же ключ и
 # секрет, что у медиа) — минимум для подъёма; SMS/push/Sentry можно донастроить после
@@ -137,12 +141,17 @@ make deploy-up
 # ниже важен всегда):
 make deploy-migrate
 make deploy-collectstatic
+make deploy-schedule          # синхронизация с источником (ingest) и пересчёт туров (фэнтези)
 make deploy-backup-schedule   # расписание бэкапов (см. «Бэкапы Postgres»)
 make deploy-monitoring-schedule   # зонд очереди и сверка данных фэнтези (см. «Алерты мониторинга»)
 # ↑ Работает как есть, когда QFL_SMS_PROVIDER — настоящий зарегистрированный поставщик.
-# До этого (см. «Боевой SMS-провайдер» выше) эти же команды падают на проверках Django —
-# для проверки ИНФРАСТРУКТУРЫ без ожидания SMS-тикета звать `manage.py migrate`/
-# `collectstatic` напрямую с `--skip-checks`, не через `make deploy-*`.
+# До этого (см. «Боевой SMS-провайдер» выше) ВСЕ шесть команд от deploy-migrate до
+# deploy-monitoring-schedule падают на проверках Django — для проверки ИНФРАСТРУКТУРЫ без
+# ожидания SMS-тикета звать те же `manage.py migrate`, `collectstatic`, `setup_ingest_schedule`,
+# `setup_fantasy_schedule`, `setup_backup_schedule`, `setup_monitoring_schedule` напрямую с
+# `--skip-checks`, не через `make deploy-*` (на работающем стеке — `docker exec qfl-worker-1
+# python manage.py <команда> --skip-checks`: второй контейнер на 1 ГБ RAM лишний).
+# Без deploy-schedule сервер поднят, но не синхронизирует данные и не пересчитывает туры.
 ```
 
 ## Проверка (критерии приёмки этапа 1, см. `STAGES.md`)

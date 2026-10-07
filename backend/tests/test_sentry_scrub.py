@@ -5,13 +5,20 @@
 одноразовым кодом обесценила бы эту конструкцию целиком, поэтому проверяется она тестами, а не
 доверием к умолчаниям SDK.
 
-Функции чистые и вызываются напрямую: ни сети, ни поднятого клиента Sentry. Проверять это через
-`sentry_sdk.init` значило бы либо стучаться наружу, либо тестировать транспорт SDK вместо своей
-политики.
+Функции чистые и вызываются напрямую: ни сети, ни поднятого клиента Sentry. Исключение одно —
+токен бота в крошке интеграции httpx: форму этой крошки задаёт SDK, а не мы, поэтому она
+проверяется настоящим клиентом с транспортом в память (`test_bot_token_never_reaches_sentry`).
 """
 
 import inspect
 from typing import Any, cast
+
+import httpx
+import pytest
+import respx
+import sentry_sdk
+from sentry_sdk.envelope import Envelope
+from sentry_sdk.transport import Transport
 
 from apps.accounts.services import request_phone_code, sign_in_by_phone, sign_in_with_apple
 from config.sentry import MASK, drop_secret_logs, init_sentry, is_secret_key, scrub_event
@@ -202,3 +209,72 @@ def test_an_empty_dsn_does_not_start_sentry() -> None:
     вовсе. О слепоте предупреждает `manage.py check` (`apps/devices/checks.py`), а не исключение.
     """
     assert init_sentry("", "local", 0.0) is False
+
+
+BOT_TOKEN = "1234567:SECRET-TOKEN-VALUE"  # тестовое значение, не секрет
+
+
+def test_a_bot_token_inside_a_breadcrumb_url_is_masked() -> None:
+    """Крошка интеграции httpx несёт URL под ключом `url`, а ключ не секретный — маскирует вид
+    значения (финальный security-review недели 13)."""
+    url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
+    scrubbed = drop_secret_logs(
+        cast(Any, {"type": "http", "category": "httplib", "data": {"url": url}}), cast(Any, {})
+    )
+
+    assert scrubbed is not None
+    assert scrubbed["data"]["url"] == f"https://api.telegram.org/bot{MASK}/sendMessage"
+
+
+def test_a_password_inside_a_url_is_masked_and_the_host_survives() -> None:
+    """Окружение бэкапов лежит в кадре целиком: `redis://:пароль@redis:6379/0` и подобные."""
+    event = scrub({"extra": {"broker": "redis://:hunter2@redis:6379/0"}})
+
+    assert event["extra"]["broker"] == f"redis://:{MASK}@redis:6379/0"
+
+
+def test_storage_access_keys_are_masked() -> None:
+    event = scrub(
+        {"extra": {"env": {"QFL_BACKUP_S3_ACCESS_KEY": "AKIA", "QFL_INGEST_SEASON": "2026"}}}
+    )
+
+    assert event["extra"]["env"]["QFL_BACKUP_S3_ACCESS_KEY"] == MASK
+    assert event["extra"]["env"]["QFL_INGEST_SEASON"] == "2026"
+
+
+class MemoryTransport(Transport):
+    """Транспорт, который ничего не отправляет, а складывает конверты в список."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.envelopes: list[Envelope] = []
+
+    def capture_envelope(self, envelope: Envelope) -> None:
+        self.envelopes.append(envelope)
+
+
+@respx.mock
+def test_bot_token_never_reaches_sentry(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Сквозной путь находки: успешный запрос к Bot API → крошка `httplib` → событие.
+
+    Настоящий `init_sentry` с нашими хуками и настоящая интеграция httpx из SDK — подменён только
+    транспорт. Форму крошки задаёт SDK, и сменись она в новой версии, тест это заметит.
+    """
+    transport = MemoryTransport()
+    real_init = sentry_sdk.init
+    monkeypatch.setattr(
+        sentry_sdk, "init", lambda **options: real_init(transport=transport, **options)
+    )
+    url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
+    respx.post(url).mock(return_value=httpx.Response(200, json={"ok": True}))
+    try:
+        assert init_sentry("https://public@o0.ingest.sentry.io/0", "test", 0.0)
+        httpx.post(url, json={"chat_id": 1, "text": "алерт"})
+        sentry_sdk.capture_message("бэкап не удался")
+        sentry_sdk.flush()
+    finally:
+        real_init()
+
+    payload = b"".join(item.payload.get_bytes() for env in transport.envelopes for item in env)
+    assert b"api.telegram.org" in payload, "крошка httpx должна доехать — иначе тест пуст"
+    assert b"SECRET-TOKEN-VALUE" not in payload

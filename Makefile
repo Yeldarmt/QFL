@@ -134,6 +134,10 @@ deploy-logs: ## Логи боевого web
 deploy-down: ## Остановить боевой стек (данные в volumes сохраняются)
 	$(PROD_COMPOSE) down
 
+deploy-schedule: ## Завести расписание ingest (синхронизация с источником) и фэнтези (заморозка, пересчёт туров, напоминания) в БД
+	$(PROD_RUN) web python manage.py setup_ingest_schedule
+	$(PROD_RUN) web python manage.py setup_fantasy_schedule
+
 deploy-backup-schedule: ## Завести расписание бэкапов в БД: дамп 04:00, проверка восстановления по воскресеньям, контроль свежести
 	$(PROD_RUN) web python manage.py setup_backup_schedule
 
@@ -149,4 +153,4 @@ deploy-monitoring-schedule: ## Завести расписание монито�
 deploy-cf-ips: ## Обновить диапазоны Cloudflare для realip nginx (закоммитить результат)
 	deploy/nginx/update-cloudflare-ips.sh
 
-.PHONY: help up down logs migrate makemigrations superuser seed-mock seed-mock-media seed-kit-images seed-stand schedule zones backfill ingest-once shell lint fmt type test schema gen-api gen-api-only gen-l10n landing-dev deploy-build deploy-up deploy-migrate deploy-collectstatic deploy-logs deploy-down deploy-backup-schedule deploy-backup deploy-backup-verify deploy-monitoring-schedule deploy-cf-ips
+.PHONY: help up down logs migrate makemigrations superuser seed-mock seed-mock-media seed-kit-images seed-stand schedule zones backfill ingest-once shell lint fmt type test schema gen-api gen-api-only gen-l10n landing-dev deploy-build deploy-up deploy-migrate deploy-collectstatic deploy-schedule deploy-logs deploy-down deploy-backup-schedule deploy-backup deploy-backup-verify deploy-monitoring-schedule deploy-cf-ips

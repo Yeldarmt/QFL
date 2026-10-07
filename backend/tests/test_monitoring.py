@@ -427,7 +427,12 @@ def test_schedule_command_is_idempotent() -> None:
     call_command("setup_monitoring_schedule", stdout=StringIO())
 
     tasks = PeriodicTask.objects.filter(task__startswith="monitoring.")
-    assert sorted((task.task, task.interval.every, task.interval.period) for task in tasks) == [
-        ("monitoring.audit_fantasy_data", 15, IntervalSchedule.MINUTES),
-        ("monitoring.probe_queue_lag", 1, IntervalSchedule.MINUTES),
+    assert sorted(
+        (task.task, task.interval.every, task.interval.period, task.expire_seconds)
+        for task in tasks
+    ) == [
+        # Накопленные за простой сверки истекают, а не разбираются двумя процессами разом.
+        ("monitoring.audit_fantasy_data", 15, IntervalSchedule.MINUTES, 14 * 60),
+        # Зонду срок не ставится: его опоздание и есть измеряемая величина.
+        ("monitoring.probe_queue_lag", 1, IntervalSchedule.MINUTES, None),
     ]
