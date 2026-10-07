@@ -452,17 +452,23 @@ def test_setup_command_refuses_to_cover_a_hand_made_phase(active_series: Fantasy
     показал два апреля подряд, а тур 2 попал в обе таблицы. Тур в двух фазах считается дважды,
     и отличить это от замысла не может никто.
     """
-    now = timezone.now()
+    # Оба тура обязаны попасть в ОДНУ месячную группу, иначе расчётная фаза не накроет ручную и
+    # отказа не будет. «Сейчас − 10 дней» и «сейчас − 5 дней» в первые дни месяца разъезжались по
+    # двум месяцам, и тест падал по календарю (CI на PR недели 13, 7 октября). Поэтому — 10-е и
+    # 15-е число прошлого месяца в полдень: всегда в прошлом и всегда в одном месяце в любой
+    # таймзоне.
+    previous_month = timezone.localtime().replace(day=1) - timedelta(days=1)
+    tenth = previous_month.replace(day=10, hour=12, minute=0, second=0, microsecond=0)
     first = FantasyRound.objects.create(
         series=active_series,
         round=1,
-        deadline_at=now - timedelta(days=10),
+        deadline_at=tenth,
         status=FantasyRound.Status.UPCOMING,
     )
     last = FantasyRound.objects.create(
         series=active_series,
         round=2,
-        deadline_at=now - timedelta(days=5),
+        deadline_at=tenth + timedelta(days=5),
         status=FantasyRound.Status.UPCOMING,
     )
     hand_made = phase(active_series, "Апрель", last, last)
