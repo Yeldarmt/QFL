@@ -1,4 +1,4 @@
-"""Ручной якорь сверки фэнтези-очков в CI: туры 1 и 2 на фикстуре чистого стенда.
+"""Ручной якорь сверки фэнтези-очков в CI: каждый тур с ручной таблицей на фикстуре чистого стенда.
 
 `scripts/verify_fantasy_round.py` держит нижнее звено цепочки «руки → независимый счёт →
 движок» — очки одного матча тура, посчитанные руками (`HAND_ANCHORS`). До этого теста оно
@@ -17,8 +17,8 @@ from django.core.management import call_command
 from scripts.verify_fantasy_round import HAND_ANCHORS, Report, verify
 
 SEASON = 2026
-# Туры с ручной таблицей, матчи которых есть в фикстуре.
-ANCHOR_ROUNDS = (1, 2)
+# Каждый тур с ручной таблицей: якорь без матча в фикстуре здесь сразу краснеет.
+ANCHOR_ROUNDS = sorted(HAND_ANCHORS)
 
 
 def _verify(round_number: int) -> Report:
