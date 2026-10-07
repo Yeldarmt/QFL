@@ -2,7 +2,7 @@
 Figma: нет (logic-only, design_source: none)  Ветка: `feature/QFL-W13-anchor`  Контексты: backend
 Обновлено: 2026-10-07
 
-## Статус: этапы 1–3 закрыты (`9db0106`, `1f91d2c`, `7f49ee7`), финальные проверки пройдены — ждёт /task-wrapup
+## Статус: этапы 1–3 закрыты (`9db0106`, `1f91d2c`, `7f49ee7`), PR.md готов, ждёт пуша и PR
 
 Вход вместо FEATURE-MAP: исследование 2026-10-07 (журнал `.claude/tasks/QFL-W13/STAGES.md`) и решение
 пользователя «1 + 2» от 2026-10-07. Фича — один скрипт и один модуль, отдельная карта не строилась.
@@ -56,7 +56,7 @@ Figma: нет (logic-only, design_source: none)  Ветка: `feature/QFL-W13-an
 - [x] task-converge: сошлось, 0 находок; `checks/task-converge-branch.md`
 - [x] test-plan: `TEST-PLAN.md`
 - [x] confirmations: блок «Ожидают подтверждения» пуст
-- [ ] wrapup: PR.md (/task-wrapup); пуш и PR — вручную пользователем
+- [x] wrapup: `PR.md`; пуш и PR — вручную пользователем
 
 ## Покрытие дизайн-источника
 Дизайн-источника нет; покрытие — по пунктам тикета.
@@ -115,3 +115,4 @@ metrics: stage=3 checkers=pro-review,dead-code skipped=figma-compare,devtools-ve
   dead-code 0, task-converge сошлось. pro-review ветки — Approve with comments: 🟡 докстринг `test_fantasy_verification.py` и
   `docs/fantasy-verification.md` обосновывали синтетический тест тем, что «сверку запускают редко», — после этапа 2 она идёт
   на каждом pytest; обоснование заменено покрытием сочетаний правил (7 passed, ruff чист). Бэкап `STAGES.md.bak` удалён.
+- 2026-10-07 — task-wrapup: `PR.md` собран из журнала и отчётов; дерево на `d631fb4` чистое.
