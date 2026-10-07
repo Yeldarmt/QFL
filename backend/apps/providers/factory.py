@@ -10,9 +10,12 @@ from django.core.exceptions import ImproperlyConfigured
 from apps.providers.base import DataProvider
 from apps.providers.kff.provider import ScraperProvider
 from apps.providers.mock import MockProvider
+from apps.providers.replay import ReplayProvider
 
 PROVIDERS: dict[str, type[DataProvider]] = {
     MockProvider.code: MockProvider,
+    # Повтор туров 1–2 с множителем скорости — только для закрытого теста на устройствах.
+    ReplayProvider.code: ReplayProvider,
     ScraperProvider.code: ScraperProvider,
     # "sota": SotaProvider — этап 1 источника, после договорённости с КФФ (§5.3)
 }
