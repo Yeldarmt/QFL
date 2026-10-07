@@ -2,7 +2,7 @@
 Figma: нет (logic-only, design_source: none)  Ветка: `feature/QFL-W13-anchor`  Контексты: backend
 Обновлено: 2026-10-07
 
-## Статус: этап 3 из 3 — чекеры пройдены, ждёт user-review и коммита
+## Статус: этапы 1–3 закрыты (`9db0106`, `1f91d2c`, `7f49ee7`), финальные проверки пройдены — ждёт /task-wrapup
 
 Вход вместо FEATURE-MAP: исследование 2026-10-07 (журнал `.claude/tasks/QFL-W13/STAGES.md`) и решение
 пользователя «1 + 2» от 2026-10-07. Фича — один скрипт и один модуль, отдельная карта не строилась.
@@ -35,41 +35,27 @@ Figma: нет (logic-only, design_source: none)  Ветка: `feature/QFL-W13-an
 переход на `sorted(HAND_ANCHORS)` — в этапе 3; AC-2.5 — разовым прогоном против `9db0106^`.
 Полная запись: STAGES-ARCHIVE.md — «Этап 2: тест якоря туров 1–2 в CI  `logic-only`  [status: done]»
 
-### Этап 3: убрать якорь тура 22, умолчание — тур 1  `logic-only`  [status: in-progress]
-`HAND_POINTS_22` посчитан на матче, которого в фикстуре нет, а скрипт запускается с `--round 22` по умолчанию.
-Что сделать: тест этапа 2 параметризовать по `sorted(HAND_ANCHORS)` вместо явного `(1, 2)` (решение kickoff этапа 2);
-удалить `HAND_MATCH_22`/`HAND_POINTS_22` с разбором и строку из `HAND_ANCHORS`; `--round` по
-умолчанию = 1; переписать места докстринга скрипта про тур 22 («Тур 22 в фэнтези-серию не входит…», «Запуск
-… --round 22») и список «1, 2 и 22» в `fantasy_audit.py`.
+### Этап 3: убрать якорь тура 22, умолчание — тур 1  `logic-only`  [status: done]
+Коммит: `7f49ee7`
 Решения: 2026-10-07 — пользователь выбрал «убрать, по умолчанию тур 1».
-Решения (kickoff 2026-10-07): правится и комментарий у таблицы тура 1 (`:156`, «мок-тур 22»); в тесте — заголовок
-докстринга без перечня туров; `docs/fantasy-verification.md` не переписывается (исторический отчёт W4), в «Как повторить»
-— одна строка о снятом якоре и `--round 1`; упоминания тура 22 в ingest-сверке (`verify_round`, mappers, services) — вне этапа.
-Критерии приёмки:
-- `AC-3.1` WHEN скрипт запущен без `--round` на отдельной базе после `seed_mock` THEN сверяется тур 1, вывод «расхождений: 0», код выхода 0 — [verify: разовый прогон + pro-review] ✅ прогон (тур 1, 0 расхождений, EXIT=0) + pro-review (`default=1`, `:997`)
-- `AC-3.2` WHEN читаются `HAND_ANCHORS` и докстринги скрипта/`fantasy_audit.py` THEN тура 22 нет нигде, и каждый оставшийся якорь проверяется тестом этапа 2 — [verify: pro-review] ✅ pro-review (`HAND_ANCHORS` = {1, 2}, `ANCHOR_ROUNDS = sorted(HAND_ANCHORS)`, grep «22» пуст)
-Пайплайн:
-- [x] kickoff
-- [x] implement
-- [x] pro-review        Approve (⚪1 починен) — `checks/pro-review-3.md`
-- [x] dead-code         0 удалить — `checks/dead-code-3.md`
-- [ ] user-review
-- [ ] commit: `QFL-W13-anchor: якорь тура 22 снят — его матча нет в фикстуре`
+Решения (kickoff 2026-10-07): `docs/fantasy-verification.md` не переписан — строка в «Как повторить»; тур 22 ingest-сверки вне этапа.
+- [x] commit: `7f49ee7`
+Полная запись: STAGES-ARCHIVE.md — «Этап 3: убрать якорь тура 22, умолчание — тур 1  `logic-only`  [status: done]»
 
 ## Финальные проверки (после всех этапов)
-- [ ] full-checks: backend `lint`, `type_check` (baseline 0), `test` (baseline из конфига + новые) — целиком, на HEAD, через `run-check.mjs`
-- [ ] floor-guard: `node /Users/mukhametkazineldar/.claude-work/plugins/cache/magzhan/stage-pipeline/0.11.0/scripts/floor-guard.mjs --base origin/main`
-- [ ] pro-review whole-branch (opus, от merge-base с `origin/main`)
-- [ ] security-review
-- [ ] metrics-guard      (skip — `bundle_size` в конфиге нет)
-- [ ] ds-parity          (skip — нет UI)
-- [ ] dead-code
-- [ ] i18n-sweep         (skip — пользовательского текста нет)
-- [ ] deps-audit         (skip — манифесты не тронуты, если так и останется)
-- [ ] coverage: каждый пункт тикета в таблице покрытия имеет этап; каждый `AC-*` закрыт
-- [ ] task-converge
-- [ ] test-plan: TEST-PLAN.md по `AC-*` (рецепт: `seed_mock --fresh` → скрипт по турам → pytest)
-- [ ] confirmations: блок «Ожидают подтверждения» пуст
+- [x] full-checks: ruff + format 0, mypy 0 (266 файлов), pytest 1137 passed (baseline 1075) — на `7f49ee7`, `run-check.mjs`, 287 с
+- [x] floor-guard: чисто, +559/−83 от merge-base `16cde8c`
+- [x] pro-review whole-branch (opus): Approve with comments — 🟡1 починен, ⚪1 (`.bak`) снят; `checks/pro-review-branch.md`
+- [x] security-review: находок нет — новых входов, SQL, файлового/сетевого I/O и секретов в дифе нет
+- [x] metrics-guard      (skip — `bundle_size` в конфиге нет)
+- [x] ds-parity          (skip — нет UI)
+- [x] dead-code: 0 удалить; `HAND_POINTS` в `docs/fantasy-verification.md:41` — текст отчёта W4, оставлен (решение kickoff этапа 3); `checks/dead-code-branch.md`
+- [x] i18n-sweep         (skip — пользовательского текста нет)
+- [x] deps-audit         (skip — манифесты не тронуты)
+- [x] coverage: три пункта тикета — этапы 1–3, все 11 `AC-*` закрыты
+- [x] task-converge: сошлось, 0 находок; `checks/task-converge-branch.md`
+- [x] test-plan: `TEST-PLAN.md`
+- [x] confirmations: блок «Ожидают подтверждения» пуст
 - [ ] wrapup: PR.md (/task-wrapup); пуш и PR — вручную пользователем
 
 ## Покрытие дизайн-источника
@@ -97,13 +83,8 @@ Figma: нет (logic-only, design_source: none)  Ветка: `feature/QFL-W13-an
 
 ## Журнал
 
-Старые записи (2): STAGES-ARCHIVE.md — «Журнал».
+Старые записи (6): STAGES-ARCHIVE.md — «Журнал».
 
-- 2026-10-07 — kickoff этапа 1: позиции сверены с фикстурой, прогон сверки — на отдельной базе, чтобы не затереть стенд.
-- 2026-10-07 — этап 1 реализован (диф 14+/10−, один файл). Сверка на отдельной базе `qfl_anchor`: тур 1 и тур 2 — «расхождений: 0», откат без следа; база удалена. ruff и mypy по файлу чисты.
-- 2026-10-07 — stage-check этапа 1: pro-review Approve with comments (⚪1: комментарий о заморозке позиции не называл Жагорова — дописан, сверено с заявкой матча 884). floor-guard чист, ruff/mypy по файлу чисты. Отчёт `checks/pro-review-1.md`.
-metrics: stage=1 checkers=pro-review skipped=figma-compare,devtools-verify,dead-code,i18n-sweep,deps-audit findings=3 dropped=2 iterations=1 fresh=no escalations=0 floor=0 diff=+14/-9
-- 2026-10-07 — этап 1 принят пользователем и закоммичен: `9db0106`.
 - 2026-10-07 — kickoff этапа 2. Замер на тестовой базе pytest-django (в репо не писалось): сид 2,05/2,19 с, полный
   `verify()` 3,48/3,15 с, только `check_hand_table` 0,03/0,04 с; все прогоны дали 0 расхождений. Решено: полный `verify()`
   в зелёном тесте, чтобы CI ловил и дрейф движка, а не только ручные таблицы. AC-2.3 переформулирован: отдельных
@@ -129,3 +110,8 @@ metrics: stage=2 checkers=pro-review skipped=figma-compare,devtools-verify,dead-
   `ruff check .`. floor-guard чист; ruff/format/mypy по всему бэкенду — 0 (266 файлов); после правки — 10 passed
   (`test_fantasy_hand_anchor.py` + `test_fantasy_verification.py`). Отчёты `checks/pro-review-3.md`, `checks/dead-code-3.md`.
 metrics: stage=3 checkers=pro-review,dead-code skipped=figma-compare,devtools-verify,i18n-sweep,deps-audit findings=3 dropped=2 iterations=1 fresh=no escalations=0 floor=0 diff=+74/-102
+- 2026-10-07 — этап 3 принят пользователем и закоммичен: `7f49ee7`.
+- 2026-10-07 — финальные проверки: full-checks зелёные (pytest 1137 passed), floor-guard чист, security-review без находок,
+  dead-code 0, task-converge сошлось. pro-review ветки — Approve with comments: 🟡 докстринг `test_fantasy_verification.py` и
+  `docs/fantasy-verification.md` обосновывали синтетический тест тем, что «сверку запускают редко», — после этапа 2 она идёт
+  на каждом pytest; обоснование заменено покрытием сочетаний правил (7 passed, ruff чист). Бэкап `STAGES.md.bak` удалён.
