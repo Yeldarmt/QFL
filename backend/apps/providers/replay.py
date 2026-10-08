@@ -21,7 +21,8 @@ from django.utils import timezone
 
 from apps.providers.base import ProviderFormatError
 from apps.providers.capabilities import MOCK_CAPABILITIES, ProviderCapabilities
-from apps.providers.dto import MatchDetailsDTO, MatchDTO, MatchEventDTO
+from apps.providers.dto import MatchDetailsDTO, MatchDTO, MatchEventDTO, StandingDTO
+from apps.providers.fixtures.loader import standings_from_matches
 from apps.providers.mock import MockProvider
 from apps.providers.models import ReplaySettings
 
@@ -164,6 +165,19 @@ class ReplayProvider(MockProvider):
     def get_match_details(self, external_id: str) -> MatchDetailsDTO:
         # Матчи без протокола (туры после 2-го) родитель отклоняет `ProviderPageMissingError`.
         return self._replay(super().get_match_details(external_id), self._now())
+
+    def get_standings(self, tournament: str, season: int) -> list[StandingDTO]:
+        """Таблица на текущий момент повтора, а не итоговая таблица фикстуры.
+
+        Родитель отдаёт таблицу после тура 2 — с ней тестеры видели бы результат матчей до
+        их начала. В расчёт идут только завершённые матчи: источник обновляет таблицу по
+        финальному свистку, а не по ходу игры.
+        """
+        super().get_standings(tournament, season)  # тот же отказ для чужого турнира
+        finished = [
+            match for match in self.get_matches(tournament, season) if match.status == "finished"
+        ]
+        return standings_from_matches(self._teams, finished)
 
     def _replay(self, item: MatchDTO | MatchDetailsDTO, now: datetime) -> MatchDetailsDTO:
         details = item if isinstance(item, MatchDetailsDTO) else self._details_or_bare(item)

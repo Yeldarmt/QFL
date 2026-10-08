@@ -210,8 +210,14 @@ SPECTACULAR_SETTINGS = {
 # и таблицу по разным сезонам без единой падающей проверки.
 QFL_INGEST_SEASON = env_int("QFL_INGEST_SEASON", 2026)
 
-# Выбор источника данных (ТЗ 5.1): mock | scraper | sota
+# Выбор источника данных (ТЗ 5.1): mock | scraper | sota | replay (закрытый тест)
 QFL_DATA_PROVIDER = env("QFL_DATA_PROVIDER", "mock")
+
+# Стенд закрытого теста: разрешает `setup_replay_stand` и `setup_replay_schedule` переписать
+# туры 1–2 и расписание задач. Отдельным флагом, а не по `DEBUG`: стенд поднимается на VPS с
+# боевыми настройками, а одного `QFL_DATA_PROVIDER=replay` мало — опечатка в одной переменной
+# не должна давать сброса сыгранных туров.
+QFL_REPLAY_STAND = env_bool("QFL_REPLAY_STAND")
 
 # Алерты ingest (§11). Пусто — алерты уходят только в лог, задачи не падают.
 TELEGRAM_ALERT_BOT_TOKEN = env("TELEGRAM_ALERT_BOT_TOKEN", "")

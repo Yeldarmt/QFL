@@ -17,16 +17,14 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.catalog.models import Player, Team, Tournament
+from apps.ingest.loading import load_matches
 from apps.ingest.mappers import (
     IngestError,
-    apply_match_details,
-    upsert_match,
     upsert_player,
     upsert_standings,
     upsert_team,
 )
 from apps.matches.models import Lineup, Match, MatchEvent
-from apps.providers.base import ProviderPageMissingError
 from apps.providers.fixtures.loader import load_fixtures
 from apps.providers.mock import MockProvider
 from apps.providers.stand_calendar import (
@@ -70,7 +68,7 @@ class Command(BaseCommand):
                 tournament = self._ensure_tournament(fixtures)
                 teams = self._load_teams(provider, fixtures, source)
                 players = self._load_squads(provider, fixtures, source)
-                matches, details = self._load_matches(provider, fixtures, source)
+                matches, details = load_matches(provider, fixtures.tournament_slug, fixtures.season)
                 standings = upsert_standings(
                     provider.get_standings(fixtures.tournament_slug, fixtures.season),
                     fixtures.tournament_slug,
@@ -168,19 +166,3 @@ class Command(BaseCommand):
                 upsert_player(dto, source)
                 loaded += 1
         return loaded
-
-    def _load_matches(self, provider: MockProvider, fixtures: Any, source: str) -> tuple[int, int]:
-        matches = provider.get_matches(fixtures.tournament_slug, fixtures.season)
-        details = 0
-        for match_dto in matches:
-            # Протокол берётся У ПРОВАЙДЕРА, а не из сырых фикстур: он несёт свою копию матча,
-            # и на `--fresh` она уже сдвинута. Чтение напрямую из `fixtures.details` оставляло
-            # сыгранные туры на исходных датах, пока будущие уезжали, — то есть ломало то
-            # самое «весь календарь одной дельтой», ради которого сдвиг и делался.
-            try:
-                apply_match_details(provider.get_match_details(match_dto.external_id), source)
-            except ProviderPageMissingError:
-                upsert_match(match_dto, source)
-            else:
-                details += 1
-        return len(matches), details

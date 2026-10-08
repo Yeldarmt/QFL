@@ -31,6 +31,7 @@ from apps.fantasy.management.commands.seed_fantasy_rivals import (
 from apps.fantasy.models import (
     FantasyLeague,
     FantasyLeagueEntry,
+    FantasyPointsEntry,
     FantasyRound,
     FantasyRoundFan,
     FantasyRoundMatch,
@@ -503,3 +504,53 @@ def test_the_most_expensive_goalkeeper_does_not_get_both_armbands(
     assert not FantasySquad.objects.filter(is_captain=True, is_vice_captain=True).exists()
     assert FantasySquad.objects.filter(is_captain=True).count() == 2, "по капитану на команду"
     assert FantasySquad.objects.filter(is_vice_captain=True).count() == 2
+
+
+@pytest.mark.django_db
+def test_squad_round_gets_squads_without_points(priced_series: FantasySeries) -> None:
+    """Стенд повтора: соперники собирают состав на открытый тур, очков до матчей нет."""
+    open_round = FantasyRound.objects.create(
+        series=priced_series, round=1, deadline_at=timezone.now() + timedelta(hours=2)
+    )
+
+    call_command(
+        "seed_fantasy_rivals", priced_series.pk, rivals=2, scored_rounds=0, squad_round=[1]
+    )
+
+    assert FantasySquad.objects.filter(round=open_round).count() == 2 * 15
+    open_round.refresh_from_db()
+    assert open_round.status == FantasyRound.Status.UPCOMING
+    assert not FantasyPointsEntry.objects.filter(round=open_round).exists()
+
+
+@pytest.mark.django_db
+def test_squad_round_that_is_already_closed_is_a_loud_refusal(
+    priced_series: FantasySeries, match: Match
+) -> None:
+    played_round(priced_series, match, number=1, days=1)
+
+    with pytest.raises(CommandError, match="нет открытого тура 1"):
+        call_command(
+            "seed_fantasy_rivals", priced_series.pk, rivals=2, scored_rounds=0, squad_round=[1]
+        )
+
+    assert not FantasySquad.objects.exists()
+
+
+@pytest.mark.django_db
+def test_replay_stand_lets_the_command_run_without_debug(
+    priced_series: FantasySeries, settings: SettingsWrapper
+) -> None:
+    """Стенд закрытого теста на VPS — боевые настройки, но не боевая база."""
+    FantasyRound.objects.create(
+        series=priced_series, round=1, deadline_at=timezone.now() + timedelta(hours=2)
+    )
+    settings.DEBUG = False
+    settings.QFL_DATA_PROVIDER = "replay"
+    settings.QFL_REPLAY_STAND = True
+
+    call_command(
+        "seed_fantasy_rivals", priced_series.pk, rivals=2, scored_rounds=0, squad_round=[1]
+    )
+
+    assert len(rivals_of(priced_series)) == 2

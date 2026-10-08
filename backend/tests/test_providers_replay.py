@@ -20,7 +20,7 @@ from apps.providers.base import PREMIER_LEAGUE_SLUG, ProviderPageMissingError
 from apps.providers.capabilities import MOCK_CAPABILITIES
 from apps.providers.dto import MatchDetailsDTO
 from apps.providers.factory import get_provider, get_provider_class
-from apps.providers.fixtures.loader import load_fixtures
+from apps.providers.fixtures.loader import load_fixtures, standings_from_matches
 from apps.providers.mock import MockProvider
 from apps.providers.models import ReplaySettings
 from apps.providers.replay import (
@@ -454,3 +454,31 @@ def test_later_rounds_stay_a_day_after_round_2_even_with_large_slot_gap() -> Non
     later = [m.kickoff_at for m in all_matches if m.round > 2]
 
     assert all(k is not None and k >= round_2_last + timedelta(days=1) for k in later)
+
+
+def test_standings_before_round_1_are_zero() -> None:
+    """AC-2.7: до начала тура 1 таблица нулевая, а не итог тура 2 из фикстуры."""
+    rows = provider_at(ROUND_1 - timedelta(minutes=1)).get_standings(PREMIER_LEAGUE_SLUG, SEASON)
+
+    assert len(rows) == 16
+    assert {(row.played, row.points, row.goals_for) for row in rows} == {(0, 0, 0)}
+
+
+def test_standings_ignore_matches_still_in_play() -> None:
+    """Источник обновляет таблицу по финальному свистку — идущий матч в неё не входит."""
+    rows = provider_at(ROUND_1 + timedelta(minutes=30)).get_standings(PREMIER_LEAGUE_SLUG, SEASON)
+
+    assert {row.played for row in rows} == {0}
+
+
+def test_standings_after_round_1_match_the_fixture_table_of_round_1() -> None:
+    """AC-2.7: после тура 1 — таблица только по туру 1, тем же расчётом, что у фикстуры."""
+    fixtures = load_fixtures()
+    expected = standings_from_matches(
+        fixtures.teams, [match for match in fixtures.matches if match.round == 1]
+    )
+
+    rows = provider_at(ROUND_1 + timedelta(days=1)).get_standings(PREMIER_LEAGUE_SLUG, SEASON)
+
+    assert rows == expected
+    assert {row.played for row in rows} == {1}

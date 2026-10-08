@@ -29,7 +29,8 @@
 
 Именно из-за первого пункта команда **не работает вне `DEBUG`** (`_refuse_outside_debug`):
 сдвинутый дедлайн и пересчёт по нему в боевой базе — это чужие очки, посчитанные не по тому
-расписанию, и восстановить их нечем.
+расписанию, и восстановить их нечем. Единственное исключение — стенд закрытого теста
+(`replay_stand_refusal`): там боевые настройки, но база не боевая.
 """
 
 from collections import Counter
@@ -71,6 +72,7 @@ from apps.fantasy.recalculation import RoundRecalculation, recalculate_round
 from apps.fantasy.schedule import DEADLINE_LEAD
 from apps.fantasy.scoring import SeriesPlayer, series_players
 from apps.matches.models import Match
+from apps.providers.replay_stand import replay_stand_refusal
 from apps.standings.models import Standing
 
 # Телефоны соперников берутся из отдельного блока, который живым тестовым аккаунтам не
@@ -161,6 +163,17 @@ class Command(BaseCommand):
             ),
         )
         parser.add_argument(
+            "--squad-round",
+            type=int,
+            nargs="+",
+            default=None,
+            help=(
+                "Открытые туры серии (номер календарного тура), на которые соперники получают "
+                "составы без пересчёта, — как живые игроки до дедлайна. Стенд закрытого теста: "
+                "соперники играют тур вместе с тестерами, а не показывают сыгранное."
+            ),
+        )
+        parser.add_argument(
             "--freeze-fans",
             action="store_true",
             help=(
@@ -199,7 +212,8 @@ class Command(BaseCommand):
             for number in options["played_round"] or []:
                 self._adopt_played_round(series, number)
             rounds = self._scored_rounds(series, options["scored_rounds"])
-            written = self._squads(teams, rounds, roster, series.budget)
+            open_rounds = self._open_rounds(series, options["squad_round"] or [])
+            written = self._squads(teams, rounds + open_rounds, roster, series.budget)
             if options["freeze_fans"]:
                 self._freeze_fans(series, rounds)
             leagues = self._mini_leagues(series, teams, full=options["full_league"])
@@ -265,6 +279,25 @@ class Command(BaseCommand):
             f"  тур {number} заведён в серию как сыгранный: {len(matches)} матчей, "
             f"дедлайн {deadline:%Y-%m-%d %H:%M}"
         )
+
+    def _open_rounds(self, series: FantasySeries, numbers: list[int]) -> list[FantasyRound]:
+        """Туры серии под составы без пересчёта — только ещё открытые.
+
+        Закрытый тур отклоняется: состав, записанный после дедлайна, — это ровно то, от чего
+        `FantasyRound.assert_open` защищает живых игроков.
+        """
+        rounds = []
+        for number in numbers:
+            fantasy_round = FantasyRound.objects.filter(
+                series=series, round=number, status=FantasyRound.Status.UPCOMING
+            ).first()
+            if fantasy_round is None:
+                raise CommandError(
+                    f"У серии {series.pk} нет открытого тура {number} — составы ставить некуда. "
+                    f"Сначала: python manage.py setup_fantasy_rounds {series.pk}"
+                )
+            rounds.append(fantasy_round)
+        return rounds
 
     def _freeze_fans(self, series: FantasySeries, rounds: list[FantasyRound]) -> None:
         """Снимок принадлежности болельщиков по посчитанным турам — продуктовой заморозкой.
@@ -343,7 +376,9 @@ class Command(BaseCommand):
 
         Обхода флагом нет намеренно. Флаг «я знаю, что делаю» существует ровно для того, чтобы
         однажды быть скопированным из чужой инструкции в боевую консоль, а причин запускать
-        соперников в бою не бывает: соперники там живые.
+        соперников в бою не бывает: соперники там живые. Стенд закрытого теста — не флаг
+        команды, а окружение (`QFL_DATA_PROVIDER=replay` и `QFL_REPLAY_STAND`): его не
+        скопируешь в консоль одной строкой.
 
         `seed_fantasy_prices` и `seed_mock` такого гарда не получили — они добавляют, а не
         переписывают (цены боевые команда не трогает по своему `--overwrite`, фикстуры сезона
@@ -352,7 +387,7 @@ class Command(BaseCommand):
         рабочий день. Исключение появилось на неделе 11: `seed_mock --fresh` переписывает
         время начала уже загруженных матчей, поэтому ЭТОТ флаг свой гард получил.
         """
-        if not settings.DEBUG:
+        if not settings.DEBUG and replay_stand_refusal() is not None:
             raise CommandError(
                 "seed_fantasy_rivals — инструмент разработки, а DEBUG выключен. Команда "
                 "сдвигает дедлайны туров и пересчитывает очки: в боевой базе это перепишет "

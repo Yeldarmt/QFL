@@ -61,6 +61,19 @@ seed-stand: ## Разложить стенд фэнтези заново: кал
 	$(BACKEND) python manage.py setup_fantasy_phases $(SERIES)
 	$(BACKEND) python manage.py setup_fantasy_levels
 
+# Стенд закрытого теста (нужны QFL_DATA_PROVIDER=replay и QFL_REPLAY_STAND=1): туры 1–2 заново
+# под повтор. START — начало тура 1 по Алматы, SPEED — множитель скорости. Разложить заново после
+# сухого прогона: REPLAY_ARGS=--restart. Старт тура 2 назначается в админке после трансферов.
+SPEED ?= 6
+replay-stand: ## Стенд закрытого теста: туры 1–2 под повтор (START=2026-10-10T15:00 SPEED=6)
+	$(BACKEND) python manage.py setup_replay_stand --round-1-start $(or $(START),$(error Нужен START — начало тура 1, например START=2026-10-10T15:00)) --speed $(SPEED) $(REPLAY_ARGS)
+
+replay-fast: ## Ускоренное расписание задач под повтор туров (только стенд закрытого теста)
+	$(BACKEND) python manage.py setup_replay_schedule --fast
+
+replay-normal: ## Вернуть штатное расписание задач
+	$(BACKEND) python manage.py setup_replay_schedule --normal
+
 schedule: ## Создать/обновить расписание задач ingest в БД (§6.4), идемпотентно
 	$(BACKEND) python manage.py setup_ingest_schedule
 
@@ -153,4 +166,4 @@ deploy-monitoring-schedule: ## Завести расписание монито�
 deploy-cf-ips: ## Обновить диапазоны Cloudflare для realip nginx (закоммитить результат)
 	deploy/nginx/update-cloudflare-ips.sh
 
-.PHONY: help up down logs migrate makemigrations superuser seed-mock seed-mock-media seed-kit-images seed-stand schedule zones backfill ingest-once shell lint fmt type test schema gen-api gen-api-only gen-l10n landing-dev deploy-build deploy-up deploy-migrate deploy-collectstatic deploy-schedule deploy-logs deploy-down deploy-backup-schedule deploy-backup deploy-backup-verify deploy-monitoring-schedule deploy-cf-ips
+.PHONY: help up down logs migrate makemigrations superuser seed-mock seed-mock-media seed-kit-images seed-stand replay-stand replay-fast replay-normal schedule zones backfill ingest-once shell lint fmt type test schema gen-api gen-api-only gen-l10n landing-dev deploy-build deploy-up deploy-migrate deploy-collectstatic deploy-schedule deploy-logs deploy-down deploy-backup-schedule deploy-backup deploy-backup-verify deploy-monitoring-schedule deploy-cf-ips

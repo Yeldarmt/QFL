@@ -2,7 +2,7 @@
 Figma: нет (design_source: none)  Ветка: `feature/QFL-closed-test`  Контексты: backend | mobile | ops (VPS)
 Обновлено: 2026-10-07
 
-## Статус: этап 1 закрыт, следующий — kickoff этапа 2; этапы 1–4 от домена не зависят, 5–7 ждут eu.org
+## Статус: этап 2 — чекеры пройдены, ждёт user-review AC-2.5 и коммит; этапы 1–4 от домена не зависят, 5–7 ждут eu.org
 
 Вход: `FEATURE-MAP.md` (база `3d7e9ea`), память `closed-device-test-plan` (решения 2026-10-06/07).
 Сценарий теста: 3–4 тестера (Android + iOS) входят, собирают составы → тур 1 до конца → трансферы →
@@ -25,24 +25,26 @@ beat в БД (`setup_ingest_schedule`, `setup_fantasy_schedule`); `DEADLINE_LEAD
 сыгранных туров; расписание под ускорение (`sync_matches`/`sync_live_matches`/пересчёт/заморозка — частоты
 под множитель) идемпотентной командой с возвратом к штатному. Гард: работает только при
 `QFL_DATA_PROVIDER=replay` и явном флаге стенда, а не по `DEBUG` (на VPS `settings.prod`).
-Переиспользовать: `stand_calendar.shift_*` (другой якорь), мапперы ingest, `setup_fantasy_rounds`, `seed_fantasy_prices`, этап 1.
-Решения: <kickoff — как стенд узнаёт старт тура 2 (расписание заранее или по команде после трансферов)>
+Переиспользовать: `ReplayProvider` этапа 1 (даёт `scheduled`/`kickoff_at` сам — `stand_calendar` не нужен), мапперы ingest, `fantasy.schedule.setup_series_rounds`, `seed_fantasy_prices`, `seed_fantasy_rivals`, `setup_fantasy_phases`/`levels`, `SCHEDULE` из `setup_ingest_schedule`/`setup_fantasy_schedule` (штатные интервалы не дублируются).
+Решения: старт тура 2 — из админки (kickoff этапа 1); сохранение `ReplaySettings` с назначенным стартом тура 2 после коммита синкает матчи туров 1–2 и зовёт `setup_series_rounds` — тур серии 2 появляется без shell на VPS. Соперники — да, без сыгранных туров; гард `seed_fantasy_rivals` (`seed_fantasy_rivals.py:355`) пропускает и флаг стенда. Флаг стенда — `QFL_REPLAY_STAND=1`. Ускоренные интервалы фиксированы: live 10 с, календарь 1 мин, таблица 1 мин, пересчёт 1 мин, заморозка 1 мин, напоминания 1 ч. Цены — `seed_fantasy_prices` по турам 1–2, пока они ещё `finished` (в фикстуре сыграны только они; после сброса все встали бы на пол линии и бюджет перестал бы ограничивать). Таблица во время повтора считается из повторённых матчей (`AC-2.7`), а не отдаётся итоговой таблицей фикстуры.
 Критерии приёмки:
-- `AC-2.1` WHEN команда на чистой базе THEN туры 1–2 в базе `scheduled`, без счёта и событий, `kickoff_at` в будущем, туры серии 1–2 заведены с дедлайном = старт − 60 мин — [verify: pro-review]
-- `AC-2.2` WHEN повторный запуск THEN без дублей, с тем же результатом — [verify: pro-review]
-- `AC-2.3` WHEN `QFL_DATA_PROVIDER≠replay` или нет флага стенда THEN команда отказывается с объяснением; боевая база не может получить сдвиг — [verify: pro-review]
-- `AC-2.4` WHEN ускоренное расписание включено и выключено THEN интервалы задач в БД = заданные, возврат восстанавливает штатные — [verify: pro-review]
-- `AC-2.5` WHEN локальный прогон тура 1 ×N от раскладки до `provisional` THEN заморозка, live, пуши о голах, `provisional` и очки совпадают с якорем `verify_fantasy_round.py --round 1` — [verify: user-review]
+- `AC-2.1` WHEN команда на чистой базе (или поверх раскладки `seed-stand`) THEN туры 1–2 в базе `scheduled`, без счёта и событий; у тура 1 `kickoff_at` = слоты от `--round-1-start` (в будущем), у тура 2 `kickoff_at` пуст; тур серии 1 заведён с дедлайном = первый матч − 60 мин, тура серии 2 нет; соперники с составами на тур 1 и без очков — [verify: pro-review] ✅ pro-review
+- `AC-2.6` WHEN в `ReplaySettings` назначен старт тура 2 и сохранён THEN у матчей тура 2 `kickoff_at` = слоты от старта, тур серии 2 заведён с дедлайном = первый матч − 60 мин; повторное сохранение без смены старта ничего не меняет — [verify: pro-review] ✅ pro-review
+- `AC-2.7` WHEN `ReplayProvider.get_standings` до тура 1 / после его финала THEN таблица нулевая / равна таблице по результатам только тура 1 (тот же расчёт, что у фикстуры) — [verify: pro-review] ✅ pro-review
+- `AC-2.2` WHEN повторный запуск THEN без дублей, с тем же результатом — [verify: pro-review] ✅ pro-review
+- `AC-2.3` WHEN `QFL_DATA_PROVIDER≠replay` или нет флага стенда THEN команда отказывается с объяснением; боевая база не может получить сдвиг — [verify: pro-review] ✅ pro-review
+- `AC-2.4` WHEN ускоренное расписание включено и выключено THEN интервалы задач в БД = значения из «Решений», возврат восстанавливает значения `SCHEDULE` штатных команд — [verify: pro-review] ✅ pro-review
+- `AC-2.5` WHEN локальный прогон тура 1 ×6 от раскладки до `provisional` THEN заморозка, live, пуши о голах, `provisional` и очки совпадают с якорем `verify_fantasy_round.py --round 1` — [verify: user-review] ⏳ user-review
 Пайплайн:
-- [ ] kickoff
-- [ ] implement
-- [ ] figma-compare      (skip — logic-only)
-- [ ] devtools-verify    (skip — logic-only)
-- [ ] pro-review
-- [ ] dead-code
-- [ ] i18n-sweep         (skip: нет признака)
-- [ ] deps-audit         (skip: нет признака)
-- [ ] user-review
+- [x] kickoff
+- [x] implement
+- [x] figma-compare      [skip: logic-only]
+- [x] devtools-verify    [skip: logic-only]
+- [x] pro-review         (checks/pro-review-2.md)
+- [x] dead-code          (checks/dead-code-2.md)
+- [x] i18n-sweep         [skip: нет признака]
+- [x] deps-audit         [skip: нет признака]
+- [ ] user-review        (AC-2.5 — локальный прогон тура 1 ×6)
 - [ ] commit: `QFL-closed-test: стенд повтора туров 1–2 и ускоренное расписание`
 
 ### Этап 3: отмена события по VAR в админке  `logic-only`  [status: todo]
@@ -175,3 +177,8 @@ git и вне бакета SeaweedFS; бэкапы и мониторинг за�
 2026-10-07 — этап 1 реализован: `ReplaySettings` (миграция `providers/0001`, админка, история множителя), `ReplayProvider` поверх `MockProvider` (тот же `source_key=mock`), регистрация в `PROVIDERS`; 38 тестов в `tests/test_providers_replay.py` на AC-1.1…1.7, включая прогон тура 1 по тикам через `apply_match_details` = `seed_mock`. Туры 23+ сдвигаются обязательно: тур 24 фикстуры стоит на 2026-10-23, без сдвига `sync_matches` запросил бы несуществующий протокол.
 2026-10-07 — stage-check этапа 1: pro-review — Approve with comments, critical/major 0, minor 3 (все подтверждены и починены), nit 2 оставлены. Починено: `live_phase` непуст во всех фазах, у перерыва и финала есть минута и тайм — иначе `_apply_updates` (`mappers.py:127`) оставлял в базе `halftime` до конца матча; расстановка/тренеры/цвета не раньше окна составов; туры 23+ не ближе суток к последнему слоту тура 2. Тест AC-1.5 сверяет на каждом тике фазу, минуту и тайм в базе с выдачей проигрывателя. Отчёт — `checks/pro-review-1.md`.
 metrics: stage=1 checkers=pro-review skipped=figma-compare,devtools-verify,dead-code,i18n-sweep,deps-audit findings=5 dropped=0 iterations=1 fresh=no escalations=0 floor=0 diff=+1281/-0
+2026-10-08 — kickoff этапа 2: `AC-2.1` противоречил решению этапа 1 (тур 2 без старта → `round_deadline` его пропускает, `lock_due_rounds` не создаёт) — переформулирован, добавлен `AC-2.6`: тур серии 2 создаётся сохранением старта в админке (чтобы назначать тур 2 без shell на VPS). Соперники — без сыгранных туров (рейтинг и лиги не пустые на 3–4 тестерах). Интервалы ускорения фиксированы, `AC-2.5` — ×6 вместо неизмеримого ×N.
+2026-10-08 — implement этапа 2, вскрылось до кода и решено пользователем: цены — по турам 1–2 до сброса (иначе все по полу линии), таблица при повторе — из повторённых матчей (`AC-2.7`; мок отдавал итог тура 2 с первой минуты теста).
+2026-10-08 — этап 2 реализован: `setup_replay_stand` (seed_mock → серия 1–2, правила, цены → сброс туров 1–2 с журналом пушей по матчам → сезон через проигрыватель → тур серии 1, лиги, соперники `--squad-round 1`, уровни; `--restart` после сухого прогона), `setup_replay_schedule --fast/--normal`, хук админки `schedule_round_2`, таблица повтора (`standings_from_matches` общая с фикстурой), флаг `QFL_REPLAY_STAND`, цели `make replay-*`. Фазы на стенде не заводятся: тур 2 появляется позже, а начавшуюся фазу `setup_fantasy_phases` не расширяет. 20 тестов (`test_replay_stand.py`, AC-2.7 в `test_providers_replay.py`, `--squad-round` в `test_fantasy_rivals_seed.py`); полный прогон 1199 passed, ruff и mypy чисты.
+2026-10-08 — stage-check этапа 2: pro-review — Request changes (major 1, minor 1, nit 2; 4 отброшены самим ревьюером), dead-code — чисто. Починено: `--restart` стирает старт тура 2 прошлого прогона (иначе тур серии 2 открывался при раскладке), сдвиг тура 1 за назначенный тур 2 — понятный отказ вместо `ImproperlyConfigured`; `make replay-stand` без `START` — ясная ошибка; сброс чистит `referee`/`protocol_url`. Оставлено (nit): `seed_fantasy_rivals` импортирует `replay_stand` — новая связь fantasy → providers. +2 регрессионных теста. Отчёты — `checks/pro-review-2.md`, `checks/dead-code-2.md`.
+metrics: stage=2 checkers=pro-review,dead-code skipped=figma-compare,devtools-verify,i18n-sweep,deps-audit findings=4 dropped=0 iterations=1 fresh=no escalations=0 floor=0 diff=+1117/-105

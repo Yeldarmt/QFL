@@ -5,6 +5,7 @@
 """
 
 import json
+from collections.abc import Iterable
 from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
@@ -79,77 +80,85 @@ class FixtureData:
         """Таблица считается из результатов матчей — один источник правды на фикстуры.
 
         Реальную таблицу источника не берём: она отражает 22 тура, а фикстуры — два,
-        и числа бы разъехались. `form` считается по тем же матчам; `zone` остаётся
-        пустым, потому что цветовые зоны настраиваются на бэкенде (§2.2), а конфига зон
-        ещё нет — угадывать пороги в фикстурах нельзя.
+        и числа бы разъехались. `zone` остаётся пустым, потому что цветовые зоны
+        настраиваются на бэкенде (§2.2), а угадывать пороги в фикстурах нельзя.
         """
-        rows: dict[str, dict[str, int]] = {
-            team_id: {
-                "played": 0,
-                "wins": 0,
-                "draws": 0,
-                "losses": 0,
-                "goals_for": 0,
-                "goals_against": 0,
-                "points": 0,
-            }
-            for team_id in self.teams
-        }
-        form: dict[str, list[str]] = {team_id: [] for team_id in self.teams}
-        played_matches = [
-            match
-            for match in self.matches
-            if match.home_score is not None and match.away_score is not None
-        ]
-        for match in sorted(played_matches, key=lambda item: (item.round, item.external_id)):
-            home_score, away_score = match.home_score, match.away_score
-            if home_score is None or away_score is None:  # сужение типов для mypy
-                continue
-            home, away = match.home_team_external_id, match.away_team_external_id
-            for team_id, scored, conceded in (
-                (home, home_score, away_score),
-                (away, away_score, home_score),
-            ):
-                row = rows[team_id]
-                row["played"] += 1
-                row["goals_for"] += scored
-                row["goals_against"] += conceded
-                if scored > conceded:
-                    row["wins"] += 1
-                    row["points"] += 3
-                    form[team_id].append("W")
-                elif scored == conceded:
-                    row["draws"] += 1
-                    row["points"] += 1
-                    form[team_id].append("D")
-                else:
-                    row["losses"] += 1
-                    form[team_id].append("L")
+        return standings_from_matches(self.teams, self.matches)
 
-        ordered = sorted(
-            rows.items(),
-            key=lambda item: (
-                -item[1]["points"],
-                -(item[1]["goals_for"] - item[1]["goals_against"]),
-                -item[1]["goals_for"],
-            ),
+
+def standings_from_matches(teams: Iterable[str], matches: Iterable[MatchDTO]) -> list[StandingDTO]:
+    """Таблица по сыгранным матчам: очки 3/1/0, порядок — очки, разница, забитые.
+
+    Сыгранным считается матч со счётом. Отдельной функцией, а не только методом фикстур:
+    проигрыватель туров (`replay.py`) считает ей же таблицу на текущий момент повтора, и
+    второй экземпляр правил подсчёта разошёлся бы с фикстурой при первой правке.
+    """
+    team_ids = list(teams)
+    rows: dict[str, dict[str, int]] = {
+        team_id: {
+            "played": 0,
+            "wins": 0,
+            "draws": 0,
+            "losses": 0,
+            "goals_for": 0,
+            "goals_against": 0,
+            "points": 0,
+        }
+        for team_id in team_ids
+    }
+    form: dict[str, list[str]] = {team_id: [] for team_id in team_ids}
+    played_matches = [
+        match for match in matches if match.home_score is not None and match.away_score is not None
+    ]
+    for match in sorted(played_matches, key=lambda item: (item.round, item.external_id)):
+        home_score, away_score = match.home_score, match.away_score
+        if home_score is None or away_score is None:  # сужение типов для mypy
+            continue
+        home, away = match.home_team_external_id, match.away_team_external_id
+        for team_id, scored, conceded in (
+            (home, home_score, away_score),
+            (away, away_score, home_score),
+        ):
+            row = rows[team_id]
+            row["played"] += 1
+            row["goals_for"] += scored
+            row["goals_against"] += conceded
+            if scored > conceded:
+                row["wins"] += 1
+                row["points"] += 3
+                form[team_id].append("W")
+            elif scored == conceded:
+                row["draws"] += 1
+                row["points"] += 1
+                form[team_id].append("D")
+            else:
+                row["losses"] += 1
+                form[team_id].append("L")
+
+    ordered = sorted(
+        rows.items(),
+        key=lambda item: (
+            -item[1]["points"],
+            -(item[1]["goals_for"] - item[1]["goals_against"]),
+            -item[1]["goals_for"],
+        ),
+    )
+    return [
+        StandingDTO(
+            team_external_id=team_id,
+            position=position,
+            played=row["played"],
+            wins=row["wins"],
+            draws=row["draws"],
+            losses=row["losses"],
+            goals_for=row["goals_for"],
+            goals_against=row["goals_against"],
+            goal_difference=row["goals_for"] - row["goals_against"],
+            points=row["points"],
+            form="".join(form[team_id][-5:]),
         )
-        return [
-            StandingDTO(
-                team_external_id=team_id,
-                position=position,
-                played=row["played"],
-                wins=row["wins"],
-                draws=row["draws"],
-                losses=row["losses"],
-                goals_for=row["goals_for"],
-                goals_against=row["goals_against"],
-                goal_difference=row["goals_for"] - row["goals_against"],
-                points=row["points"],
-                form="".join(form[team_id][-5:]),
-            )
-            for position, (team_id, row) in enumerate(ordered, start=1)
-        ]
+        for position, (team_id, row) in enumerate(ordered, start=1)
+    ]
 
 
 def _with_stadium(team: TeamDTO, stadium: StadiumDTO) -> TeamDTO:
