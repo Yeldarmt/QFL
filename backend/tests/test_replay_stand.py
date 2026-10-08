@@ -243,6 +243,7 @@ def test_fast_schedule_and_back() -> None:
     assert stored["ingest.sync_live_matches"] == (10, "seconds")
     assert stored["fantasy.lock_fantasy_round"] == (1, "minutes")
     assert stored["fantasy.send_deadline_reminders"] == (1, "hours")
+    assert stored["ingest.rebuild_player_stats"] == (5, "minutes")
 
     call_command("setup_replay_schedule", normal=True)
 

@@ -58,6 +58,9 @@ FAST_INTERVALS: dict[str, tuple[int, str]] = {
     "ingest.sync_matches": (1, IntervalSchedule.MINUTES),
     "ingest.sync_standings": (1, IntervalSchedule.MINUTES),
     "fantasy.recalculate_active_rounds": (1, IntervalSchedule.MINUTES),
+    # Штатно раз в сутки: на прогоне AC-2.5 карточка игрока после тура осталась пустой, хотя
+    # он забил, — раскладка статистику обнуляет, а сутки тест не ждёт.
+    "ingest.rebuild_player_stats": (5, IntervalSchedule.MINUTES),
 }
 
 

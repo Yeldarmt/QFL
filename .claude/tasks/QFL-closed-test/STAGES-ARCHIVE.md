@@ -42,3 +42,35 @@
 - [x] deps-audit         [skip: нет признака]
 - [x] user-review      (2026-10-07, принят пользователем)
 - [x] commit: `QFL-closed-test: проигрыватель тура — повтор протоколов с множителем скорости`
+
+<!-- перенесено 2026-10-08 -->
+### Этап 2: стенд под повтор и ускоренное расписание  `logic-only`  [status: done]
+Что есть: `seed_mock --fresh` якорится на тур 23 (`stand_calendar.py:35`), туры 1–2 остаются `finished`;
+`seed-stand` разыгрывает туры 1–2 соперниками; гард DEBUG у `--fresh` и `seed_fantasy_rivals`; расписание
+beat в БД (`setup_ingest_schedule`, `setup_fantasy_schedule`); `DEADLINE_LEAD` = 60 мин.
+Что сделать: команда раскладки стенда повтора (рабочее имя `setup_replay_stand`): туры 1–2 загружаются
+`scheduled` без счёта/событий со стартом в заданное время, туры серии и цены заводятся, соперники — без
+сыгранных туров; расписание под ускорение (`sync_matches`/`sync_live_matches`/пересчёт/заморозка — частоты
+под множитель) идемпотентной командой с возвратом к штатному. Гард: работает только при
+`QFL_DATA_PROVIDER=replay` и явном флаге стенда, а не по `DEBUG` (на VPS `settings.prod`).
+Переиспользовать: `ReplayProvider` этапа 1 (даёт `scheduled`/`kickoff_at` сам — `stand_calendar` не нужен), мапперы ingest, `fantasy.schedule.setup_series_rounds`, `seed_fantasy_prices`, `seed_fantasy_rivals`, `setup_fantasy_phases`/`levels`, `SCHEDULE` из `setup_ingest_schedule`/`setup_fantasy_schedule` (штатные интервалы не дублируются).
+Решения: старт тура 2 — из админки (kickoff этапа 1); сохранение `ReplaySettings` с назначенным стартом тура 2 после коммита синкает матчи туров 1–2 и зовёт `setup_series_rounds` — тур серии 2 появляется без shell на VPS. Соперники — да, без сыгранных туров; гард `seed_fantasy_rivals` (`seed_fantasy_rivals.py:355`) пропускает и флаг стенда. Флаг стенда — `QFL_REPLAY_STAND=1`. Ускоренные интервалы фиксированы: live 10 с, календарь 1 мин, таблица 1 мин, пересчёт 1 мин, заморозка 1 мин, напоминания 1 ч. Цены — `seed_fantasy_prices` по турам 1–2, пока они ещё `finished` (в фикстуре сыграны только они; после сброса все встали бы на пол линии и бюджет перестал бы ограничивать). Таблица во время повтора считается из повторённых матчей (`AC-2.7`), а не отдаётся итоговой таблицей фикстуры.
+Критерии приёмки:
+- `AC-2.1` WHEN команда на чистой базе (или поверх раскладки `seed-stand`) THEN туры 1–2 в базе `scheduled`, без счёта и событий; у тура 1 `kickoff_at` = слоты от `--round-1-start` (в будущем), у тура 2 `kickoff_at` пуст; тур серии 1 заведён с дедлайном = первый матч − 60 мин, тура серии 2 нет; соперники с составами на тур 1 и без очков — [verify: pro-review] ✅ pro-review
+- `AC-2.6` WHEN в `ReplaySettings` назначен старт тура 2 и сохранён THEN у матчей тура 2 `kickoff_at` = слоты от старта, тур серии 2 заведён с дедлайном = первый матч − 60 мин; повторное сохранение без смены старта ничего не меняет — [verify: pro-review] ✅ pro-review
+- `AC-2.7` WHEN `ReplayProvider.get_standings` до тура 1 / после его финала THEN таблица нулевая / равна таблице по результатам только тура 1 (тот же расчёт, что у фикстуры) — [verify: pro-review] ✅ pro-review
+- `AC-2.2` WHEN повторный запуск THEN без дублей, с тем же результатом — [verify: pro-review] ✅ pro-review
+- `AC-2.3` WHEN `QFL_DATA_PROVIDER≠replay` или нет флага стенда THEN команда отказывается с объяснением; боевая база не может получить сдвиг — [verify: pro-review] ✅ pro-review
+- `AC-2.4` WHEN ускоренное расписание включено и выключено THEN интервалы задач в БД = значения из «Решений», возврат восстанавливает значения `SCHEDULE` штатных команд — [verify: pro-review] ✅ pro-review
+- `AC-2.5` WHEN локальный прогон тура 1 ×6 от раскладки до `provisional` THEN заморозка, live, пуши о голах, `provisional` и очки совпадают с якорем `verify_fantasy_round.py --round 1` — [verify: user-review] ✅ user-review (2026-10-08, ×12)
+Пайплайн:
+- [x] kickoff
+- [x] implement
+- [x] figma-compare      [skip: logic-only]
+- [x] devtools-verify    [skip: logic-only]
+- [x] pro-review         (checks/pro-review-2.md)
+- [x] dead-code          (checks/dead-code-2.md)
+- [x] i18n-sweep         [skip: нет признака]
+- [x] deps-audit         [skip: нет признака]
+- [x] user-review        (AC-2.5 — локальный прогон тура 1, ×6 → ×12)
+- [x] commit: `QFL-closed-test: стенд повтора туров 1–2 и ускоренное расписание` (e31e2bb)
