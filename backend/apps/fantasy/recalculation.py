@@ -41,6 +41,9 @@ TERMINAL_MATCH_STATUSES = (Match.Status.FINISHED, Match.Status.TECHNICAL_DEFEAT)
 # Статусы, в которых тур считается доигранным: матчей, которые ещё принесут очки, в нём не
 # осталось. Только в этот момент применяются автозамены и подмена капитана (§4.1).
 SETTLED_STATUSES = (FantasyRound.Status.PROVISIONAL, FantasyRound.Status.FINAL)
+# Тур, в котором матчи уже шли: команда с составом в нём сыграла, даже если ни один её
+# игрок на поле не вышел, и строка итога у неё есть — с нулём (`AC-3.5` закрытого теста).
+PLAYED_STATUSES = (FantasyRound.Status.LIVE, *SETTLED_STATUSES)
 
 
 def postponed_gap() -> timedelta:
@@ -109,7 +112,11 @@ def recalculate_round(fantasy_round: FantasyRound) -> RoundRecalculation:
     # только к доигранному туру (решение kickoff этапа 4), и `_write_scores` обязан знать,
     # доигран ли он, — иначе замена появлялась бы в живом туре на такт раньше.
     after, substitutions = _write_scores(
-        locked, awarded.appeared, settled=status in SETTLED_STATUSES, positions=positions
+        locked,
+        awarded.appeared,
+        settled=status in SETTLED_STATUSES,
+        played=status in PLAYED_STATUSES,
+        positions=positions,
     )
 
     changed = {
@@ -206,6 +213,9 @@ def _groundless(
     Кандидаты — только те, у кого корректировка в этом вызове обнулилась: строку, которой
     корректировка не касалась, завёл полный пересчёт, и основание у неё своё. Поэтому
     запросом дело кончается редко, а не на каждой правке.
+
+    Состав в сыгранном туре — тоже основание, то же, что в `_team_scores`: команда тур
+    сыграла, пусть и без единого вышедшего игрока.
     """
     candidates = {
         row.team_id
@@ -222,6 +232,12 @@ def _groundless(
             round=fantasy_round, team_id__in=candidates, is_voided=False
         ).values_list("team_id", flat=True)
     )
+    if fantasy_round.status in PLAYED_STATUSES:
+        grounded |= set(
+            FantasySquad.objects.filter(round=fantasy_round, team_id__in=candidates).values_list(
+                "team_id", flat=True
+            )
+        )
     return candidates - grounded
 
 
@@ -251,6 +267,7 @@ def _write_scores(
     appeared: frozenset[int],
     *,
     settled: bool,
+    played: bool,
     positions: dict[int, str],
 ) -> tuple[dict[int, int], int]:
     """Записать итог каждой команды за тур и вернуть его.
@@ -267,7 +284,8 @@ def _write_scores(
 
     Строки команд, у которых начислений не осталось, удаляются: команда без единого очка
     и команда, чей состав распался, — разные вещи, и нулевая строка, оставшаяся от
-    прошлого запуска, соврала бы про первую.
+    прошлого запуска, соврала бы про первую. В сыгранном туре (`played`) у команды с
+    составом строка есть всегда — см. `_team_scores`.
 
     Место за тур пишется здесь же и стоит ноль дополнительных запросов: итоги всех команд
     тура уже собраны в памяти, и место — их сортировка. Отдельная задача после фиксации
@@ -275,7 +293,9 @@ def _write_scores(
     человек, а таблицу §4.4 показывает во время идущего тура — место не появлялось бы
     неделями.
     """
-    scored = _team_scores(fantasy_round, appeared, settled=settled, positions=positions)
+    scored = _team_scores(
+        fantasy_round, appeared, settled=settled, played=played, positions=positions
+    )
     ranks = _ranks({team_id: score.total for team_id, score in scored.items()})
     # Массовый апсерт, а не `update_or_create` в цикле: там выходило два запроса на каждую
     # команду тура, и регулярный пересчёт всех незафиксированных туров раз в пять минут
@@ -379,6 +399,7 @@ def _team_scores(
     appeared: frozenset[int],
     *,
     settled: bool,
+    played: bool,
     positions: dict[int, str],
 ) -> dict[int, TeamScore]:
     """Итоги всех команд тура — по эффективному составу каждой (§4.1).
@@ -404,10 +425,14 @@ def _team_scores(
         points_of = per_player.get(team_id)
         cost = costs.get(team_id, 0)
         adjustment = adjustments.get(team_id, 0)
-        if points_of is None and not cost and not adjustment:
-            # Ни одного начисления у команды — строки итога быть не должно. Ноль очков и
-            # отсутствие очков различаются: первое означает сыгранный тур, второе — что
-            # играть ещё нечему, и нулевая строка соврала бы про первое.
+        if points_of is None and not cost and not adjustment and not played:
+            # Ни одного начисления у команды до начала тура — строки итога быть не должно.
+            # Ноль очков и отсутствие очков различаются: первое означает сыгранный тур,
+            # второе — что играть ещё нечему, и нулевая строка соврала бы про первое.
+            #
+            # В сыгранном туре строка нужна и без начислений: состав, в котором никто не
+            # вышел на поле, сыграл на ноль, и без строки команда выпадала бы из итогов и
+            # мест тура вместо последнего места (`AC-3.5` закрытого теста, прогон AC-2.5).
             #
             # Штраф за трансферы — исключение: он списан решением пользователя, а не игрой,
             # и виден до первого свистка. Спрятать его до появления начислений значило бы

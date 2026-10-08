@@ -183,8 +183,13 @@ def match_problems(match: Match) -> list[str]:
     if match.home_score is None or match.away_score is None:
         problems.append("счёт не заполнен")
         return problems
+    # Отменённый по VAR гол табло может и учитывать, и нет: отмену ставит администратор, а
+    # табло — источник, который поправит его позже или никогда (решение kickoff этапа 3
+    # закрытого теста — табло не трогаем). Сходится с любым из двух счётов — не проблема;
+    # иначе каждая отмена давала бы ложный алерт о неполном матче.
     home, away = _goals_in_events(match)
-    if (home, away) != (match.home_score, match.away_score):
+    score = (match.home_score, match.away_score)
+    if score not in {(home, away), _goals_in_events(match, with_voided=True)}:
         problems.append(
             f"голов в событиях {home}:{away}, а счёт {match.home_score}:{match.away_score}"
         )
@@ -203,11 +208,11 @@ def _expected_points(
     return {player_id: earned.get(player_id, 0) for player_id in appeared_in(data) | earned.keys()}
 
 
-def _goals_in_events(match: Match) -> tuple[int, int]:
+def _goals_in_events(match: Match, *, with_voided: bool = False) -> tuple[int, int]:
     """Счёт матча, собранный из событий: голы и пенальти своей стороне, автогол — сопернику."""
     home = away = 0
     for event in match.events.all():
-        if event.is_voided:
+        if event.is_voided and not with_voided:
             continue
         if event.event_type in TYPES_SCORING:
             to_home = event.team_id == match.home_team_id

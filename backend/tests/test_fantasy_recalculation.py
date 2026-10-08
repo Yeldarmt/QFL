@@ -309,7 +309,9 @@ def test_technical_defeat_round_recalculates_without_awards(
     """Матч, присуждённый технически, несёт события без единой заявки (матч 195, тур 21).
 
     Пересчёт обязан пройти по нему и не начислить ничего, а не упасть на отсутствии
-    состава: очки такого матча аннулированы решением (решение kickoff этапа 2).
+    состава: очки такого матча аннулированы решением (решение kickoff этапа 2). Команда с
+    составом тур при этом сыграла — строка итога у неё есть, с нулём (`AC-3.5` закрытого
+    теста), а не пропадает из итогов тура.
     """
     FantasyRoundMatch.objects.create(round=fantasy_round, match=match)
     scorer = squad.add(home_team, Player.Position.FORWARD)
@@ -321,7 +323,7 @@ def test_technical_defeat_round_recalculates_without_awards(
 
     assert result.entries == 0
     assert result.status == FantasyRound.Status.PROVISIONAL
-    assert not FantasyRoundScore.objects.filter(round=fantasy_round, team=team).exists()
+    assert FantasyRoundScore.objects.get(round=fantasy_round, team=team).total == 0
 
 
 @pytest.mark.django_db

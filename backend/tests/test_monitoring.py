@@ -352,6 +352,21 @@ def test_goals_short_of_the_score_alert(
 
 
 @pytest.mark.django_db
+def test_var_void_with_the_source_score_unchanged_is_not_an_alert(
+    played_round: FantasyRound, match: Match, alerts: list[Alert]
+) -> None:
+    """Отмена по VAR из админки табло не трогает (этап 3 закрытого теста) — это не неполный матч."""
+    MatchEvent.objects.filter(match=match, event_type=MatchEvent.EventType.GOAL).update(
+        is_voided=True, voided_reason="офсайд по VAR"
+    )
+    recalculate_round(played_round)
+
+    assert fantasy_audit.match_problems(match) == []
+    _passes(2)
+    assert alerts == []
+
+
+@pytest.mark.django_db
 def test_own_goal_counts_for_the_opponent_and_voided_goal_does_not_count(
     played_round: FantasyRound,
     match: Match,

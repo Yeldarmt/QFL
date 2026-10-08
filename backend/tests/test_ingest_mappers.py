@@ -23,6 +23,7 @@ from apps.ingest.mappers import (
     upsert_team,
 )
 from apps.matches.models import Lineup, Match, MatchEvent
+from apps.matches.var import void_event
 from apps.providers.dto import (
     LineupSlotDTO,
     MatchDetailsDTO,
@@ -192,6 +193,27 @@ def test_event_resolves_by_number_when_source_omits_player_id(
     # Сырой номер и имя сохранены для разбора спорных начислений (§4.3).
     assert event.source_player_number == 13
     assert event.source_player_name == "Сағадат Тұрсынбай"
+
+
+@pytest.mark.django_db
+def test_repeated_pass_keeps_the_var_void(tournament: Tournament, teams: tuple[Team, Team]) -> None:
+    """Повторная запись события источником не снимает отмену по VAR (AC-3.3 закрытого теста).
+
+    Флаг ставит человек (`apps/matches/var.py`), источник его не отдаёт; если бы
+    `update_or_create` писал `is_voided` в `defaults`, отмена слетала бы на следующем тике.
+    """
+    upsert_player(_player_dto("886", 13, "92"), SOURCE)
+    details = MatchDetailsDTO(
+        match=_match_dto(), lineups=(_slot("92", "886", 13),), events=(_goal_with_assist(),)
+    )
+    match = apply_match_details(details, SOURCE).match
+    void_event(MatchEvent.objects.get(match=match), "офсайд по VAR")
+
+    apply_match_details(details, SOURCE)
+
+    event = MatchEvent.objects.get(match=match)
+    assert event.is_voided
+    assert event.voided_reason == "офсайд по VAR"
 
 
 @pytest.mark.django_db
