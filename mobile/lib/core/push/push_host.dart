@@ -2,9 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:qfl/core/push/notification_channels.dart';
 import 'package:qfl/core/push/push_notification.dart';
 import 'package:qfl/core/push/push_providers.dart';
 import 'package:qfl/core/router/app_router.dart';
+import 'package:qfl/core/router/push_navigation.dart';
 import 'package:qfl/l10n/app_l10n.dart';
 
 /// Поднимает пуш-слой и показывает пуши, пришедшие в открытое приложение.
@@ -43,6 +45,24 @@ class _PushHostState extends ConsumerState<PushHost> {
     });
   }
 
+  NotificationChannelNames? _channelNames;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Каналы Android создаются при старте и пересоздаются при смене языка:
+    // повторный `createNotificationChannel` обновляет имя в системных
+    // настройках. Имена из ARB, поэтому следим за локалью через `AppL10n`.
+    final l10n = AppL10n.of(context);
+    final names = NotificationChannelNames(
+      match: l10n.pushChannelMatchName,
+      fantasy: l10n.pushChannelFantasyName,
+    );
+    if (names == _channelNames) return;
+    _channelNames = names;
+    unawaited(ref.read(notificationChannelsProvider).sync(names));
+  }
+
   @override
   void dispose() {
     unawaited(_pushes?.cancel());
@@ -51,7 +71,13 @@ class _PushHostState extends ConsumerState<PushHost> {
   }
 
   /// Переходит по адресу, который выбрал контроллер.
-  void _go(String location) => ref.read(routerProvider).go(location);
+  ///
+  /// Матч открывается поверх вкладки «Матчтар», а не вместо оболочки
+  /// (`navigateFromPush`).
+  void _go(String location) {
+    final router = ref.read(routerProvider);
+    navigateFromPush(location, go: router.go, push: router.push);
+  }
 
   /// Показывает пуш поверх текущего экрана.
   ///

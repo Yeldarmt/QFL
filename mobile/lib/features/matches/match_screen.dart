@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qfl/api/export.dart';
@@ -19,7 +21,7 @@ import 'package:qfl/l10n/app_l10n.dart';
 ///
 /// Роут адресуемый: сюда приходят из списка тура, а на неделе 7 придёт
 /// диплинк из пуша о голе.
-class MatchScreen extends ConsumerWidget {
+class MatchScreen extends ConsumerStatefulWidget {
   /// Создаёт экран матча.
   const MatchScreen({required this.matchId, super.key});
 
@@ -27,7 +29,32 @@ class MatchScreen extends ConsumerWidget {
   final int matchId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<MatchScreen> createState() => _MatchScreenState();
+}
+
+class _MatchScreenState extends ConsumerState<MatchScreen> {
+  int get matchId => widget.matchId;
+
+  @override
+  void initState() {
+    super.initState();
+    // `matchProvider` живёт, пока жив процесс (keep-alive), и при повторном
+    // входе отдавал бы состояние прошлого открытия: без составов, объявленных
+    // после него. Кеш на экране остаётся сразу, сеть догружает. Если провайдера
+    // ещё нет, первый `watch` сам загрузит данные: второй запрос был бы лишним.
+    if (ref.exists(matchProvider(matchId))) {
+      unawaited(
+        Future.microtask(() {
+          if (mounted) {
+            unawaited(ref.read(matchProvider(matchId).notifier).refresh());
+          }
+        }),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final l10n = AppL10n.of(context);
     final match = ref.watch(matchProvider(matchId));
 
@@ -51,9 +78,9 @@ class MatchScreen extends ConsumerWidget {
       body: switch (match) {
         AsyncData(:final value) => _Match(matchId: matchId, match: value),
         AsyncError(:final error) => LoadFailureView(
-            error: error,
-            onRetry: () => ref.invalidate(matchProvider(matchId)),
-          ),
+          error: error,
+          onRetry: () => ref.invalidate(matchProvider(matchId)),
+        ),
         _ => const Center(child: CircularProgressIndicator()),
       },
     );
@@ -99,7 +126,9 @@ class _Match extends ConsumerWidget {
                   StatusView(
                     icon: Icons.timeline_outlined,
                     title: l10n.timelineEmptyTitle,
-                    body: l10n.timelineEmptyBody,
+                    body: detail.isLive
+                        ? l10n.timelineEmptyLiveBody
+                        : l10n.timelineEmptyBody,
                   )
                 else
                   MatchTimeline(events: events),
@@ -133,12 +162,12 @@ class _SectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.lg,
-          AppSpacing.sm,
-          AppSpacing.lg,
-          AppSpacing.sm,
-        ),
-        child: Text(title, style: Theme.of(context).textTheme.titleMedium),
-      );
+    padding: const EdgeInsets.fromLTRB(
+      AppSpacing.lg,
+      AppSpacing.sm,
+      AppSpacing.lg,
+      AppSpacing.sm,
+    ),
+    child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+  );
 }

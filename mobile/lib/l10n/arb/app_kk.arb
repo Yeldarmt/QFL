@@ -585,6 +585,30 @@
   "@timelineEmptyBody": {
     "description": "Пояснение к пустому таймлайну."
   },
+  "matchLiveStatusLine": "{minute}′ · {status}",
+  "@matchLiveStatusLine": {
+    "description": "Вторая строка шапки идущего матча: минута и статус. Разделитель внутри сообщения, а не в коде: порядок и пунктуация зависят от локали.",
+    "placeholders": {
+      "minute": {
+        "type": "int"
+      },
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "timelineEmptyLiveBody": "Матч жүріп жатыр — оқиғалар болған сәтте осында шығады.",
+  "@timelineEmptyLiveBody": {
+    "description": "Пояснение к пустому таймлайну идущего матча: матч начался, событий пока нет."
+  },
+  "pushChannelMatchName": "Матч оқиғалары",
+  "@pushChannelMatchName": {
+    "description": "Имя канала уведомлений Android для матчевых пушей (голы, составы, старт, финал). Видно в системных настройках."
+  },
+  "pushChannelFantasyName": "Фэнтези",
+  "@pushChannelFantasyName": {
+    "description": "Имя канала уведомлений Android для пушей фэнтези (дедлайн, очки тура). Видно в системных настройках."
+  },
   "eventVoided": "VAR жойды",
   "@eventVoided": {
     "description": "Пометка отменённого после VAR события. Событие остаётся в ленте (§4.3), а не исчезает."

@@ -70,6 +70,31 @@ ADDRESSED_CATEGORIES = frozenset(
 )
 
 
+# Каналы уведомлений Android (этап 3a QFL-closed-test): матчевые категории — `qfl_match`
+# (важность HIGH, heads-up для гола), фэнтези — `qfl_fantasy` (DEFAULT). Идентификаторы совпадают
+# с теми, что клиент создаёт при старте пушей (`MainActivity.kt` по вызову из
+# `mobile/lib/core/push/notification_channels.dart`): FCM кладёт нотификацию в канал по этому id,
+# а при отсутствии канала падает в системный «Miscellaneous».
+# Данными рядом с категориями, а не условием в отправщике: новая категория без записи
+# ловится тестом, а не уходит молча не в тот канал.
+CHANNEL_MATCH = "qfl_match"
+CHANNEL_FANTASY = "qfl_fantasy"
+
+ANDROID_CHANNELS: dict[str, str] = {
+    PushCategory.DEADLINE_24H: CHANNEL_FANTASY,
+    PushCategory.DEADLINE_1H: CHANNEL_FANTASY,
+    PushCategory.MY_PLAYERS_POINTS: CHANNEL_FANTASY,
+    PushCategory.FAVORITE_TEAM_GOALS: CHANNEL_MATCH,
+    PushCategory.MATCH_START_END: CHANNEL_MATCH,
+    PushCategory.LINEUPS: CHANNEL_MATCH,
+}
+
+
+def android_channel(category: str) -> str:
+    """Канал уведомлений Android для категории; пусто, если категория неизвестна."""
+    return ANDROID_CHANNELS.get(category, "")
+
+
 def is_urgent(category: str) -> bool:
     """Пробивает ли эта категория тихие часы (§6.4 против §2.4)."""
     return category in URGENT_CATEGORIES

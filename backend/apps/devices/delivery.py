@@ -34,7 +34,12 @@ from apps.devices import push_events, quiet_hours, services
 from apps.devices.models import Device, PushDelivery
 from apps.devices.push.base import PushError, PushMessage, PushSender, PushTokenInvalidError
 from apps.devices.push.factory import get_push_sender
-from apps.devices.push_categories import is_addressed, is_urgent, resolve_push_settings
+from apps.devices.push_categories import (
+    android_channel,
+    is_addressed,
+    is_urgent,
+    resolve_push_settings,
+)
 from config.alerts import send_telegram_alert
 
 logger = logging.getLogger(__name__)
@@ -296,6 +301,7 @@ def _send(
             **({"topic": text.topic} if text.topic else {}),
         },
         urgent=is_urgent(category),
+        channel_id=android_channel(category),
     )
 
     try:

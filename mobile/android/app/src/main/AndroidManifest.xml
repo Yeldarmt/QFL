@@ -103,6 +103,14 @@
             android:name="google_analytics_adid_collection_enabled"
             android:value="false" />
 
+        <!-- Канал по умолчанию для пушей без `channel_id` в payload. Бэкенд указывает канал
+             явно (qfl_match / qfl_fantasy), этот — страховка для старых сообщений. Выбран
+             матчевый: потерять гол (heads-up, HIGH) дороже, чем показать напоминание
+             фэнтези баннером. Каналы создаёт MainActivity по вызову из Dart. -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="qfl_match" />
+
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

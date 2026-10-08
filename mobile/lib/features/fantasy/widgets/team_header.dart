@@ -4,6 +4,7 @@ import 'package:qfl/core/money/money.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
 import 'package:qfl/core/widgets/busy_filled_button.dart';
 import 'package:qfl/core/widgets/team_emblem.dart';
+import 'package:qfl/features/fantasy/data/transfer_preview.dart';
 import 'package:qfl/features/fantasy/widgets/deadline_countdown.dart';
 import 'package:qfl/features/fantasy/widgets/header_fact.dart';
 import 'package:qfl/l10n/app_l10n.dart';
@@ -74,12 +75,21 @@ class TeamHeader extends StatelessWidget {
     // форматирования в репозитории.
     final locale = l10n.localeName;
     final round = team.round;
-    // Число сервера как есть: остаток бесплатных НА ВХОДЕ в тур
-    // (`free_transfers_for`). Правку состава, которая его тратит, эта шапка
-    // больше не видит — трансфер делается на своём экране (решение kickoff
-    // этапа 1 недели 11), и остаток, посчитанный с учётом несохранённого,
-    // показывает шапка там.
-    final transfers = team.freeTransfers;
+    // Остаток бесплатных ПОСЛЕ сохранённых трансферов тура, а не число сервера
+    // как есть: `free_transfers` — остаток на входе в тур, и после трансфера
+    // шапка показывала бы «1», хотя экран трансферов уже говорит «0» (прогон
+    // закрытого теста, этап 3a). Считается той же формулой, что и там
+    // (`TransferPreview`), по сохранённому составу против `transfer_baseline`.
+    final squadIds = team.squad?.rows.map((row) => row.player.id).toSet();
+    final transfers = squadIds == null
+        ? team.freeTransfers
+        : TransferPreview.of(
+                squad: squadIds,
+                baseline: team.transferBaseline,
+                free: team.freeTransfers,
+                isWildcard: isWildcard(team.chip),
+              )?.freeLeft ??
+              team.freeTransfers;
 
     return Material(
       color: theme.colorScheme.surfaceContainerHighest,

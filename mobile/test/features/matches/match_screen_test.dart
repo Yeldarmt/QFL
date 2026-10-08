@@ -214,6 +214,69 @@ void main() {
     });
   });
 
+  group('шапка: две строки статуса (AC-3a.7)', () {
+    testWidgets('сыгранный матч: старт и статус, без минуты', (tester) async {
+      await openMatch(tester);
+
+      expect(find.text('Завершён'), findsWidgets);
+      expect(find.textContaining(' · '), findsNothing);
+    });
+
+    testWidgets(
+      'идёт: «минута · статус» одной строкой, свой текст пустой ленты',
+      (tester) async {
+        backend.responses[_matchPath] = fixtures.matchDetail(
+          id: 77,
+          status: 'live',
+          isLive: true,
+          minute: 16,
+          attendance: null,
+        );
+        await openMatch(tester);
+
+        expect(find.text('16′ · Идёт'), findsOneWidget);
+        expect(
+          find.text('Матч идёт — события появятся здесь, как только случатся.'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('после начала матча'), findsNothing);
+      },
+    );
+
+    testWidgets('не начался: пустая лента — прежний текст', (tester) async {
+      backend.responses[_matchPath] = fixtures.matchDetail(
+        id: 77,
+        status: 'scheduled',
+        homeScore: null,
+        awayScore: null,
+        attendance: null,
+      );
+      await openMatch(tester);
+
+      expect(find.text('Не начался'), findsWidgets);
+      expect(
+        find.text('События появятся здесь после начала матча.'),
+        findsOneWidget,
+      );
+    });
+  });
+
+  group('повторное открытие (AC-3a.6)', () {
+    testWidgets('матч перезапрашивается при каждом входе на экран', (
+      tester,
+    ) async {
+      await openMatch(tester);
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      final afterFirst = backend.requestsTo(_matchPath);
+
+      await tester.tap(find.text('Оқжетпес'));
+      await tester.pumpAndSettle();
+
+      expect(backend.requestsTo(_matchPath), greaterThan(afterFirst));
+    });
+  });
+
   group('составы', () {
     testWidgets('схема и тренер подписаны, поле не рисуется', (tester) async {
       await openMatch(tester);
@@ -305,13 +368,13 @@ void main() {
       await openMatch(tester);
 
       expect(find.text('1:0'), findsOneWidget);
-      expect(find.text('16′'), findsWidgets);
+      expect(find.text('16′ · Идёт'), findsOneWidget);
 
       await tester.pump(liveRefreshInterval);
       await tester.pumpAndSettle();
 
       expect(find.text('2:0'), findsOneWidget);
-      expect(find.text('55′'), findsWidgets);
+      expect(find.text('55′ · Идёт'), findsOneWidget);
     });
 
     testWidgets('сыгранный матч не опрашивается', (tester) async {

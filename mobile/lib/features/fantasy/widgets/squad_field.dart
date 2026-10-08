@@ -452,11 +452,24 @@ class _Line extends StatelessWidget {
     builder: (context, constraints) {
       final width = slotWidthFor(constraints.maxWidth, slots.length);
 
-      return Wrap(
-        alignment: WrapAlignment.center,
-        spacing: AppSpacing.sm,
-        runSpacing: AppSpacing.sm,
-        children: [for (final slot in slots) slot(width)],
+      // Одним рядом одной высоты: двухстрочная фамилия или две строки
+      // соперников у одной карточки не должны делать её выше соседних. Ряд
+      // тянет все карточки до самой высокой (`IntrinsicHeight` + `stretch`).
+      // `Wrap` тут не нужен: ширина считается так, что линия всегда в одну
+      // строку (`slotWidthFor`).
+      return IntrinsicHeight(
+        child: _FillHeight(
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (index, slot) in slots.indexed) ...[
+                if (index > 0) const SizedBox(width: AppSpacing.sm),
+                slot(width),
+              ],
+            ],
+          ),
+        ),
       );
     },
   );
@@ -533,10 +546,40 @@ class PositionRow extends StatelessWidget {
       children: [
         PositionLabel(position: position),
         const SizedBox(height: AppSpacing.sm),
-        Wrap(
-          spacing: AppSpacing.sm,
-          runSpacing: AppSpacing.sm,
-          children: slots,
+        LayoutBuilder(
+          builder: (context, constraints) {
+            // Рядами по столько карточек, сколько влезает, и каждый ряд —
+            // одной высоты, как линия на поле (`_Line`): двухстрочная фамилия
+            // не делает свою карточку выше соседних. `Wrap` так не умеет —
+            // высоту строки он берёт у каждой карточки свою.
+            final perRow = math.max(
+              1,
+              ((constraints.maxWidth + AppSpacing.sm) /
+                      (AppSizes.squadSlot + AppSpacing.sm))
+                  .floor(),
+            );
+            return Column(
+              children: [
+                for (var start = 0; start < slots.length; start += perRow) ...[
+                  if (start > 0) const SizedBox(height: AppSpacing.sm),
+                  IntrinsicHeight(
+                    child: _FillHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final (index, slot)
+                              in slots.skip(start).take(perRow).indexed) ...[
+                            if (index > 0) const SizedBox(width: AppSpacing.sm),
+                            slot,
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            );
+          },
         ),
       ],
     ),
@@ -566,42 +609,81 @@ class _BenchRow extends StatelessWidget {
       builder: (context, constraints) {
         final width = slotWidthFor(constraints.maxWidth, benchSize);
 
-        return Wrap(
-          spacing: AppSpacing.sm,
-          runSpacing: AppSpacing.sm,
-          // По низу, а не по верху: подпись стоит только над занятыми
-          // местами, и при выравнивании по верху карточки без подписи
-          // оказались бы выше соседних — скамейка читалась бы ступенькой.
-          crossAxisAlignment: WrapCrossAlignment.end,
+        // Два ряда одной ширины, а не колонка «подпись + карточка» в каждом
+        // месте: «Жартылай қорғаушы» переносится на две строки, и при
+        // подписи внутри колонки карточка этого места стояла бы ниже
+        // соседних. В верхнем ряду подписи выравниваются по высоте самой
+        // длинной, в нижнем карточки тянутся до самой высокой.
+        //
+        // Амплуа подписано над карточкой, как в FPL (`17.14.40.jpg`):
+        // скамейка смешивает линии, и без подписи непонятно, кто из четверых
+        // вратарь. На газоне подписей нет по обратной причине — там линии
+        // читаются расположением (решение 2 kickoff этапа 5 недели 9).
+        Widget row(List<Widget> cells) => Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (final (index, player) in players.indexed)
-              SizedBox(
-                width: width,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    // Амплуа подписано над карточкой, как в FPL
-                    // (`17.14.40.jpg`): скамейка смешивает линии, и без
-                    // подписи непонятно, кто из четверых вратарь. На газоне
-                    // подписей нет по обратной причине — там линии читаются
-                    // расположением (решение 2 kickoff этапа 5 недели 9).
-                    PositionLabel(position: player.player.position),
-                    const SizedBox(height: AppSpacing.xs),
-                    slotOf(player, benchOrder: index + 1, width: width),
-                  ],
-                ),
+            for (final (index, cell) in cells.indexed) ...[
+              if (index > 0) const SizedBox(width: AppSpacing.sm),
+              SizedBox(width: width, child: cell),
+            ],
+          ],
+        );
+
+        return Column(
+          children: [
+            if (players.isNotEmpty) ...[
+              IntrinsicHeight(
+                child: row([
+                  for (final player in players)
+                    // К низу: подпись прижата к своей карточке.
+                    Align(
+                      alignment: Alignment.bottomCenter,
+                      child: PositionLabel(position: player.player.position),
+                    ),
+                  // У пустых мест подписи нет: амплуа места, на котором
+                  // никого нет, — обещание, которого состав не давал.
+                  for (var slot = players.length; slot < benchSize; slot++)
+                    const SizedBox.shrink(),
+                ]),
               ),
-            // Скамейка добирается пустыми местами до четырёх: неполный состав
-            // виден как неполный, а не как скамейка из двух человек. Подписи
-            // у них нет: амплуа места, на котором никого нет, — обещание,
-            // которого состав не давал.
-            for (var slot = players.length; slot < benchSize; slot++)
-              SquadSlot(width: width),
+              const SizedBox(height: AppSpacing.xs),
+            ],
+            IntrinsicHeight(
+              child: _FillHeight(
+                child: row([
+                  for (final (index, player) in players.indexed)
+                    slotOf(player, benchOrder: index + 1, width: width),
+                  // Скамейка добирается пустыми местами до четырёх:
+                  // неполный состав виден как неполный, а не как скамейка из
+                  // двух человек.
+                  for (var slot = players.length; slot < benchSize; slot++)
+                    SquadSlot(width: width),
+                ]),
+              ),
+            ),
           ],
         );
       },
     ),
   );
+}
+
+/// Признак «карточка стоит в ряду, который тянет её по высоте».
+///
+/// Ряд растягивает карточки до самой высокой, и лишнюю высоту занимает полоса
+/// с фамилией (`Expanded`). Вне такого ряда (сбор состава, холст шеринга)
+/// высота не ограничена, и `Expanded` там бросил бы исключение — поэтому
+/// признак едет вниз по дереву, а не проверяется ограничениями:
+/// `LayoutBuilder` не поддерживает `IntrinsicHeight`, который и считает высоту
+/// ряда.
+class _FillHeight extends InheritedWidget {
+  const _FillHeight({required super.child});
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_FillHeight>() != null;
+
+  @override
+  bool updateShouldNotify(_FillHeight oldWidget) => false;
 }
 
 /// Чем выделена карточка на поле.
@@ -727,6 +809,11 @@ class SquadSlot extends StatelessWidget {
           borderRadius: radius,
           child: Container(
             width: width,
+            // Свободное место в ряду с игроками тянется до их высоты
+            // (`_FillHeight`), и подпись встаёт по центру, а не к верху.
+            alignment: player == null && _FillHeight.of(context)
+                ? Alignment.center
+                : null,
             // Рамка рисуется ПОВЕРХ содержимого, а не под ним: карточка
             // залита непрозрачным цветом тех же габаритов, и фоновая рамка
             // оказалась бы под заливкой — то есть невидимой. Заодно она не
@@ -905,26 +992,21 @@ class _FilledSlot extends StatelessWidget {
               ),
           ],
         ),
-        Container(
-          width: double.infinity,
+        _NameBand(
           color: kit,
-          padding: EdgeInsets.symmetric(
-            horizontal: AppSpacing.xs,
-            vertical: isCompact ? AppSpacing.xs : AppSpacing.sm,
-          ),
+          isCompact: isCompact,
+          fill: _FillHeight.of(context),
           child: Semantics(
             label: l10n.fantasySlotSemantics(
               player.player.lastName,
               player.player.position.label(l10n),
             ),
             child: ExcludeSemantics(
-              child: Text(
+              child: _LastName(
                 // Фамилия, а не полное имя: карточка узкая, а различает
                 // игроков именно она (`PlayerShort.lastName`).
-                player.player.lastName,
-                textAlign: TextAlign.center,
-                maxLines: isCompact ? 1 : 2,
-                overflow: TextOverflow.ellipsis,
+                name: player.player.lastName,
+                isCompact: isCompact,
                 // Цвет — от заливки, а не из темы: форма бывает и почти
                 // чёрной, и белой (`readableOn`, тот же приём, что у
                 // монограммы клуба).
@@ -980,6 +1062,85 @@ class _FilledSlot extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// Полоса с фамилией на цвете формы.
+///
+/// В ряду, который тянет карточки по высоте, занимает всю лишнюю высоту и
+/// ставит фамилию по центру: карточка с короткой фамилией не заканчивается
+/// пустотой снизу, а низ полосы остаётся на одной линии с соседними.
+class _NameBand extends StatelessWidget {
+  const _NameBand({
+    required this.color,
+    required this.isCompact,
+    required this.fill,
+    required this.child,
+  });
+
+  final Color color;
+  final bool isCompact;
+  final bool fill;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final band = Container(
+      width: double.infinity,
+      color: color,
+      alignment: fill ? Alignment.center : null,
+      padding: EdgeInsets.symmetric(
+        horizontal: AppSpacing.xs,
+        vertical: isCompact ? AppSpacing.xs : AppSpacing.sm,
+      ),
+      child: child,
+    );
+
+    return fill ? Expanded(child: band) : band;
+  }
+}
+
+/// Фамилия на карточке: слово не рвётся посреди слова.
+///
+/// Фамилия из одного слова — одна строка, которая при нехватке места
+/// ужимается (`FittedBox`), а не переносится по буквам («Мухаметханов»).
+/// Фамилия из нескольких слов («Килама Килама») переносится по пробелу в две
+/// строки; на компактной карточке (холст шеринга) места на две строки нет, и
+/// она тоже ужимается в одну.
+class _LastName extends StatelessWidget {
+  const _LastName({
+    required this.name,
+    required this.isCompact,
+    required this.style,
+  });
+
+  final String name;
+  final bool isCompact;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    final wraps = !isCompact && name.trim().contains(' ');
+    if (wraps) {
+      return Text(
+        name,
+        textAlign: TextAlign.center,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: style,
+      );
+    }
+
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text(
+        name,
+        textAlign: TextAlign.center,
+        maxLines: 1,
+        softWrap: false,
+        style: style,
+      ),
     );
   }
 }

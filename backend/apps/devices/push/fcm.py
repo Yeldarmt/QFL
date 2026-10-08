@@ -139,11 +139,14 @@ class FcmPushSender(PushSender):
         `data` несёт диплинк и код события — их читает уже наш код, когда человек нажал.
         """
         priority = "high" if message.urgent else "normal"
+        android: dict[str, Any] = {"priority": priority}
+        if message.channel_id:
+            android["notification"] = {"channel_id": message.channel_id}
         return {
             "token": message.token,
             "notification": {"title": message.title, "body": message.body},
             "data": message.data,
-            "android": {"priority": priority},
+            "android": android,
             # `apns-priority: 10` — доставить сразу, `5` — можно придержать ради батареи.
             "apns": {"headers": {"apns-priority": "10" if message.urgent else "5"}},
         }

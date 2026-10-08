@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qfl/api/models/token_pair.dart';
+import 'package:qfl/core/push/notification_channels.dart';
 import 'package:qfl/core/push/push_notification.dart';
+import 'package:qfl/core/push/push_providers.dart';
 import 'package:qfl/core/router/route_not_found_screen.dart';
 import 'package:qfl/features/matches/match_screen.dart';
 
@@ -24,6 +26,14 @@ const _goal = PushNotification(
   body: '1:0',
   link: 'qfl://matches/42',
 );
+
+/// Каналы Android без платформы: запоминает, какие имена ему передали.
+class _RecordingChannels implements NotificationChannels {
+  final List<NotificationChannelNames> synced = [];
+
+  @override
+  Future<void> sync(NotificationChannelNames names) async => synced.add(names);
+}
 
 const _tokens = TokenPair(access: 'access-1', refresh: 'refresh-1');
 
@@ -62,6 +72,43 @@ void main() {
     expect(
       analytics.parametersOf('push_opened'),
       {'category': 'favorite_team_goal'},
+    );
+  });
+
+  testWidgets(
+    'матч из пуша открыт поверх вкладки «Матчтар»: назад возвращает',
+    (tester) async {
+      // AC-3a.5: раньше `go` делал матч единственным экраном стека, и «назад»
+      // закрывало приложение.
+      final messaging = FakePushMessaging();
+      await pumpApp(tester, tokens: _tokens, push: messaging);
+
+      messaging.tap(_goal);
+      await tester.pumpAndSettle();
+      expect(find.byType(MatchScreen), findsOneWidget);
+
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(MatchScreen), findsNothing);
+      expect(find.widgetWithText(AppBar, 'Матчтар'), findsOneWidget);
+    },
+  );
+
+  testWidgets('каналы Android создаются с именами из ARB', (tester) async {
+    final channels = _RecordingChannels();
+    await pumpApp(
+      tester,
+      language: 'ru',
+      overrides: [notificationChannelsProvider.overrideWithValue(channels)],
+    );
+
+    expect(
+      channels.synced.last,
+      const NotificationChannelNames(
+        match: 'События матчей',
+        fantasy: 'Фэнтези',
+      ),
     );
   });
 

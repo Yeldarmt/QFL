@@ -30,6 +30,11 @@ class MatchHeader extends ConsumerWidget {
     final status = match.status;
     final minute = match.minute;
     final penalties = _penaltyScore;
+    final statusLine = status == null
+        ? null
+        : match.isLive && minute != null
+        ? l10n.matchLiveStatusLine(minute, status.label(l10n))
+        : status.label(l10n);
 
     return Padding(
       padding: const EdgeInsets.all(AppSpacing.lg),
@@ -51,35 +56,29 @@ class MatchHeader extends ConsumerWidget {
             ),
           ],
           const SizedBox(height: AppSpacing.md),
-          // Время, минута и статус — отдельными виджетами в ряд, а не одной
-          // склеенной строкой: разделитель в тексте был бы пунктуацией мимо
-          // ARB, а порядок частей в трёх локалях разный.
-          Wrap(
-            alignment: WrapAlignment.center,
-            spacing: AppSpacing.md,
-            children: [
-              Text(
-                kickoffAt == null
-                    ? l10n.matchTimeTbd
-                    : leagueTime.formatDayAndTime(kickoffAt, l10n.localeName),
-                style: theme.textTheme.bodySmall,
-              ),
-              if (match.isLive && minute != null)
-                Text(
-                  l10n.matchMinute(minute),
-                  style: theme.textTheme.labelSmall
-                      ?.copyWith(color: theme.colorScheme.primary),
-                ),
-              if (status != null)
-                Text(
-                  status.label(l10n),
-                  style: match.isLive
-                      ? theme.textTheme.labelSmall
-                          ?.copyWith(color: theme.colorScheme.primary)
-                      : theme.textTheme.labelSmall,
-                ),
-            ],
+          // Две строки во всех статусах: старт приглушённо, статус одним
+          // стилем. Разные кегли в одном `Wrap` садились не по базовой линии.
+          // «Минута · статус» собирается ARB-сообщением с плейсхолдерами:
+          // пунктуация и порядок частей — дело локали, а не кода.
+          Text(
+            kickoffAt == null
+                ? l10n.matchTimeTbd
+                : leagueTime.formatDayAndTime(kickoffAt, l10n.localeName),
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
           ),
+          if (statusLine != null) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              statusLine,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: match.isLive ? theme.colorScheme.primary : null,
+              ),
+            ),
+          ],
         ],
       ),
     );

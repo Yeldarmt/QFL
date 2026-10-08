@@ -23,7 +23,7 @@ from apps.devices.push.base import (
     PushTokenInvalidError,
     PushUnavailableError,
 )
-from apps.devices.push_categories import PushCategory
+from apps.devices.push_categories import CHANNEL_FANTASY, CHANNEL_MATCH, PushCategory
 from tests.conftest import RecordingSender
 
 DEADLINE_PARAMS = {"round": 12}
@@ -487,3 +487,32 @@ class TestMessage:
         )
 
         assert "topic" not in sender.sent[0].data
+
+    def test_fantasy_push_goes_to_the_fantasy_channel(
+        self, sender: RecordingSender, no_alerts: list[tuple[str, str]]
+    ) -> None:
+        """Канал выбирается при сборке сообщения по категории (AC-3a.11): без него FCM
+        положил бы пуш в системный «Miscellaneous» с важностью по умолчанию."""
+        make_device(user=make_user())
+
+        delivery.deliver(deadline())
+
+        assert sender.sent[0].channel_id == CHANNEL_FANTASY
+
+    def test_match_push_goes_to_the_match_channel(
+        self, sender: RecordingSender, no_alerts: list[tuple[str, str]]
+    ) -> None:
+        """Матчевый пуш — в канал с heads-up, иначе гол приходит без баннера."""
+        kairat = Team.objects.create(name_kk="Қайрат", name_ru="Кайрат", city="Алматы")
+        make_device(favorite_team=kairat)
+
+        delivery.deliver(
+            PushRequest(
+                event="match_started",
+                dedup_key="match_started:match:88",
+                audience=Audience.watchers_of(team_ids=(kairat.pk,), user_ids=()),
+                params={"match_id": 88, "match": "Қайрат — Астана"},
+            )
+        )
+
+        assert sender.sent[0].channel_id == CHANNEL_MATCH

@@ -3,6 +3,7 @@ import 'package:qfl/core/api/api_providers.dart';
 import 'package:qfl/core/push/device_environment.dart';
 import 'package:qfl/core/push/device_registry.dart';
 import 'package:qfl/core/push/firebase_push_messaging.dart';
+import 'package:qfl/core/push/notification_channels.dart';
 import 'package:qfl/core/push/push_controller.dart';
 import 'package:qfl/core/push/push_messaging.dart';
 
@@ -24,4 +25,9 @@ final deviceRegistryProvider = Provider<DeviceRegistry>(
 /// Жизненный цикл пушей.
 final pushControllerProvider = NotifierProvider<PushController, PushStatus>(
   PushController.new,
+);
+
+/// Каналы уведомлений Android. В тестах подменяется заглушкой.
+final notificationChannelsProvider = Provider<NotificationChannels>(
+  (ref) => const PlatformNotificationChannels(),
 );

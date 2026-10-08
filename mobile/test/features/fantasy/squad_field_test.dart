@@ -207,6 +207,8 @@ Future<void> _tall(WidgetTester tester) async {
 }
 
 void main() {
+  _heightsGroup();
+
   /// Верх карточек игроков [ids] — по нему видно, лежат ли они в одной строке.
   List<double> topsOf(WidgetTester tester, Iterable<int> ids) => [
     for (final id in ids)
@@ -901,4 +903,182 @@ void main() {
       expect(topPadding().top, AppSpacing.sm);
     },
   );
+}
+
+/// Этап 3a QFL-closed-test: карточки одной высоты, слово не рвётся.
+void _heightsGroup() {
+  group('высота карточек и подписей (AC-3a.4)', () {
+    PlayerShort named(int id, PositionEnum position, String lastName) =>
+        PlayerShort(
+          id: id,
+          name: lastName,
+          firstName: '',
+          lastName: lastName,
+          position: position,
+          photoUrlAvatar: '',
+        );
+
+    SquadPlayer row(
+      PlayerShort player, {
+      required bool starter,
+      int? benchOrder,
+    }) => SquadPlayer(
+      player: player,
+      club: _kairat,
+      isStarter: starter,
+      benchOrder: benchOrder,
+      isCaptain: false,
+      isViceCaptain: false,
+    );
+
+    // 412 — ширина, на которой «Қақпашы» встаёт в одну строку, а «Жартылай
+    // қорғаушы» — в две: только там равенство подписей что-то доказывает.
+    for (final width in [360.0, 412.0]) {
+      testWidgets(
+        'линия и скамейка на ${width.toInt()}: высоты равны, '
+        'слово в одну строку',
+        (
+          tester,
+        ) async {
+          tester.view
+            ..physicalSize = Size(width, 800)
+            ..devicePixelRatio = 1;
+          addTearDown(tester.view.reset);
+          final squad = Squad(
+            rows: [
+              row(named(1, PositionEnum.gk, 'Ворота'), starter: true),
+              row(named(2, PositionEnum.def, 'Сатанов'), starter: true),
+              row(named(3, PositionEnum.def, 'Килама Килама'), starter: true),
+              row(named(4, PositionEnum.def, 'Мухаметханов'), starter: true),
+              for (var i = 0; i < 4; i++)
+                row(
+                  named(
+                    20 + i,
+                    i == 0 ? PositionEnum.mid : PositionEnum.gk,
+                    'Запас$i',
+                  ),
+                  starter: false,
+                  benchOrder: i + 1,
+                ),
+            ],
+            isInherited: false,
+          );
+          await tester.pumpWidget(
+            _wrap(SquadField(layout: SquadLayout.of(squad), isLocked: false)),
+          );
+          await tester.pumpAndSettle();
+
+          double heightOf(String name) => tester
+              .getSize(
+                find.ancestor(
+                  of: find.text(name),
+                  matching: find.byType(SquadSlot),
+                ),
+              )
+              .height;
+
+          // Линия: «Килама Килама» в две строки, остальные в одну — а карточки
+          // одной высоты.
+          expect(heightOf('Сатанов'), heightOf('Килама Килама'));
+          expect(heightOf('Мухаметханов'), heightOf('Килама Килама'));
+          // Без этого равенство выше ничего не доказывает: двухстрочная фамилия
+          // действительно выше однострочной.
+          expect(
+            tester.getSize(find.text('Килама Килама')).height,
+            greaterThan(tester.getSize(find.text('Сатанов')).height * 1.5),
+          );
+          // «Мухаметханов» не рвётся по буквам: одна строка.
+          final mukhametkhanov = tester.getSize(find.text('Мухаметханов'));
+          final satanov = tester.getSize(find.text('Сатанов'));
+          expect(
+            mukhametkhanov.height,
+            lessThanOrEqualTo(satanov.height + 0.5),
+          );
+
+          // Скамейка: ячейки подписей одной высоты, подписи прижаты к общему
+          // низу, карточки начинаются на одной линии.
+          final labels = find.byType(PositionLabel);
+          final benchLabels = [
+            for (var i = 0; i < 4; i++)
+              labels.at(labels.evaluate().length - 4 + i),
+          ];
+          final cells = [
+            for (final label in benchLabels)
+              find.ancestor(of: label, matching: find.byType(Align)).first,
+          ];
+          expect({
+            for (final cell in cells) tester.getSize(cell).height,
+          }, hasLength(1));
+          expect(
+            {for (final label in benchLabels) tester.getBottomLeft(label).dy},
+            hasLength(1),
+          );
+          if (width == 412) {
+            // Без этого равенство ячеек тривиально: подписи и правда разной
+            // высоты — одна в строку, другая в две.
+            expect(
+              {for (final label in benchLabels) tester.getSize(label).height},
+              hasLength(2),
+            );
+          }
+          expect(
+            {for (var i = 0; i < 4; i++) heightOf('Запас$i')},
+            hasLength(1),
+          );
+          expect(
+            {
+              for (var i = 0; i < 4; i++)
+                tester
+                    .getTopLeft(
+                      find.ancestor(
+                        of: find.text('Запас$i'),
+                        matching: find.byType(SquadSlot),
+                      ),
+                    )
+                    .dy,
+            },
+            hasLength(1),
+          );
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+
+    testWidgets('сбор состава: ряд одной высоты, пустое место тоже', (
+      tester,
+    ) async {
+      await _phone(tester);
+      SquadSlot picked(int id, String lastName) => SquadSlot(
+        player: row(named(id, PositionEnum.def, lastName), starter: true),
+      );
+      await tester.pumpWidget(
+        _wrap(
+          SingleChildScrollView(
+            child: PositionRow(
+              position: PositionEnum.def,
+              slots: [
+                picked(2, 'Сатанов'),
+                picked(3, 'Килама Килама'),
+                picked(4, 'Мухаметханов'),
+                picked(5, 'Лотоцкий'),
+                const SquadSlot(),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final slots = find.byType(SquadSlot);
+      double height(int index) => tester.getSize(slots.at(index)).height;
+      double top(int index) => tester.getTopLeft(slots.at(index)).dy;
+      // На 360 в ряд встают три карточки: первый ряд — с двухстрочной
+      // фамилией, второй — игрок и свободное место.
+      expect(top(0), top(2));
+      expect(top(3), greaterThan(top(0)));
+      expect({height(0), height(1), height(2)}, hasLength(1));
+      expect(height(3), height(4));
+      expect(tester.takeException(), isNull);
+    });
+  });
 }

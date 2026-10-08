@@ -34,6 +34,7 @@ from apps.devices.push.fcm import (
     ServiceAccount,
     load_service_account,
 )
+from apps.devices.push_categories import ANDROID_CHANNELS, PushCategory, android_channel
 
 PROJECT = "qfl-fantasy"
 SEND_URL = f"https://fcm.googleapis.com/v1/projects/{PROJECT}/messages:send"
@@ -210,6 +211,53 @@ class TestMessageShape:
         assert urgent["android"]["priority"] == "high"
         assert urgent["apns"]["headers"]["apns-priority"] == "10"
         assert ordinary["android"]["priority"] == "normal"
+
+
+class TestAndroidChannel:
+    """AC-3a.11: канал уведомлений Android выбирается по категории пуша."""
+
+    @pytest.mark.parametrize(
+        ("category", "channel"),
+        [
+            (PushCategory.FAVORITE_TEAM_GOALS, "qfl_match"),
+            (PushCategory.MATCH_START_END, "qfl_match"),
+            (PushCategory.LINEUPS, "qfl_match"),
+            (PushCategory.DEADLINE_24H, "qfl_fantasy"),
+            (PushCategory.DEADLINE_1H, "qfl_fantasy"),
+            (PushCategory.MY_PLAYERS_POINTS, "qfl_fantasy"),
+        ],
+    )
+    @respx.mock
+    def test_channel_id_follows_category(
+        self, sender: FcmPushSender, category: PushCategory, channel: str
+    ) -> None:
+        mock_token()
+        route = respx.post(SEND_URL).mock(
+            return_value=httpx.Response(200, json={"name": "projects/x"})
+        )
+
+        sender.send(
+            PushMessage(token=PUSH_TOKEN, title="t", body="b", channel_id=android_channel(category))
+        )
+
+        message = json.loads(route.calls[0].request.content)["message"]
+        assert message["android"]["notification"]["channel_id"] == channel
+        assert message["android"]["priority"] == "normal"
+
+    def test_every_category_has_a_channel(self) -> None:
+        assert set(ANDROID_CHANNELS) == set(PushCategory.values)
+
+    @respx.mock
+    def test_no_channel_means_no_notification_block(self, sender: FcmPushSender) -> None:
+        mock_token()
+        route = respx.post(SEND_URL).mock(
+            return_value=httpx.Response(200, json={"name": "projects/x"})
+        )
+
+        sender.send(PushMessage(token=PUSH_TOKEN, title="t", body="b"))
+
+        message = json.loads(route.calls[0].request.content)["message"]
+        assert "notification" not in message["android"]
 
 
 class TestFailures:

@@ -29,6 +29,8 @@ class PushMessage:
     body: str
     data: dict[str, str] = field(default_factory=dict)
     urgent: bool = False
+    # Канал уведомлений Android; пусто — не указывать (FCM возьмёт канал по умолчанию).
+    channel_id: str = ""
 
 
 class PushError(Exception):
