@@ -469,6 +469,7 @@ Android и iOS собираются против стенда `https://qflkz.xyz
 | `SENTRY_DSN` | DSN мобильного проекта Sentry | пусто — Sentry выключен |
 | `SENTRY_ENVIRONMENT` | `closed-test` | отделить события стенда от боя |
 | `QFL_APP_VERSION` | как `version:` в `pubspec.yaml` | сверка `min_app_version` |
+| `QFL_CLIENT_KEY` | ключ из правила WAF (ниже, «Стенд закрытого теста») | без него `/api/` и `/media/` стенда отвечают 403 |
 
 `QFL_INVITE_LINK_BASE` и `QFL_TELEGRAM_REDIRECT_URI` не задаются: на тесте остаётся схема
 `qfl://`, Universal Links отложены до аккаунта заказчика (W14).
@@ -477,7 +478,7 @@ Android и iOS собираются против стенда `https://qflkz.xyz
 # Общие ключи — один раз в shell:
 DEFINES=(--dart-define=QFL_API_BASE_URL=https://qflkz.xyz \
   --dart-define=SENTRY_DSN=<dsn> --dart-define=SENTRY_ENVIRONMENT=closed-test \
-  --dart-define=QFL_APP_VERSION=1.0.0)
+  --dart-define=QFL_APP_VERSION=1.0.0 --dart-define=QFL_CLIENT_KEY=<ключ>)
 
 # Android: APK для установки тестерам напрямую (Telegram-вход — SHA-256 ключа подписи
 # этой сборки должен быть зарегистрирован в BotFather).
@@ -524,4 +525,85 @@ unzip -oq build/ios/ipa/*.ipa -d /tmp/qfl-ipa && \
 
 `flutter run --release` на своё устройство не подпишется: Release просит боевой APNs, а профиль
 разработки его не несёт. На устройстве отлаживаются Debug и Profile, Release — `flutter build ipa`.
+
+## Стенд закрытого теста на VPS (QFL-closed-test, этап 6)
+
+Стенд — боевой стек с провайдером `replay`: туры 1–2 сезона-2026 повторяются из фикстуры с
+множителем скорости (`apps/providers/replay_stand.py`). Отличия от боя — только в `.env.prod` и
+трёх шагах ниже.
+
+### `.env.prod` стенда
+
+```bash
+QFL_DATA_PROVIDER=replay
+QFL_REPLAY_STAND=1
+QFL_MOCK_MEDIA_BASE_URL=https://qflkz.xyz   # ссылки на медиа стенда (`/media/mock/...`)
+QFL_CLUB_LOGOS_ENABLED=true
+QFL_PLAYER_PHOTOS_ENABLED=true
+QFL_CLUB_KIT_IMAGES_ENABLED=true
+QFL_APPLE_CLIENT_IDS=kz.qfl.qfl.beta
+QFL_TELEGRAM_PLATFORMS=android,ios
+```
+
+Провайдер задаётся ТОЛЬКО здесь, не `export` в shell: на прогоне AC-2.5 рестарт поднял стенд с
+`mock` и записал туры повтора сыгранными (ложный пуш тестерам). Теперь web, worker и beat на
+старте сверяют env с базой (`stand_config_conflict`) и при расхождении не поднимаются — в
+`docker compose logs` будет `ImproperlyConfigured` с причиной.
+
+### Медиа стенда
+
+Фото, логотипы и формы собраны вручную и лежат вне git (§11). Источник правды — `backend/media/`
+на машине разработчика; `seed_mock_media` НЕ звать — он затирает собранное. На VPS файлы лежат в
+`deploy/media/` (вне git), nginx отдаёт их по `/media/` (`deploy/nginx/qfl.conf`):
+
+```bash
+# С Mac, через IAP (каталог `mock/` целиком: players, teams, kits):
+tar -C backend/media -czf /tmp/stand-media.tgz mock
+gcloud compute scp /tmp/stand-media.tgz <vm>:/tmp/ --tunnel-through-iap
+# На VPS, из корня репозитория:
+mkdir -p deploy/media && tar -C deploy/media -xzf /tmp/stand-media.tgz
+curl -sI https://qflkz.xyz/media/mock/kits/<id>.png -H "X-QFL-Client: <ключ>"   # 200, image/png
+```
+
+### Раскладка и сверка
+
+```bash
+# Бэкап ДО раскладки — она стирает туры 1–2 (AC-6.3):
+make deploy-backup && make deploy-backup-verify
+docker exec qfl-worker-1 python manage.py setup_replay_stand --round-1-start <ISO> --speed 6 --skip-checks
+docker exec qfl-worker-1 python manage.py setup_replay_schedule --fast --skip-checks
+# Формы клубов: раскладка их не ставит (на чистой базе поле — в цветных блоках). Ссылки
+# проставляет `seed_team_kit_images`; файлы он копирует в MEDIA_ROOT контейнера, а отдаёт их
+# nginx из `deploy/media/` — те же PNG, что приехали архивом выше:
+docker exec qfl-worker-1 sh -c 'rm -rf /tmp/kits && mkdir -p /tmp/kits'   # повторная раскладка не вложит kits/kits
+docker cp deploy/media/mock/kits/. qfl-worker-1:/tmp/kits/
+docker exec qfl-worker-1 python manage.py seed_team_kit_images --source /tmp/kits --skip-checks
+# После тура — якорь (0 расхождений) и отсутствие алертов мониторинга:
+docker exec qfl-worker-1 python -m scripts.verify_fantasy_round --round 1
+```
+
+После каждого `setup_replay_stand --restart` — «Очистить данные» приложения на устройствах:
+экран сначала рисует кеш устройства (§3.4) с результатом прошлого прогона.
+
+### Закрыть стенд от посторонних (AC-6.4)
+
+Приложение не проходит ни basic-auth, ни Cloudflare Access, поэтому `/api/` и `/media/`
+закрыты заголовком `X-QFL-Client`, который шлют только сборки с `QFL_CLIENT_KEY`. Это замок от
+случайного посетителя и поисковика, не защита от того, кто разберёт сборку.
+
+Cloudflare → Security → WAF → Custom rules → `stand-client-key`, действие Block:
+
+```
+(starts_with(http.request.uri.path, "/api/") or starts_with(http.request.uri.path, "/media/"))
+and not any(http.request.headers["x-qfl-client"][*] eq "<ключ>")
+```
+
+`/admin/` — Zero Trust → Access → Application (self-hosted) на `qflkz.xyz/admin`, политика —
+вход по почте разработчика и заказчика.
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' https://qflkz.xyz/api/v1/config/               # 403
+curl -s -o /dev/null -w '%{http_code}\n' https://qflkz.xyz/api/v1/config/ -H "X-QFL-Client: <ключ>"  # 200
+curl -s -o /dev/null -w '%{http_code}\n' https://qflkz.xyz/admin/                        # 302 на Access
+```
 

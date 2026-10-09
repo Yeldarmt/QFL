@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:qfl/core/config/app_config.dart';
 import 'package:qfl/core/config/config_provider.dart';
 import 'package:qfl/core/widgets/image_placeholder.dart';
 
@@ -64,6 +65,7 @@ class ClubKit extends ConsumerWidget {
         height: height,
         child: Image.network(
           imageUrl,
+          headers: AppConfig.clientHeaders,
           height: height,
           // `contain`, а не `cover`: рендер формы выше карточки по пропорциям
           // (665×800), и `cover` срезал бы футболке рукава и подол — то есть

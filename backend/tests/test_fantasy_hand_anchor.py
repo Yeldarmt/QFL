@@ -11,10 +11,14 @@
 здесь не нужен.
 """
 
+from decimal import Decimal
+
 import pytest
 from django.core.management import call_command
 
-from scripts.verify_fantasy_round import HAND_ANCHORS, Report, verify
+from apps.fantasy.models import FantasySeries
+from apps.matches.models import Match
+from scripts.verify_fantasy_round import ASIDE_SEASON_SHIFT, HAND_ANCHORS, Report, verify
 
 SEASON = 2026
 # Каждый тур с ручной таблицей: якорь без матча в фикстуре здесь сразу краснеет.
@@ -35,6 +39,32 @@ def test_hand_anchor_matches_fixture(round_number: int) -> None:
 
     assert report.hand_players > 0
     assert report.diffs == []
+
+
+@pytest.mark.django_db
+def test_round_already_opening_a_series_is_verified() -> None:
+    """Стенд повтора: серия начинается с тура 1, и сверка не падает на её уникальном старте."""
+    call_command("seed_mock")
+    match = Match.objects.filter(season=SEASON, round=1).select_related("tournament").first()
+    assert match is not None
+    stand = FantasySeries.objects.create(
+        tournament=match.tournament,
+        name_kk="Стенд",
+        name_ru="Стенд",
+        name_en="Stand",
+        season=SEASON,
+        start_round=1,
+        end_round=2,
+        budget=Decimal("100.0"),
+        status=FantasySeries.Status.ACTIVE,
+    )
+    report = Report(round_number=1)
+
+    verify(SEASON, 1, report)
+
+    assert report.diffs == []
+    stand.refresh_from_db()
+    assert stand.season == SEASON + ASIDE_SEASON_SHIFT  # на время сверки; вернёт откат транзакции
 
 
 @pytest.mark.django_db

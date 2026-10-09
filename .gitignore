@@ -8,6 +8,7 @@
 deploy/certs/
 # Ключи, монтируемые в контейнеры (service account Firebase) — только на сервере.
 deploy/secrets/
+deploy/media/
 *.env.local
 google-services.json
 GoogleService-Info.plist

@@ -43,7 +43,7 @@ Dio createDio({
       receiveTimeout: AppConfig.receiveTimeout,
       // Ответы разбираются сгенерированными моделями, а не вручную:
       // JSON запрашиваем явно, чтобы бэкенд не отдал HTML-страницу DRF.
-      headers: {'Accept': 'application/json'},
+      headers: {'Accept': 'application/json', ...AppConfig.clientHeaders},
     ),
   )..interceptors.add(
       // Дефолт — казахский, а НЕ язык системы (§2.3): на устройстве с

@@ -10,10 +10,12 @@ from decimal import Decimal
 from typing import Any
 
 import pytest
+from celery.signals import beat_init, worker_init
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ImproperlyConfigured
 from django.core.management import call_command
 from django.core.management.base import CommandError
-from django.test import Client
+from django.test import Client, override_settings
 from django.utils import timezone
 from django_celery_beat.models import PeriodicTask
 from pytest_django.fixtures import SettingsWrapper
@@ -33,8 +35,9 @@ from apps.fantasy.schedule import DEADLINE_LEAD
 from apps.ingest.management.commands.setup_ingest_schedule import SCHEDULE as INGEST_SCHEDULE
 from apps.matches.models import Lineup, Match, MatchEvent
 from apps.providers.models import ReplaySettings
-from apps.providers.replay_stand import FAST_INTERVALS
+from apps.providers.replay_stand import FAST_INTERVALS, assert_stand_config, stand_config_conflict
 from apps.standings.models import Standing
+from config.celery import refuse_conflicting_stand_config
 
 pytestmark = pytest.mark.django_db
 
@@ -356,3 +359,54 @@ def test_round_1_moved_past_assigned_round_2_is_a_clear_refusal(admin_client: Cl
 
     with pytest.raises(CommandError, match="не раньше назначенного старта тура 2"):
         lay_out(start_in(40))
+
+
+@pytest.mark.parametrize(
+    ("provider", "stand_flag"), [("mock", True), ("replay", False)], ids=["flag", "provider"]
+)
+def test_half_of_stand_config_refuses_to_start(
+    settings: SettingsWrapper, provider: str, stand_flag: bool
+) -> None:
+    """AC-6.5: один флаг стенда без другого — опечатка, процесс не стартует."""
+    settings.QFL_DATA_PROVIDER = provider
+    settings.QFL_REPLAY_STAND = stand_flag
+
+    with pytest.raises(ImproperlyConfigured):
+        assert_stand_config()
+
+
+def test_stand_base_with_source_provider_refuses_to_start(settings: SettingsWrapper) -> None:
+    """AC-6.5: рестарт с `mock` из `.env` на базе стенда переписал туры повтора (AC-2.5)."""
+    lay_out(start_in(3))
+    settings.QFL_DATA_PROVIDER = "mock"
+    settings.QFL_REPLAY_STAND = False
+
+    with pytest.raises(ImproperlyConfigured, match="стенд закрытого теста"):
+        assert_stand_config()
+
+
+def test_consistent_configs_start() -> None:
+    """Стенд со своим env и обычная база с источником — оба стартуют."""
+    lay_out(start_in(3))
+    assert stand_config_conflict() is None
+
+    ReplaySettings.objects.all().delete()
+    with override_settings(QFL_DATA_PROVIDER="mock", QFL_REPLAY_STAND=False):
+        assert stand_config_conflict() is None
+
+
+def test_worker_and_beat_exit_on_conflicting_config(settings: SettingsWrapper) -> None:
+    """AC-6.5: celery гасит исключения обработчиков сигналов — выход обязан быть `SystemExit`.
+
+    Обработчик зовётся напрямую, а не через `worker_init.send`: первым на сигнал отвечает
+    фикстура Django из celery и закрывает соединения, а внутри тестовой транзакции следующий
+    запрос падает. В живом воркере транзакции нет, и Django просто переподключается.
+    """
+    lay_out(start_in(3))
+    settings.QFL_DATA_PROVIDER = "mock"
+    settings.QFL_REPLAY_STAND = False
+
+    for signal in (worker_init, beat_init):
+        assert any(ref() is refuse_conflicting_stand_config for _, ref in signal.receivers)
+    with pytest.raises(SystemExit):
+        refuse_conflicting_stand_config()

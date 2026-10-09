@@ -52,7 +52,10 @@ services:
         REQUIREMENTS: requirements/base.txt
     # Явно, хотя это и умолчание Dockerfile (`CMD`): dev-профиль перекрывает его на
     # `runserver`, и без явного значения здесь прод унаследовал бы ИМЕННО его, а не образ.
-    command: gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 3
+    # Два воркера, а не три, и таймаут 60 с: на e2-micro (1 ГБ) третий воркер выдавливал соседей в
+    # своп, и воркер, ушедший туда дольше умолчальных 30 с, gunicorn убивал `WORKER TIMEOUT` —
+    # клиент получал 502 (этап 5 закрытого теста). Проверяется сухим прогоном тура, AC-6.2.
+    command: gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 2 --timeout 60
     env_file: !override .env.prod
     volumes: !override
       - static_data:/app/staticfiles
@@ -100,6 +103,8 @@ services:
       - ./deploy/nginx/cloudflare-realip.conf:/etc/nginx/snippets/cloudflare-realip.conf:ro
       - ./deploy/certs:/etc/nginx/certs:ro
       - static_data:/app/staticfiles:ro
+      # Медиа стенда закрытого теста (вне git, раскладка — `deploy/README.md`); на бою каталог пуст.
+      - ./deploy/media:/srv/media:ro
     ports:
       - "80:80"
       - "443:443"

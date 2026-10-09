@@ -19,6 +19,8 @@ from datetime import datetime
 from decimal import Decimal
 
 from django.conf import settings
+from django.core.exceptions import ImproperlyConfigured
+from django.db import DatabaseError
 from django.db.models import Q
 from django.utils import timezone
 from django_celery_beat.models import IntervalSchedule, PeriodicTask
@@ -68,6 +70,15 @@ class ReplayStandError(Exception):
     """Стенд нельзя разложить; текст — объяснение для человека у консоли или в админке."""
 
 
+def _stand_flags() -> tuple[bool, bool]:
+    """Пара флагов стенда из env: провайдер `replay` и `QFL_REPLAY_STAND`.
+
+    Одна точка чтения для раскладки (`replay_stand_refusal`) и старта процессов
+    (`stand_config_conflict`): правка условия в одном месте не разведёт их.
+    """
+    return ReplayProvider.code == settings.QFL_DATA_PROVIDER, bool(settings.QFL_REPLAY_STAND)
+
+
 def replay_stand_refusal() -> str | None:
     """Почему здесь не стенд закрытого теста, или `None`, если стенд.
 
@@ -75,12 +86,13 @@ def replay_stand_refusal() -> str | None:
     и гард по `DEBUG` там бесполезен. Одного `QFL_DATA_PROVIDER=replay` мало — опечатка в
     одной переменной не должна давать сброса сыгранных туров.
     """
+    is_replay, stand_flag = _stand_flags()
     reasons = []
-    if ReplayProvider.code != settings.QFL_DATA_PROVIDER:
+    if not is_replay:
         reasons.append(
             f"QFL_DATA_PROVIDER={settings.QFL_DATA_PROVIDER!r}, а нужен {ReplayProvider.code!r}"
         )
-    if not settings.QFL_REPLAY_STAND:
+    if not stand_flag:
         reasons.append("QFL_REPLAY_STAND не включён")
     if not reasons:
         return None
@@ -89,6 +101,49 @@ def replay_stand_refusal() -> str | None:
         "и составы туров 1–2 и переписывает время матчей — в боевой базе это уничтожило бы "
         "сыгранное и сдвинуло людям дедлайны."
     )
+
+
+def stand_config_conflict() -> str | None:
+    """Чем окружение процесса противоречит стенду закрытого теста, или `None`.
+
+    Проверяется на старте web, worker и beat. На прогоне AC-2.5 рестарт поднял стенд с
+    `QFL_DATA_PROVIDER=mock` из `.env`: `sync_matches` записал туры 1–2 сыгранными из фикстуры,
+    и тестерам ушёл ложный пуш «Матч бітті». Флаги стенда — пара: один без другого — опечатка.
+    База стенда узнаётся по строке настроек проигрывателя — её пишет только раскладка стенда.
+    """
+    is_replay, stand_flag = _stand_flags()
+    if stand_flag and not is_replay:
+        return (
+            f"QFL_REPLAY_STAND включён, а QFL_DATA_PROVIDER={settings.QFL_DATA_PROVIDER!r}: "
+            f"стенд закрытого теста работает только с {ReplayProvider.code!r}."
+        )
+    if is_replay and not stand_flag:
+        return (
+            f"QFL_DATA_PROVIDER={ReplayProvider.code!r} без QFL_REPLAY_STAND: проигрыватель "
+            "туров — только для стенда закрытого теста."
+        )
+    if is_replay:
+        return None
+    try:
+        stand_base = ReplaySettings.objects.exists()
+    except DatabaseError:
+        # База до `migrate` или ещё не поднялась: решать здесь не о чем, а падать на этом —
+        # значит не дать запустить сами миграции.
+        return None
+    if stand_base:
+        return (
+            f"База — стенд закрытого теста (есть настройки проигрывателя), а "
+            f"QFL_DATA_PROVIDER={settings.QFL_DATA_PROVIDER!r}: задачи ingest перепишут туры "
+            "повтора данными источника. Поднимите процесс с env стенда: на VPS — .env.prod, "
+            "локально — QFL_DATA_PROVIDER=replay и QFL_REPLAY_STAND=1 в .env."
+        )
+    return None
+
+
+def assert_stand_config() -> None:
+    conflict = stand_config_conflict()
+    if conflict is not None:
+        raise ImproperlyConfigured(conflict)
 
 
 def save_replay_settings(

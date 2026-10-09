@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:qfl/core/config/app_config.dart';
 import 'package:qfl/core/config/config_provider.dart';
 import 'package:qfl/core/widgets/club_monogram.dart';
 import 'package:qfl/core/widgets/image_placeholder.dart';
@@ -50,6 +51,7 @@ class ClubLogo extends ConsumerWidget {
     return ExcludeSemantics(
       child: Image.network(
         logoUrl,
+        headers: AppConfig.clientHeaders,
         width: size,
         height: size,
         fit: BoxFit.contain,

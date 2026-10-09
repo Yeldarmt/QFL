@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:qfl/core/config/app_config.dart';
 import 'package:qfl/core/config/config_provider.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
 import 'package:qfl/core/widgets/image_placeholder.dart';
@@ -62,6 +63,7 @@ class PlayerAvatar extends ConsumerWidget {
       child: ClipOval(
         child: Image.network(
           photoUrl,
+          headers: AppConfig.clientHeaders,
           width: size,
           height: size,
           // `cover`, а не `contain`: портрет выше круга по пропорциям, и

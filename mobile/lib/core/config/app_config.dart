@@ -25,8 +25,8 @@ abstract final class AppConfig {
   ///
   /// По умолчанию — своя схема: она работает без Universal Links, App Links и
   /// релизного ключа. Universal Links отложены до аккаунта заказчика (W14):
-  /// бета-сборка закрытого теста живёт на временном Team ID. Тогда сборка получит
-  /// `--dart-define=QFL_INVITE_LINK_BASE=https://<домен>/leagues/join/`, а
+  /// бета-сборка закрытого теста живёт на временном Team ID. Тогда сборка
+  /// получит `--dart-define=QFL_INVITE_LINK_BASE=https://<домен>/leagues/join/`, а
   /// разбор ссылки не изменится: `deepLinkLocation` читает путь, а не схему.
   static const inviteLinkBase = String.fromEnvironment(
     'QFL_INVITE_LINK_BASE',
@@ -65,6 +65,20 @@ abstract final class AppConfig {
     'QFL_APP_VERSION',
     defaultValue: '1.0.0',
   );
+
+  /// Ключ клиента для закрытого стенда (этап 6 закрытого теста, AC-6.4).
+  ///
+  /// Стенд с медиа не публичен, а ни basic-auth, ни Cloudflare Access
+  /// приложение пройти не может: правило Cloudflare пропускает к `/api/` и
+  /// `/media/` только запросы с этим заголовком. Это не секрет в смысле
+  /// безопасности — ключ извлекается из сборки, — а замок от случайного
+  /// посетителя и поисковика. Пусто по умолчанию: обычная сборка заголовка не
+  /// шлёт.
+  static const clientKey = String.fromEnvironment('QFL_CLIENT_KEY');
+
+  /// Заголовки, без которых закрытый стенд не отвечает: и API, и картинкам.
+  static const Map<String, String> clientHeaders =
+      clientKey == '' ? {} : {'X-QFL-Client': clientKey};
 
   /// Сколько ждём установления соединения.
   static const connectTimeout = Duration(seconds: 10);

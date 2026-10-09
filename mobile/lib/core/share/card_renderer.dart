@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:qfl/core/config/app_config.dart';
 import 'package:qfl/core/theme/app_theme.dart';
 
 /// Рисует виджет в PNG, не показывая его человеку.
@@ -103,7 +104,11 @@ class CardRenderer {
     await Future.wait([
       for (final url in images)
         if (url.isNotEmpty)
-          precacheImage(NetworkImage(url), context, onError: (_, _) {}),
+          precacheImage(
+            NetworkImage(url, headers: AppConfig.clientHeaders),
+            context,
+            onError: (_, _) {},
+          ),
     ]);
   }
 }

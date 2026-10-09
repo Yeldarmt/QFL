@@ -670,6 +670,11 @@ def plan_teams(
     return plans
 
 
+# Сдвиг сезона чужой серии на время сверки: сезона с таким номером в базе не бывает, а
+# `PositiveSmallIntegerField` его вмещает.
+ASIDE_SEASON_SHIFT = 10000
+
+
 def create_series(
     matches: list[Any], positions: dict[int, str], season: int, round_number: int
 ) -> tuple[Any, dict[str, Any]]:
@@ -683,6 +688,12 @@ def create_series(
     from apps.fantasy.management.commands.setup_scoring_rules import starting_rules
     from apps.fantasy.models import FantasySeries, PlayerPrice, ScoringRules
 
+    # Тур может уже открывать серию — на стенде повтора серия начинается с тура 1, и вторая
+    # с тем же стартом упёрлась бы в `fantasyseries_unique_start`. Чужую серию сверка не
+    # трогает по существу: уводит её в далёкий сезон на время транзакции, откат возвращает.
+    FantasySeries.objects.filter(
+        tournament=matches[0].tournament, season=season, start_round=round_number
+    ).update(season=season + ASIDE_SEASON_SHIFT)
     series = FantasySeries.objects.create(
         tournament=matches[0].tournament,
         name_kk="Тексеру сериясы",

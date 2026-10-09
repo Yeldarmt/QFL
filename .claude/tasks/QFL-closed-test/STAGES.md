@@ -2,7 +2,7 @@
 Figma: нет (design_source: none)  Ветка: `feature/QFL-closed-test`  Контексты: backend | mobile | ops (VPS)
 Обновлено: 2026-10-08
 
-## Статус: этап 4 done (user-review 2026-10-09), ждёт догоняющий коммит; следующий — kickoff этапа 6
+## Статус: этапы 1–5 done (последний коммит `dd9d0df`); следующий — kickoff этапа 6
 
 Вход: `FEATURE-MAP.md` (база `3d7e9ea`), память `closed-device-test-plan` (решения 2026-10-06/07).
 Сценарий теста: 3–4 тестера (Android + iOS) входят, собирают составы → тур 1 до конца → трансферы →
@@ -30,21 +30,23 @@ Figma: нет (design_source: none)  Ветка: `feature/QFL-closed-test`  Ко
 ### Этап 3a: мобильные правки до тестеров — поле состава, переходы из пушей, шапка матча, канал уведомлений  [status: done]
 Решения: 2026-10-08 — чинить до тестеров (этап 7), отдельным этапом; расширен до всех мобильных дефектов прогона.
 Решения (kickoff 2026-10-08): шапка — две строки во всех статусах (1-я: дата·время `bodySmall` приглушённо; 2-я: статус одним стилем `labelMedium`, в live «минута · статус» цветом primary); матч перезапрашивается при каждом открытии экрана, не только из пуша (keep-alive `matchProvider` отдавал старое и при переходе из списка); переход из пуша = `go(/matches)` + `push(матч)`; два канала Android — `qfl_match` (HIGH: голы, составы, старт, финал) и `qfl_fantasy` (DEFAULT: дедлайн, очки), создаются из Dart через MethodChannel с именами из ARB (без `flutter_local_notifications`, решение 4 kickoff этапа 6), бэкенд кладёт `android.notification.channel_id` по категории пуша; длинное одно слово — `FittedBox.scaleDown` в одну строку, высота ряда — по самой высокой карточке.
-- [ ] commit: `QFL-closed-test: мобильные правки до тестеров — поле, переходы из пушей, шапка матча, каналы уведомлений`
+- [x] commit: `QFL-closed-test: мобильные правки до тестеров — поле, переходы из пушей, шапка матча, каналы уведомлений` (98ffc0b)
 Полная запись: STAGES-ARCHIVE.md — «Этап 3a: мобильные правки до тестеров — поле состава, переходы из пушей, шапка матча, канал уведомлений  [status: done]»
 
 ### Этап 4: вход на iOS через Apple и Telegram, бета-сборка  [status: done]
 Решения: 2026-10-07 — на iOS оба входа, Apple и Telegram, на Team ID друга; тестовые SMS-коды не основной путь.
 - `AC-4.6` WHEN пуш на бета-сборку iOS THEN доходит (APNs под Team ID друга); `codesign -d --entitlements` сборки из TestFlight-экспорта даёт `aps-environment=production`, Debug — `development` — [live: user-side] — статика ✅ pro-review, `codesign` TestFlight-ipa ✅ `production`, пуш на Debug-сборку iPhone ✅; пуш на установленной TestFlight-сборке → AC-6.1 (решение пользователя 2026-10-09)
-- [x] commit: `e290970` `QFL-closed-test: вход через Apple и Telegram на iOS, бета-сборка` + догоняющий — выбор плиста Firebase по bundle ID, `TEST-PLAN.md`
+- [x] commit: `e290970` `QFL-closed-test: вход через Apple и Telegram на iOS, бета-сборка` + `dd9d0df` — выбор плиста Firebase по bundle ID, `TEST-PLAN.md`
 Полная запись: STAGES-ARCHIVE.md — «Этап 4: вход на iOS через Apple и Telegram, бета-сборка  [status: done]»
 
 ### Этап 5: домен и живая проверка Cloudflare (AC-1…AC-4 этапа 2 W13)  ops  `logic-only`  [status: done]
 Решения: 2026-10-07 — HTTPS для устройств ждёт eu.org (без sslip.io и без cleartext-исключений).
+- [x] commit: `QFL-closed-test: домен qflkz.xyz за Cloudflare — живая проверка, рецепт деплоя` (80a545f)
 Полная запись: STAGES-ARCHIVE.md — «Этап 5: домен и живая проверка Cloudflare (AC-1…AC-4 этапа 2 W13)  ops  `logic-only`  [status: done]»
 
-### Этап 6: стенд на VPS и сухой прогон тура  ops  [status: todo — после этапа 5]
-Что есть: стек W13 на e2-micro 1 ГБ, `web` остановлен, `manage.py` — `--skip-checks`; медиа стенда вне
+### Этап 6: стенд на VPS и сухой прогон тура  ops  [status: in-progress]
+Решения (kickoff 2026-10-09): AC-6.4 — секретный заголовок клиента (dart-define) + WAF Cloudflare на `/api`/`/media`, `/admin` — Cloudflare Access; `name_kk` 11 стадионов — в этапе 6 (фикстура/сид); якорь `verify_fantasy_round` строит свою серию как прежде (независимость от движка), а серию стенда с тем же стартом уводит в сезон +10000 внутри откатываемой транзакции (+тест; на implement вместо «считать по серии стенда»); gunicorn `--workers 2 --timeout 60`, своп — по итогу прогона; гард стенда — на старте web/worker/beat, провайдер стенда — в `.env.prod`.
+Что есть: стек W13 на e2-micro 1 ГБ, `web` поднят (этап 5), `main` на VPS, `manage.py` — `--skip-checks`; медиа стенда вне
 git и вне бакета SeaweedFS; бэкапы и мониторинг заведены.
 Что сделать: `.env.prod` под `replay`, Apple/Telegram (`QFL_APPLE_CLIENT_IDS=kz.qfl.qfl.beta`, платформы);
 медиа в бакет (раскладка скриптом, `seed-mock-media` не звать); `verify_fantasy_round --round 1` на стенде падает
@@ -53,10 +55,13 @@ git и вне бакета SeaweedFS; бэкапы и мониторинг за�
 стартом; сухой прогон тура 1 ×N без тестеров — память, своп, задержка очереди; сборки этапа 4 с адресом домена.
 Критерии приёмки:
 - `AC-6.1` WHEN устройство открывает бета-сборку из TestFlight THEN API отвечает по домену, вход Apple/Telegram проходит, пуш доходит (боевой APNs — хвост AC-4.6) — [live: user-side]
-- `AC-6.2` WHEN сухой прогон тура 1 THEN нет OOM/рестартов контейнеров, алерта задержки очереди нет, очки = якорю — [verify: user-review]
+- `AC-6.2` WHEN сухой прогон тура 1 ×2 (×6, второй — после `--restart`) THEN `RestartCount` контейнеров = 0, в `dmesg` нет OOM, в логе `web` 0 `WORKER TIMEOUT`, алерта задержки очереди нет, якорь — 0 расхождений — [verify: user-review]
 - `AC-6.3` WHEN бэкап перед стартом THEN `deploy-backup-verify` OK — [verify: user-review]
-- `AC-6.4` WHEN стенд с медиа THEN он не публичен (доступ только тестерам) — [verify: user-review]
+- `AC-6.4` WHEN запрос к `/api/` или `/media/` без заголовка клиента THEN 403 от Cloudflare; бета-сборки с заголовком работают; `/admin/` — только через Cloudflare Access — [verify: user-review] — код ✅ pro-review, ⏳ user-review (WAF/Access)
+- `AC-6.5` WHEN `docker compose restart` web/worker/beat THEN провайдер остаётся `replay`; `QFL_REPLAY_STAND=1` без `replay` (и база стенда с `mock`) — старт падает с причиной — [verify: тест + user-review] — ✅ тест + живой старт worker/beat локально (rc=1 / `ready`); на VPS ⏳ user-review
+- `AC-6.6` WHEN казахский интерфейс на стенде THEN у всех стадионов `name_kk` заполнен (не русское имя) — [verify: тест + user-review] — ✅ тест; на стенде ⏳ user-review
 Пайплайн: kickoff · implement (ops + `deploy/README.md`) · pro-review (по дифу конфигов) · user-review · commit
+- [x] kickoff  - [x] implement (код)  - [x] pro-review (`checks/pro-review-6.md`)  - [ ] commit (код)  - [ ] VPS + user-review AC-6.1…6.4
 
 ### Этап 7: закрытый тест — тур 1, трансферы, тур 2  [status: todo]
 Что сделать: прогон с тестерами по сценарию; VAR-отмена из админки (этап 3) на одном голе; сверка очков
@@ -262,3 +267,7 @@ metrics: stage=4 checkers=pro-review,i18n-sweep,deps-audit,dead-code skipped=fig
 2026-10-09 — user-review этапа 4 на iPhone (Debug, туннель к локальному бэкенду, `TEST-PLAN.md`): AC-4.1 ✅ (глифы kk в норме,
 Face ID → user с `apple_sub`, выключение флагом), AC-4.7 ✅ отмена, AC-4.2 ✅ (приложение Telegram → возврат), AC-4.6 ✅ пуш на Debug и
 `production` в ipa; пуш на TestFlight-сборке — в AC-6.1 (решение пользователя: TestFlight отложен до стенда). Этап → done.
+2026-10-09 — kickoff этапа 6: AC-6.2 переформулирован измеримо (N=2), добавлены AC-6.5 (провайдер переживает рестарт — TODO 08.10 11:50) и AC-6.6 (`name_kk` стадионов — TODO 08.10 14:35), AC-6.4 — заголовок клиента + WAF (приложение не умеет Access/basic-auth). Найдено: якорь падает на `fantasyseries_unique_start` (`verify_fantasy_round.py:686` создаёт свою серию), `--workers 3` на 1 ГБ — причина `WORKER TIMEOUT`. TestFlight-загрузка (отложена на этапе 4) — обязательна для AC-6.1. Продуктовые решения «до этапа 7» (замороженный состав, ожидание сети ~0,7 с) — вне этапа 6. Sign-off пользователя.
+2026-10-09 — implement этапа 6, кодовая часть: якорь — серия стенда с тем же стартом уводится в сезон +10000 внутри откатываемой транзакции (`ASIDE_SEASON_SHIFT`, тест); гард `stand_config_conflict` на старте web (`wsgi.py`) и worker/beat (`worker_init`/`beat_init`) — пара флагов и база стенда (строка `ReplaySettings`) против env (4 теста); `setup_stadium_names` — свои `name_kk` 11 стадионов по `name_ru`, из `seed_mock` (4 теста); gunicorn `--workers 2 --timeout 60`. Найдено: прод-медиа подписывается на внутренний `seaweedfs:8333` и с устройства недостижимо — медиа стенда отдаёт nginx из `deploy/media/` (вне git) по `/media/`, ссылки — `QFL_MOCK_MEDIA_BASE_URL`; SeaweedFS для медиа стенда не используется (отступление от «медиа в бакет» плана). Мобилка: `QFL_CLIENT_KEY` → `X-QFL-Client` в Dio и `Image.network`/`precacheImage`. Рецепт — `deploy/README.md`, «Стенд закрытого теста на VPS». Прогоны: backend ruff/mypy чисто, pytest 1237 зелёные; `flutter analyze` 0, `flutter test` 727 (+1 skip). Дальше — VPS (user-side: WAF/Access, ключ, TestFlight).
+2026-10-09 — /stage-check этапа 6 (кодовая часть): pro-review — Request changes → после фикса чисто (🟠1 🟡3 ⚪1, `checks/pro-review-6.md`). 🟠 гард в worker/beat молча проглатывался `Signal.send` celery — теперь `SystemExit(1)`, проверено живым стартом (rc=1 с `mock`, `ready` с env стенда). 🟡 общий `_stand_flags()`, текст гарда для dev, идемпотентный `docker cp` форм. Скипы: figma-compare/figma-spec/devtools-verify — нет дизайн-источника и видимого UI; i18n-sweep, dead-code, deps-audit — нет признака. Этап остаётся `in-progress`: VPS и AC-6.1…6.4 — user-review.
+metrics: stage=6 checkers=pro-review skipped=figma-compare,devtools-verify,i18n-sweep,dead-code,deps-audit findings=5 dropped=0 iterations=1 fresh=no escalations=0 floor=0 diff=+405/-18
