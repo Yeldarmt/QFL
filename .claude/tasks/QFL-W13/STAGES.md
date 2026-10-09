@@ -110,16 +110,16 @@
 Переиспользовать: nginx-конфиг этапа 1 как основа; `Cache-Control: public, immutable` на
 `/static/` уже есть; `NUM_PROXIES` (`config/settings/base.py`).
 Критерии приёмки (переформулированы на kickoff — измеримые):
-- AC-1 [✅ локально — pro-review + implement; ⏳ live: user-side] WHEN запрос идёт через Cloudflare THEN в access-логе nginx — IP клиента (совпадает с
+- AC-1 [✅ локально — pro-review + implement; ✅ live 2026-10-09 на `qflkz.xyz` (QFL-closed-test, этап 5)] WHEN запрос идёт через Cloudflare THEN в access-логе nginx — IP клиента (совпадает с
   `curl ifconfig.me` с его машины), не IP Cloudflare; WHEN запрос идёт мимо Cloudflare с
   поддельным `CF-Connecting-IP` THEN логируется настоящий адрес отправителя. Локально —
   realip на подставных заголовках; `[live: user-side]` — через домен.
-- AC-2 [⏳ live: user-side — только на краю Cloudflare; рецепт проверен pro-review] WHEN `/static/…` запрашивается повторно THEN `cf-cache-status: HIT`; WHEN запрос к
+- AC-2 [✅ live 2026-10-09 на `qflkz.xyz` (QFL-closed-test, этап 5); рецепт проверен pro-review] WHEN `/static/…` запрашивается повторно THEN `cf-cache-status: HIT`; WHEN запрос к
   `/api/` THEN `cf-cache-status` не `HIT` (`DYNAMIC`/`BYPASS`) — приватный JSON не кешируется.
   `[live: user-side]`.
-- AC-3 [⏳ live: user-side — только на краю Cloudflare; рецепт проверен pro-review] WHEN цикл `curl` превышает порог правила rate limiting THEN Cloudflare отвечает `429`.
+- AC-3 [✅ live 2026-10-09 на `qflkz.xyz` (QFL-closed-test, этап 5); рецепт проверен pro-review] WHEN цикл `curl` превышает порог правила rate limiting THEN Cloudflare отвечает `429`.
   `[live: user-side]`.
-- AC-4 [✅ локально — pro-review + implement; ⏳ live: user-side] WHEN `https://<домен>/` THEN ответ без петли редиректов с валидным сертификатом
+- AC-4 [✅ локально — pro-review + implement; ✅ live 2026-10-09 на `qflkz.xyz` (QFL-closed-test, этап 5)] WHEN `https://<домен>/` THEN ответ без петли редиректов с валидным сертификатом
   (не `301` на самого себя); WHEN `http://` THEN редирект на `https://`. Локально — на
   самоподписанном сертификате вместо Origin CA; `[live: user-side]` — через домен.
 Домен: бесплатного стабильного варианта почти нет (Freenom закрыт) — кандидат `*.eu.org`

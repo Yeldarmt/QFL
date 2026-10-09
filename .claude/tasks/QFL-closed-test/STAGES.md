@@ -2,7 +2,7 @@
 Figma: нет (design_source: none)  Ветка: `feature/QFL-closed-test`  Контексты: backend | mobile | ops (VPS)
 Обновлено: 2026-10-08
 
-## Статус: этап 3 (VAR в админке) — pro-review пройден, ждёт user-review AC-3.4 и коммит; этапы 5–7 ждут eu.org
+## Статус: этап 5 (домен qflkz.xyz, Cloudflare) пройден вживую, ждёт коммит; следующий — kickoff этапа 4
 
 Вход: `FEATURE-MAP.md` (база `3d7e9ea`), память `closed-device-test-plan` (решения 2026-10-06/07).
 Сценарий теста: 3–4 тестера (Android + iOS) входят, собирают составы → тур 1 до конца → трансферы →
@@ -21,24 +21,11 @@ Figma: нет (design_source: none)  Ветка: `feature/QFL-closed-test`  Ко
 - [x] commit: `QFL-closed-test: стенд повтора туров 1–2 и ускоренное расписание` (e31e2bb)
 Полная запись: STAGES-ARCHIVE.md — «Этап 2: стенд под повтор и ускоренное расписание  `logic-only`  [status: done]»
 
-### Этап 3: отмена события по VAR в админке  `logic-only`  [status: user-review]
-Что есть: `MatchEvent.is_voided/voided_reason`, очки/счёт/пуши его уважают; выставить флаг нечем — ни
-ingest, ни админки `MatchEvent` нет; `apply_match_details` событий не удаляет и `is_voided` не трогает.
-Что сделать: админка `MatchEvent` (только чтение источниковых полей) с действиями «отменить по VAR» (с
-причиной) и «снять отмену»; логика — функцией в `apps/matches/` (не во вьюхе), после — пересчёт затронутых
-туров; счёт матча после отмены — решение kickoff (табло источника vs счёт из событий).
-Переиспользовать: `recalculate_round`, `round_points_corrected`, `is_voided` в сериализаторе и клиенте.
+### Этап 3: отмена события по VAR в админке  `logic-only`  [status: done]
 Решения: 2026-10-07 — пользователь выбрал admin-action (не сценарий в проигрывателе и не снятие пункта).
 Решения (kickoff 2026-10-08): счёт матча — табло источника, не трогаем (в сезоне источник правит табло сам, вычет у нас дал бы двойной; на стенде тестер видит зачёркнутый гол при прежнем счёте); отмена — правкой события в админке (редактируемы только флаг и причина, причина обязательна) + действие «снять отмену», после сохранения сразу пересчёт затронутого тура и `notify_recalculated_rounds` (как корректировки), а не ждать beat; событие зафиксированного тура отменять можно — с предупреждением «очки тура зафиксированы, правьте корректировкой» (`AC-3.6`); `AC-3.5` — сначала тест: таблицы лиг уже дают 0 (`leagues.py:243`), а строку итога за тур `_write_scores` стирает (`recalculation.py:326`) — команде с замороженным составом пишется нулевая строка итога.
-Критерии приёмки:
-- `AC-3.1` WHEN администратор отменяет гол с ассистом с причиной THEN `is_voided=True`, `voided_reason` записан, тур пересчитан сразу, итог команды падает ровно на стоимость гола и ассиста; пуш `round_points_corrected` уходит, если итог тура уже разослан (`provisional`), в идущем туре — без пуша — [verify: pro-review] ✅ pro-review
-- `AC-3.2` WHEN отмену снимают THEN итоги команд равны итогам до отмены, `voided_reason` очищен; в `provisional`-туре — пуш о поправке — [verify: pro-review] ✅ pro-review
-- `AC-3.3` WHEN повторный проход ingest/проигрывателя по тому же событию THEN отмена не слетает — [verify: pro-review] ✅ pro-review
-- `AC-3.4` WHEN отменённый гол открыт в приложении THEN он показан отменённым — [verify: user-review] ⏳ user-review
-- `AC-3.5` WHEN у команды в туре ни один игрок не вышел на поле THEN она в общей таблице и мини-лигах с 0 очков на последнем месте, а не выпадает; у неё есть строка `FantasyRoundScore` тура с `total=0` (минус штраф трансферов, если был) и последним местом тура (найдено на прогоне AC-2.5) — [verify: pro-review] ✅ pro-review
-- `AC-3.6` WHEN отменяют событие матча зафиксированного (`final`) тура THEN отмена записывается, очки тура не меняются, админка показывает предупреждение «очки тура зафиксированы — правьте корректировкой» — [verify: pro-review] ✅ pro-review
-Пайплайн: kickoff · implement · pro-review · user-review · commit (дизайн-чекеры skip)
-- [ ] commit: `QFL-closed-test: отмена события матча по VAR из админки`
+- [x] commit: `QFL-closed-test: отмена события матча по VAR из админки` (a3bb4be)
+Полная запись: STAGES-ARCHIVE.md — «Этап 3: отмена события по VAR в админке  `logic-only`  [status: done]»
 
 ### Этап 3a: мобильные правки до тестеров — поле состава, переходы из пушей, шапка матча, канал уведомлений  [status: done]
 Решения: 2026-10-08 — чинить до тестеров (этап 7), отдельным этапом; расширен до всех мобильных дефектов прогона.
@@ -66,15 +53,19 @@ Sentry, окружение) для Android и iOS; Firebase-приложение
 Пайплайн: kickoff · implement · pro-review · i18n-sweep · deps-audit · user-review (симулятор/устройство, локальный бэкенд) · commit
 - [ ] commit: `QFL-closed-test: вход через Apple и Telegram на iOS, бета-сборка`
 
-### Этап 5: домен и живая проверка Cloudflare (AC-1…AC-4 этапа 2 W13)  ops  [status: blocked — домен eu.org]
+### Этап 5: домен и живая проверка Cloudflare (AC-1…AC-4 этапа 2 W13)  ops  `logic-only`  [status: done]
 Что есть: заявка `qflkz.eu.org` в очереди с 2026-10-06, зона в Cloudflare; nginx под Origin CA; рецепт
 проверки — `deploy/README.md` «Cloudflare (этап 2)».
 Что сделать: делегирование, сертификат Origin CA, nginx на новом конфиге, firewall; AC W13: реальный IP,
 кеш `/static/`, 429, TLS без петли.
 Решения: 2026-10-07 — HTTPS для устройств ждёт eu.org (без sslip.io и без cleartext-исключений).
+2026-10-09 (kickoff) — домен `qflkz.xyz` (корень, без поддомена; eu.org — запасной); на VPS на этом этапе `main`,
+ветка задачи с `providers/0001` — на этапе 6 одним переходом; IP эфемерный, не резервируем — шаг сверки A-записи в
+README; `web` после этапа остаётся поднятым; этап 5 идёт раньше этапа 4.
 Критерии приёмки:
-- `AC-5.1` WHEN `curl https://<домен>/api/v1/` THEN 200 через Cloudflare, http → https без петли — [verify: user-review]
-- `AC-5.2` WHEN AC-1…AC-4 этапа 2 W13 по рецепту README THEN все проходят — [verify: user-review]
+- `AC-5.1` WHEN `curl https://qflkz.xyz/api/v1/` THEN 200 через Cloudflare, http → https без петли — [verify: user-review] ✅ user-review
+- `AC-5.2` WHEN AC-1…AC-4 этапа 2 W13 по рецепту README на `qflkz.xyz` THEN все проходят — [verify: user-review] ✅ user-review
+- `AC-5.3` WHEN после firewall (шаг 7 README) `curl -k https://35.223.106.155/` с машины пользователя THEN таймаут — 443 открыт только Cloudflare — [verify: user-review] ✅ user-review
 Пайплайн: kickoff · implement (ops) · user-review · commit (журнал + README)
 
 ### Этап 6: стенд на VPS и сухой прогон тура  ops  [status: todo — после этапа 5]
@@ -148,8 +139,7 @@ git и вне бакета SeaweedFS; бэкапы и мониторинг за�
 | Сверка очков (якорь + мониторинг) | 2, 6, 7 | готово (W13-anchor) | `backend/scripts/verify_fantasy_round.py` |
 
 ## ⚠ Ожидают подтверждения пользователя
-- Этап 3: после отмены гола по VAR табло матча прежнее (счёт источника), гол в ленте зачёркнут, в статистике матча голы без отменённого — видно на экране матча с отменённым голом (стенд, user-review AC-3.4).
-- Этап 3: команда с составом, у которой в туре никто не вышел, теперь в итогах тура с 0 и последним местом (раньше строки не было) — видно в «Тур қорытындысы» и месте за тур у ботов стенда 1–2.
+—
 
 ## TODO от пользователя
 - 2026-10-08, прогон AC-2.5 — поле состава (`mobile/lib/features/fantasy/widgets/squad_field.dart`, имя `maxLines: 2` ~:926):
@@ -216,6 +206,10 @@ git и вне бакета SeaweedFS; бэкапы и мониторинг за�
   клиент падает на русское имя. Проверить источник (`seed_mock`/фикстура, ingest справочника) и заполнить `name_kk`
   до этапа 7 — тексты не с внешних сайтов, а собственные названия (CLAUDE.md). Код этапа 3a не трогает.
 
+- 2026-10-09, этап 5 — gunicorn `web` на VPS дважды `WORKER TIMEOUT` → `SIGKILL` (04:48 под `collectstatic`, 04:56 —
+  отдал клиенту `502`): воркер ушёл в своп дольше 30 с. AC этапа 5 не ломает (воркер поднимается за 5–10 с), но в день тура
+  — обрывы. → этап 6, сухой прогон AC-6.2: память `web`, число воркеров/таймаут gunicorn, своп.
+
 ## Не включено в план
 - Этап 5 W13 «Живой тур на боевых данных» — требует реальный ingest с kffleague.kz (403), уходит в W14.
 - Боевой SMS-провайдер — отдельный тикет (§12).
@@ -259,3 +253,8 @@ metrics: stage=3a checkers=pro-review,i18n-sweep,dead-code skipped=figma-compare
 2026-10-08 — этап 3 реализован: `apps/matches/var.py` (`void_event`/`restore_event`: флаг под блокировкой, пересчёт туров матча сразу, пуш о поправке после коммита через `notify_recalculated_rounds`, `final`-туры — в `frozen` с предупреждением), `apps/matches/admin.py` (поля источника заперты, причина обязательна, действие «Снять отмену по VAR», без добавления/удаления); `recalculation.PLAYED_STATUSES` — нулевая строка итога у команды с составом в сыгранном туре, то же основание в `_groundless`. Тесты: `tests/test_matches_var.py` (AC-3.1/3.2/3.5/3.6 + админка), AC-3.3 — `test_ingest_mappers.py::test_repeated_pass_keeps_the_var_void`; тест тех. поражения переведён на строку с нулём. ruff/mypy чисто, pytest 1225 зелёные (тесты — с `QFL_DATA_PROVIDER=mock`: контейнер поднят с env стенда). Риск для user-review: якорь `verify_fantasy_round` теперь видит строки с нулём у ботов стенда — перепрогнать на стенде.
 2026-10-08 — /stage-check этапа 3: pro-review — Approve with comments (🟠1 ⚪1, отброшено 6 при его перепроверке; `checks/pro-review-3.md`). 🟠 починен: аудит `fantasy_audit.match_problems` слал бы ложный MATCH_INCOMPLETE на каждую VAR-отмену (табло не трогаем) — теперь табло сверяется со счётом и без отменённых, и со всеми голами (`test_var_void_with_the_source_score_unchanged_is_not_an_alert`). ⚪ не чинится: `final`-туры, посчитанные до этапа, нулевых строк не имеют (на стенде их нет). ruff/mypy чисто, pytest 1226 зелёные. Скипы: figma-compare/figma-spec/devtools-verify — logic-only; dead-code, i18n-sweep, deps-audit — нет признака.
 metrics: stage=3 checkers=pro-review skipped=figma-compare,devtools-verify,dead-code,i18n-sweep,deps-audit findings=2 dropped=0 iterations=1 fresh=no escalations=0 floor=0 diff=+581/-14
+2026-10-08 — пользователь подтвердил оба видимых изменения этапа 3: табло источника после VAR-отмены и строка итога тура с 0 у команды без вышедших игроков. Блок «Ожидают подтверждения» пуст.
+2026-10-08 — user-review этапа 3 на локальном стенде (эмулятор, команда Alash): тур 1 временно `final` → `provisional`; отмена гола 718 (Свиридов 16′ + Илич) из формы админки — гол зачёркнут с «VAR жойды», табло 1:1, статистика голов 1:0, итог Alash 59 → 63 (−4 гол, +4 +4 сухой матч защитникам Окжетпеса), пуш «Жаңа нәтиже: 63» доставлен; снятие отмены — 59, пуш `…total:59` отправлен; тур возвращён в `final`. Боты 1–2 получили строку итога 0, место 83 из 86 (AC-3.5 на живых данных). AC-3.1 уточнён: «ровно на стоимость гола и ассиста» — для очков автора и ассистента, итог состава включает сухой матч соперника. Этап закрыт.
+2026-10-09 — kickoff этапа 5: блокер снят — `qflkz.xyz` делегирован на Cloudflare, зона Active (до настройки: https → 521, http → 502, origin на старом nginx). Решения приняты по рекомендации kickoff («начинай»): корень домена, `main` на VPS до этапа 6, эфемерный IP со сверкой A-записи, `web` остаётся поднятым, этап 5 раньше 4. Добавлен AC-5.3 (прямой 443 закрыт) — без него firewall ничем не подтверждён.
+2026-10-09 — этап 5, ход: VPS переведён на `main` (`3d7e9ea`), Origin CA в `deploy/certs/`, `DJANGO_ALLOWED_HOSTS=qflkz.xyz` (был мёртвый `34.63.65.104`), `deploy/secrets/` создан пустым; `web`+`nginx` пересозданы; `/admin/` давал 500 — на стенде ни разу не гоняли `collectstatic` (163 файла), после — 200. Cloudflare: Full → Full (strict), Always Use HTTPS. Пройдено: AC-5.1 (`/api/v1/` 200), W13 AC-4 (без петли, http → 301 https), W13 AC-1 (в логе nginx IP клиента = `cdn-cgi/trace`, поддельный `CF-Connecting-IP` мимо CF игнорирован).
+2026-10-09 — этап 5 пройден вживую (user-review): Cloudflare — Cache Rules `static` (Edge TTL по заголовку, без него bypass — чтобы край не держал 404 до следующего `collectstatic`) и `api-bypass`, rate limiting `api-flood` 100/10 с → Block 10 с; firewall GCP — `qfl-allow-cloudflare-https` (443 только Cloudflare, тег `qfl-origin`), теги `http-server`/`https-server` сняты. W13 AC-2: MISS → HIT, API `DYNAMIC`; AC-3: с VPS 100×404 / 100×429, блок снят через 20 с (с Mac 199/1 — два внешних адреса делят счёт по IP); AC-5.3: прямой 443 → таймаут, через CF 200. Сверх скоупа по просьбе пользователя: SSH только из IAP (`qfl-allow-iap-ssh`), `default-allow-ssh`/`default-allow-rdp` удалены, вход через IAP проверен до и после. `deploy/README.md` — уточнения рецепта по живому прогону; W13 AC-1…4 отмечены ✅ live.

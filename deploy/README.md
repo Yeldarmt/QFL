@@ -198,26 +198,38 @@ make deploy-collectstatic
 
 Решения kickoff этапа 2: SSL «Full (strict)» с сертификатом Cloudflare Origin CA на nginx;
 сервер принимает 443 только от Cloudflare; без Under Attack Mode и Bot Fight Mode на `/api/`.
-Поддоменов нет — один домен.
+Поддоменов нет — один домен. Тестовый стенд — `qflkz.xyz` (QFL-closed-test, этап 5; живая проверка
+всех шагов ниже — 2026-10-09).
 
 1. **Домен в Cloudflare.** Добавить сайт на бесплатном плане, у регистратора сменить NS на
    выданные Cloudflare (вступает в силу от минут до суток). Бесплатный вариант без оплаты —
    `*.eu.org` (ручная модерация заявки, дни–недели); Freenom (`.tk`/`.ml`) закрыт.
 2. **DNS.** Запись `A` `@` → IP сервера, **Proxied** (оранжевое облако). Без «облака» трафик
-   идёт мимо Cloudflare, и ничего ниже не работает.
+   идёт мимо Cloudflare, и ничего ниже не работает. Внешний IP тестовой GCP-машины эфемерный:
+   после Stop → Start он меняется, и запись надо поправить руками — сверять с
+   `gcloud compute instances list --project=qfl-infra`. Старый адрес уходит другому клиенту
+   GCP: домен молча начинает отдавать чужой сервер.
 3. **Сертификат.** SSL/TLS → Origin Server → Create Certificate (RSA, домен и `*.домен`,
    15 лет). Сертификат → `deploy/certs/origin.pem`, ключ → `deploy/certs/origin.key`
-   (`chmod 600`). Ключ показывается один раз — потерян, значит выпустить новый.
-4. **Режим SSL.** SSL/TLS → Overview → **Full (strict)**. Не «Flexible»: в нём Cloudflare
+   (`chmod 600`). Ключ показывается один раз — потерян, значит выпустить новый. С машины
+   разработчика на VPS — `gcloud compute scp … --tunnel-through-iap`. Затем пересоздать nginx
+   (`up -d --no-deps --no-build nginx`) и, если менялся `.env.prod`, `web`.
+4. **Режим SSL.** SSL/TLS → Overview → **Full (strict)** — именно его, не «Automatic SSL/TLS»
+   (тот выбирает режим сам и на свежей зоне стоял на «Full» без проверки сертификата). Не «Flexible»: в нём Cloudflare
    ходит на сервер по HTTP, nginx отвечает 301 на https, Cloudflare снова идёт по HTTP —
    петля редиректов. Edge Certificates → **Always Use HTTPS** — вкл.
-5. **Кеш.** Caching → Cache Rules, два правила:
+5. **Кеш.** Caching → Cache Rules → Create rule → **Cache Rules** (не Cache Response Rules —
+   те решают по ответу, а здесь нужен путь запроса), два правила:
    - `starts_with(http.request.uri.path, "/static/")` → Eligible for cache, Edge TTL —
-     «Use cache-control header» (nginx отдаёт `public, immutable`, 30 дней).
+     «Use cache-control header if present, **bypass cache if not**» (nginx отдаёт
+     `public, immutable`, 30 дней). Не вариант «…cache with Cloudflare's default TTL»:
+     `add_header` без `always` на `404` заголовка не ставит, и край закешировал бы 404 файла,
+     который появится следующим `collectstatic`.
    - `starts_with(http.request.uri.path, "/api/")` → **Bypass cache**. JSON и так не
      кешируется по умолчанию, но правило делает это явным: закешированный приватный ответ —
      это утечка данных одного пользователя другим.
-6. **Защита от всплесков.** Security → WAF → Rate limiting rules (на бесплатном плане — одно
+6. **Защита от всплесков.** Security → Security rules → Create rule → Rate limiting rule (в
+   старом дашборде — Security → WAF → Rate limiting rules; на бесплатном плане — одно
    правило, окно 10 с; если дашборд предлагает иначе — следовать дашборду):
    - выражение `starts_with(http.request.uri.path, "/api/")`, считать по IP;
    - порог **100 запросов за 10 секунд**, действие Block (Cloudflare отвечает `429`), 10 с.
@@ -245,8 +257,22 @@ make deploy-collectstatic
    ```
    На обычном VPS — фаервол панели провайдера. `ufw` для этого **не годится**: опубликованные
    порты Docker обходят его правила (цепочка `DOCKER` идёт раньше) — если только через ОС, то
-   правилами в цепочке `DOCKER-USER`. SSH через IAP (`35.235.240.0/20`, порт 22) правило не
-   трогает.
+   правилами в цепочке `DOCKER-USER`.
+
+   Порт 80 после снятия `http-server` закрыт для всех, и это не поломка: в Full (strict)
+   Cloudflare ходит на сервер только по 443, редирект http → https делает край (Always Use HTTPS).
+8. **SSH только через IAP.** Дефолтные правила сети GCP открывают 22 (`default-allow-ssh`) и
+   3389 (`default-allow-rdp`) всему интернету. Сначала узкое правило, проверка входа — потом
+   удаление широких:
+   ```bash
+   gcloud compute firewall-rules create qfl-allow-iap-ssh --project=qfl-infra \
+     --network=default --direction=INGRESS --action=ALLOW --rules=tcp:22 \
+     --source-ranges=35.235.240.0/20
+   gcloud compute ssh <vm> --zone=<zone> --project=qfl-infra --tunnel-through-iap --command='echo ssh-ok'
+   gcloud compute firewall-rules delete default-allow-ssh default-allow-rdp --project=qfl-infra --quiet
+   ```
+   Кнопка SSH в веб-консоли GCP после этого может не заходить; аварийный вход — serial console,
+   firewall её не касается.
 
 **HSTS.** `config/settings/prod.py` шлёт HSTS на год с `includeSubDomains` и `preload`.
 Браузер, раз открыв домен, год не пустит ни его, ни любой поддомен по HTTP — на домен с
@@ -262,9 +288,11 @@ curl -sI http://<домен>/ | grep -i '^location'           # https://<дом�
 
 # AC-1. Реальный IP: со своей машины запрос по IPv4 (`-4` — чтобы сверять адрес того же
 # семейства, что увидит Cloudflare), затем на сервере логи nginx (`make deploy-logs` — это web):
-curl -4 -s -o /dev/null https://<домен>/admin/login/ && curl -4 -s ifconfig.me; echo
-docker compose --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml logs nginx | tail -3
-# Первое поле последней строки — тот же адрес, что напечатал ifconfig.me, не 104.x/172.6x.
+curl -4 -s -o /dev/null https://<домен>/admin/login/; curl -4 -s https://<домен>/cdn-cgi/trace | grep ^ip=
+docker compose --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml logs nginx | grep admin/login | tail -1
+# Первое поле — тот же адрес, что `ip=` из trace (так клиента видит сам Cloudflare), не 104.x/172.6x.
+# Не сверять с ifconfig.me: за VPN/двумя каналами у машины разные внешние адреса на разные
+# соединения (на прогоне 2026-10-09 — два адреса вперемешку), и сравнение врёт.
 # Подмена мимо Cloudflare — ДО шага 7, пока прямой доступ на 443 открыт:
 curl -4 -skI --resolve <домен>:443:<IP сервера> -H "CF-Connecting-IP: 6.6.6.6" https://<домен>/admin/login/
 # В логе nginx — ваш настоящий IP, не 6.6.6.6. ПОСЛЕ шага 7 тот же запрос должен повиснуть по
@@ -274,13 +302,19 @@ curl -4 -skI --resolve <домен>:443:<IP сервера> -H "CF-Connecting-IP
 # (`-I`): на HEAD Cloudflare объект в кеш кладёт не всегда, и HIT может не появиться вовсе.
 for i in 1 2; do curl -s -o /dev/null -D - https://<домен>/static/admin/css/base.css | grep -i cf-cache-status; done
 # Ожидается: MISS (или EXPIRED), затем HIT.
-curl -s -o /dev/null -D - https://<домен>/api/v1/config/ | grep -i cf-cache-status   # BYPASS/DYNAMIC
+curl -s -o /dev/null -D - https://<домен>/api/v1/config/ | grep -i cf-cache-status   # DYNAMIC (с правилом Bypass — тоже DYNAMIC)
 
 # AC-3. Rate limiting: 200 запросов параллельно (уложиться в окно 10 с) — часть должна
 # получить 429. Путь нарочно несуществующий: Django отвечает 404 ещё до DRF, и 429 здесь
 # может прийти только от Cloudflare, а не от троттлинга приложения (`anon` 120/min).
-seq 200 | xargs -P 20 -I{} curl -s -o /dev/null -w "%{http_code}\n" https://<домен>/api/v1/rl-check/ | sort | uniq -c
-# Ожидается: сколько-то 404 и сколько-то 429. Через 10–20 с снова 404.
+# Гнать с ОДНОГО внешнего адреса — правило считает по IP. Проще всего с самого сервера (у него
+# один IP, запрос всё равно идёт через Cloudflare); с машины за VPN счёт делится между адресами,
+# и до порога не доходит ни один (2026-10-09: с Mac 199×404 / 1×429, с VPS ровно 100 / 100):
+seq 200 | xargs -P 20 -I{} curl -4 -s -o /dev/null -w "%{http_code}\n" https://<домен>/api/v1/rl-check/ | sort | uniq -c
+# Ожидается: около 100 × 404 и остальные 429. Через 10–20 с снова 404.
+
+# AC-5.3 (QFL-closed-test). После шага 7 прямой 443 закрыт — с любой машины, кроме Cloudflare:
+curl -k -m 10 -s -o /dev/null -w "direct: %{http_code}\n" https://<IP сервера>/   # direct: 000 (таймаут)
 ```
 
 ## Бэкапы Postgres (этап 3)
