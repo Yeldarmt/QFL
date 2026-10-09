@@ -2,7 +2,7 @@
 Figma: нет (design_source: none)  Ветка: `feature/QFL-closed-test`  Контексты: backend | mobile | ops (VPS)
 Обновлено: 2026-10-08
 
-## Статус: этап 4 — чекеры пройдены, ждёт коммит; затем user-review на iPhone (AC-4.1, 4.2, 4.6) после настройки аккаунта друга
+## Статус: этап 4 done (user-review 2026-10-09), ждёт догоняющий коммит; следующий — kickoff этапа 6
 
 Вход: `FEATURE-MAP.md` (база `3d7e9ea`), память `closed-device-test-plan` (решения 2026-10-06/07).
 Сценарий теста: 3–4 тестера (Android + iOS) входят, собирают составы → тур 1 до конца → трансферы →
@@ -33,53 +33,15 @@ Figma: нет (design_source: none)  Ветка: `feature/QFL-closed-test`  Ко
 - [ ] commit: `QFL-closed-test: мобильные правки до тестеров — поле, переходы из пушей, шапка матча, каналы уведомлений`
 Полная запись: STAGES-ARCHIVE.md — «Этап 3a: мобильные правки до тестеров — поле состава, переходы из пушей, шапка матча, канал уведомлений  [status: done]»
 
-### Этап 4: вход на iOS через Apple и Telegram, бета-сборка  [status: in-progress]
-Что есть: на iOS только вход по телефону; кнопки Apple, пакета и entitlement нет (`sign_in_screen.dart:27`);
-бэкенд `auth/apple/` готов, а поля `apple_sign_in_enabled` в `/config/` НЕТ (kickoff 2026-10-09: в
-`api_views.py:87` только `telegram_sign_in_platforms`) — добавить в этом этапе, `make schema` + `make gen-api`; кнопка Telegram гейтится `QFL_TELEGRAM_PLATFORMS`
-(`config_provider.dart:120`), схема `qfl://` в iOS `Info.plist:51` есть; `kz.qfl.qfl`, `DEVELOPMENT_TEAM` не задан.
-Что сделать: кнопка Sign in with Apple по `apple_sign_in_enabled` (пакет — проверить дату релиза, §11),
-entitlement `com.apple.developer.applesignin`; бета-конфигурация iOS `kz.qfl.qfl.beta` с Team ID друга, не
-ломая `kz.qfl.qfl`; Telegram на iOS — регистрация платформы в BotFather (bundle ID + Team ID),
-`QFL_TELEGRAM_PLATFORMS=android,ios`, проверка возврата на устройстве; рецепт сборки (dart-define: API,
-Sentry, окружение) для Android и iOS; Firebase-приложение и APNs-ключ под beta-ID (конфиги вне git).
+### Этап 4: вход на iOS через Apple и Telegram, бета-сборка  [status: done]
 Решения: 2026-10-07 — на iOS оба входа, Apple и Telegram, на Team ID друга; тестовые SMS-коды не основной путь.
-2026-10-09 kickoff — раздача iOS: TestFlight, внутренние тестеры (пользователи App Store Connect у друга, без Beta Review);
-бета-ID: `#include? "Beta.local.xcconfig"` в `ios/Flutter/{Debug,Release}.xcconfig`, сам файл в `.gitignore`
-(bundle ID `.beta` + `DEVELOPMENT_TEAM`), в git — `Beta.local.xcconfig.example`; без flavors. Apple — пакет
-`sign_in_with_apple` (дата релиза через docs-lookup до кода), за интерфейсом `AppleAuth` по образцу `TelegramAuth`.
-Порядок кнопок: телефон сверху (решение W12 — основной способ в РК, `sign_in_screen.dart` `_ExternalSignIn`), под «немесе» Apple → Telegram (App Store 4.8 — Apple не менее заметен, чем другие сторонние; уточнено при implement 2026-10-09 вместо «Apple выше телефона» с kickoff). Копия кнопки (предложение, не из источника):
-«Apple арқылы кіру» / «Войти через Apple» / «Sign in with Apple». Telegram на iOS — custom scheme `qfl://telegram-login`
-(Option B `telegram_login`), код не меняется. Рецепт сборки — `deploy/README.md`. user-review — свой iPhone + Telegram.
-`aps-environment` (W7 final-security minor 6) — в этап: значение через xcconfig (`production` для беты), проверка `codesign`.
-Universal Links / App Links — НЕ в этап: AASA на временный Team ID и beta-ID выбрасывается при переезде на аккаунт заказчика (W14).
-Критерии приёмки:
-- `AC-4.1` WHEN `apple_sign_in_enabled=false` THEN кнопки Apple нет; WHEN `true` на iOS THEN кнопка есть, вход создаёт сессию; WHEN `true` на Android THEN кнопки нет — [verify: user-review + widget-тест] — widget-тесты ✅ (`sign_in_apple_test.dart`), ⏳ user-review на iPhone
-- `AC-4.2` WHEN `QFL_TELEGRAM_PLATFORMS` содержит `ios` THEN на iPhone есть кнопка Telegram, вход и возврат в приложение работают — [verify: user-review] — ⏳ user-review на iPhone
-- `AC-4.3` WHEN бета-сборка iOS THEN bundle ID `kz.qfl.qfl.beta`, основная конфигурация по-прежнему `kz.qfl.qfl`, Team ID в репозиторий не попал — [verify: pro-review] — ✅ pro-review (`$(QFL_BUNDLE_ID)`, `git grep DEVELOPMENT_TEAM` пусто)
-- `AC-4.4` WHEN строки кнопки и ошибок THEN только в ARB, три локали — [verify: i18n-sweep] — ✅ i18n-sweep (499 ключей ×3, разность пуста)
-- `AC-4.5` WHEN `flutter analyze` / `flutter test` THEN 0 issues, тесты ≥ baseline 705 — [verify: pro-review] — ✅ analyze 0, test 727 (+1 skip)
-- `AC-4.6` WHEN пуш на бета-сборку iOS THEN доходит (APNs под Team ID друга); `codesign -d --entitlements` сборки из TestFlight-экспорта даёт `aps-environment=production`, Debug — `development` — [live: user-side] — статика ✅ pro-review, ⏳ пуш и `codesign` на TestFlight-сборке
-- `AC-4.7` WHEN вход через Apple отменён человеком THEN ошибки нет, экран входа на месте; WHEN SDK или `auth/apple/` вернули отказ THEN текст ошибки из ARB, вход по номеру доступен — [verify: widget-тест + pro-review] — ✅
-- `AC-4.8` WHEN `GET /config/` THEN есть `apple_sign_in_enabled == bool(QFL_APPLE_CLIENT_IDS)`, схема и Dart-клиент перегенерированы в этапе, `make lint/type/test` чисто — [verify: pro-review] — ✅ ruff/format/mypy 0, тесты /config/ 159 ✅ (1 падение `test_dev_access` — env контейнера стенда, падает и на чистом HEAD)
-Пайплайн: ~~kickoff~~ · ~~implement~~ · ~~pro-review~~ · ~~i18n-sweep~~ · ~~deps-audit~~ · ~~dead-code~~ · user-review (свой iPhone, локальный бэкенд/стенд) · commit
-- [x] kickoff: 2026-10-09
-- [ ] commit: `QFL-closed-test: вход через Apple и Telegram на iOS, бета-сборка`
+- `AC-4.6` WHEN пуш на бета-сборку iOS THEN доходит (APNs под Team ID друга); `codesign -d --entitlements` сборки из TestFlight-экспорта даёт `aps-environment=production`, Debug — `development` — [live: user-side] — статика ✅ pro-review, `codesign` TestFlight-ipa ✅ `production`, пуш на Debug-сборку iPhone ✅; пуш на установленной TestFlight-сборке → AC-6.1 (решение пользователя 2026-10-09)
+- [x] commit: `e290970` `QFL-closed-test: вход через Apple и Telegram на iOS, бета-сборка` + догоняющий — выбор плиста Firebase по bundle ID, `TEST-PLAN.md`
+Полная запись: STAGES-ARCHIVE.md — «Этап 4: вход на iOS через Apple и Telegram, бета-сборка  [status: done]»
 
 ### Этап 5: домен и живая проверка Cloudflare (AC-1…AC-4 этапа 2 W13)  ops  `logic-only`  [status: done]
-Что есть: заявка `qflkz.eu.org` в очереди с 2026-10-06, зона в Cloudflare; nginx под Origin CA; рецепт
-проверки — `deploy/README.md` «Cloudflare (этап 2)».
-Что сделать: делегирование, сертификат Origin CA, nginx на новом конфиге, firewall; AC W13: реальный IP,
-кеш `/static/`, 429, TLS без петли.
 Решения: 2026-10-07 — HTTPS для устройств ждёт eu.org (без sslip.io и без cleartext-исключений).
-2026-10-09 (kickoff) — домен `qflkz.xyz` (корень, без поддомена; eu.org — запасной); на VPS на этом этапе `main`,
-ветка задачи с `providers/0001` — на этапе 6 одним переходом; IP эфемерный, не резервируем — шаг сверки A-записи в
-README; `web` после этапа остаётся поднятым; этап 5 идёт раньше этапа 4.
-Критерии приёмки:
-- `AC-5.1` WHEN `curl https://qflkz.xyz/api/v1/` THEN 200 через Cloudflare, http → https без петли — [verify: user-review] ✅ user-review
-- `AC-5.2` WHEN AC-1…AC-4 этапа 2 W13 по рецепту README на `qflkz.xyz` THEN все проходят — [verify: user-review] ✅ user-review
-- `AC-5.3` WHEN после firewall (шаг 7 README) `curl -k https://35.223.106.155/` с машины пользователя THEN таймаут — 443 открыт только Cloudflare — [verify: user-review] ✅ user-review
-Пайплайн: kickoff · implement (ops) · user-review · commit (журнал + README)
+Полная запись: STAGES-ARCHIVE.md — «Этап 5: домен и живая проверка Cloudflare (AC-1…AC-4 этапа 2 W13)  ops  `logic-only`  [status: done]»
 
 ### Этап 6: стенд на VPS и сухой прогон тура  ops  [status: todo — после этапа 5]
 Что есть: стек W13 на e2-micro 1 ГБ, `web` остановлен, `manage.py` — `--skip-checks`; медиа стенда вне
@@ -90,7 +52,7 @@ git и вне бакета SeaweedFS; бэкапы и мониторинг за�
 (`setup_replay_stand` формы не раскладывает — на чистой базе поле в цветных блоках, найдено на прогоне AC-2.5); бэкап перед
 стартом; сухой прогон тура 1 ×N без тестеров — память, своп, задержка очереди; сборки этапа 4 с адресом домена.
 Критерии приёмки:
-- `AC-6.1` WHEN устройство открывает бета-сборку THEN API отвечает по домену, вход Apple/Telegram проходит — [live: user-side]
+- `AC-6.1` WHEN устройство открывает бета-сборку из TestFlight THEN API отвечает по домену, вход Apple/Telegram проходит, пуш доходит (боевой APNs — хвост AC-4.6) — [live: user-side]
 - `AC-6.2` WHEN сухой прогон тура 1 THEN нет OOM/рестартов контейнеров, алерта задержки очереди нет, очки = якорю — [verify: user-review]
 - `AC-6.3` WHEN бэкап перед стартом THEN `deploy-backup-verify` OK — [verify: user-review]
 - `AC-6.4` WHEN стенд с медиа THEN он не публичен (доступ только тестерам) — [verify: user-review]
@@ -118,7 +80,7 @@ git и вне бакета SeaweedFS; бэкапы и мониторинг за�
 - [ ] deps-audit
 - [ ] coverage: каждый `AC-*` закрыт верификатором или `[live: user-side]`
 - [ ] task-converge
-- [ ] test-plan: `TEST-PLAN.md` — рецепт стенда повтора, сборок, прогона
+- [ ] test-plan: `TEST-PLAN.md` — рецепт стенда повтора, сборок, прогона (раздел этапа 4 — проверка iOS на устройстве — заведён 2026-10-09)
 - [ ] confirmations: блок «Ожидают подтверждения» пуст
 - [ ] wrapup: `PR.md`; пуш и PR — вручную пользователем
 
@@ -292,3 +254,11 @@ iOS-симулятор и APK debug зелёные, backend ruff/mypy чисто
 dead-code 6 minor — устаревшие «Team ID нет» в комментариях (base.py, api_views.py, test_accounts_telegram.py, app_config.dart,
 Info.plist) — починены. Для user-review: казахские глифы в надписи кнопки Apple (шрифт SF Pro Text плагина). Отчёты — `checks/*-4.md`.
 metrics: stage=4 checkers=pro-review,i18n-sweep,deps-audit,dead-code skipped=figma-compare,devtools-verify findings=12 dropped=0 iterations=1 fresh=no escalations=0 floor=0 diff=+795/-95
+2026-10-09 — user-review этапа 4, подготовка: плист Firebase выбирается по bundle ID фазой «Select Firebase Plist»
+(`ios/scripts/select_firebase_plist.sh`, проверено: `kz.qfl.qfl` → основной, `.beta` → `GoogleService-Info-dev.plist`, нет
+совпадения → сборка падает); правки Xcode в pbxproj/схеме/Info.plist откатаны, бета — в `Beta.local.xcconfig`. TestFlight-ipa
+собрана и проверена (`kz.qfl.qfl.beta`, плист беты, `aps-environment=production` — часть AC-4.6 ✅); загрузка в TestFlight
+отложена пользователем — проверка идёт Debug-сборкой на iPhone через туннель к локальному бэкенду. Не закоммичено.
+2026-10-09 — user-review этапа 4 на iPhone (Debug, туннель к локальному бэкенду, `TEST-PLAN.md`): AC-4.1 ✅ (глифы kk в норме,
+Face ID → user с `apple_sub`, выключение флагом), AC-4.7 ✅ отмена, AC-4.2 ✅ (приложение Telegram → возврат), AC-4.6 ✅ пуш на Debug и
+`production` в ipa; пуш на TestFlight-сборке — в AC-6.1 (решение пользователя: TestFlight отложен до стенда). Этап → done.

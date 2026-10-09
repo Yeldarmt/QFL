@@ -72,5 +72,6 @@ build/openapi.normalized.yaml
 
 android/app/google-services.json
 ios/Runner/GoogleService-Info.plist
+ios/Runner/GoogleService-Info-dev.plist
 # Бета-сборка на чужом Team ID (QFL-closed-test): bundle ID и команда — только локально.
 ios/Flutter/Beta.local.xcconfig

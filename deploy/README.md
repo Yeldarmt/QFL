@@ -493,9 +493,11 @@ cd mobile && flutter build ipa --release --build-number=<N> "${DEFINES[@]}"
 1. Apple Developer → Identifiers: App ID `kz.qfl.qfl.beta`, capabilities **Sign In with Apple**
    и **Push Notifications**.
 2. Keys: APNs-ключ (.p8) → Firebase `qfl-project-360d5` → новое iOS-приложение
-   `kz.qfl.qfl.beta` → Cloud Messaging → загрузить ключ (Key ID, Team ID). Скачанный
-   `GoogleService-Info.plist` положить в `mobile/ios/Runner/` (он в `.gitignore`) — вместо
-   плиста `kz.qfl.qfl` на время бета-сборки.
+   `kz.qfl.qfl.beta` → Cloud Messaging → загрузить ключ (Key ID, Team ID). Скачанный плист
+   положить рядом с основным как `mobile/ios/Runner/GoogleService-Info-dev.plist` (оба в
+   `.gitignore`). Подменять ничего не нужно: фаза сборки «Select Firebase Plist»
+   (`mobile/ios/scripts/select_firebase_plist.sh`) кладёт в приложение тот плист, чей
+   `BUNDLE_ID` совпал с bundle ID сборки, — и в Debug, и в TestFlight; совпадения нет — сборка падает.
 3. BotFather → бот входа → Native App → iOS: bundle ID `kz.qfl.qfl.beta` и Team ID.
 4. App Store Connect: приложение с bundle ID `kz.qfl.qfl.beta`, тестеры — внутренние
    (пользователи App Store Connect команды друга), без Beta App Review.
