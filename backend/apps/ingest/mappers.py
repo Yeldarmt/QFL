@@ -17,6 +17,7 @@ from django.db import IntegrityError, models, transaction
 from apps.catalog.models import Player, Stadium, Team, Tournament
 from apps.ingest.alerts import AlertKind, send_alert
 from apps.matches.models import Lineup, Match, MatchEvent
+from apps.models_base import ExternalIdsModel
 from apps.providers.dto import (
     LineupSlotDTO,
     MatchDetailsDTO,
@@ -225,7 +226,7 @@ def upsert_player(dto: PlayerDTO, source: str, team: Team | None = None) -> Play
     # name_kk не заполняем: казахских имён игроков источник не отдаёт, а подмена русской
     # формой сделала бы невидимым то, что ещё требует перевода (решение этапа 2).
     #
-    # Фото приходят пустыми из заявки на матч (`_upsert_lineup_slot`) и непустыми из состава
+    # Фото приходят пустыми из заявки на матч (`_player_from_lineup`) и непустыми из состава
     # клуба. Разъезда это не создаёт: `_apply_updates` не затирает известное пустотой, а
     # заявка своё фото не передаёт вовсе — там под тем же именем лежит другой вариант
     # картинки (решение kickoff этапа 2 недели 9).
@@ -330,51 +331,108 @@ def _teams_with_lineup(match: Match) -> int:
     return Lineup.objects.filter(match=match).values("team_id").distinct().count()
 
 
-def _upsert_lineup_slot(match: Match, dto: LineupSlotDTO, source: str) -> Lineup:
-    team = _lookup(Team, source, dto.team_external_id)
+def _lookup_many[ModelT: ExternalIdsModel](
+    model: type[ModelT], source: str, external_ids: set[str]
+) -> dict[str, ModelT]:
+    """`_lookup` пачкой: один запрос на все идентификаторы вместо запроса на каждый."""
+    found = model._default_manager.filter(**{f"external_ids__{source}__in": list(external_ids)})
+    return {item.external_ids[source]: item for item in found}
+
+
+def _upsert_lineups(match: Match, slots: Sequence[LineupSlotDTO], source: str) -> None:
+    """Заявка матча целиком: клубы, игроки и прежние строки — тремя запросами, запись — только
+    изменившихся строк.
+
+    Построчный `update_or_create` стоил ~9 запросов на строку, то есть ~400 на матч на каждом
+    проходе, — и столько же для матча, в протоколе которого ничего не поменялось. На стенде
+    закрытого теста (e2-micro) это съедало процессор целиком: `sync_live_matches` раз в 10 с и
+    перечитывание протоколов окна ±3 ч в `sync_matches` (сухой прогон 2026-10-09).
+
+    Одной транзакцией: заявка, упавшая на середине (обмен номерами упирается в
+    `lineup_unique_number`), не остаётся записанной наполовину.
+    """
+    teams = _lookup_many(Team, source, {slot.team_external_id for slot in slots})
+    players = _lookup_many(Player, source, {slot.player_external_id for slot in slots})
+    with transaction.atomic():
+        existing = {lineup.player_id: lineup for lineup in Lineup.objects.filter(match=match)}
+        for slot in slots:
+            _write_lineup_slot(match, slot, source, teams, players, existing)
+
+
+def _write_lineup_slot(
+    match: Match,
+    slot: LineupSlotDTO,
+    source: str,
+    teams: dict[str, Team],
+    players: dict[str, Player],
+    existing: dict[int, Lineup],
+) -> None:
+    team = teams.get(slot.team_external_id)
     if team is None:
         raise IngestError(
-            f"Состав матча {match.pk}: клуб {dto.team_external_id} не найден в справочнике"
+            f"Состав матча {match.pk}: клуб {slot.team_external_id} не найден в справочнике"
         )
-
-    player = _lookup(Player, source, dto.player_external_id)
+    player = players.get(slot.player_external_id)
     if player is None:
-        # Справочник игроков берётся из ТЕКУЩИХ составов клубов, а в заявках прошедших
-        # туров встречаются те, кто уже ушёл. Данных заявки хватает, чтобы завести игрока:
-        # иначе исторический матч не загрузить вовсе (реальный случай — тур 22, матчи
-        # 1059 и 1060). То же произойдёт при любом трансфере в середине сезона.
-        if not dto.last_name:
-            raise IngestError(
-                f"Состав матча {match.pk}: игрок {dto.player_external_id} не найден "
-                "в справочнике, а заявка не содержит его имени"
-            )
-        player = upsert_player(
-            PlayerDTO(
-                external_id=dto.player_external_id,
-                first_name=dto.first_name,
-                last_name=dto.last_name,
-                position=dto.position,
-                team_external_id=dto.team_external_id,
-                jersey_number=dto.jersey_number,
-                country_code=dto.country_code,
-                country_name=dto.country_name,
-            ),
-            source,
-            team=team,
+        player = _player_from_lineup(match, slot, source, team)
+        players[slot.player_external_id] = player
+
+    values: dict[str, object] = {
+        "team_id": team.pk,
+        "jersey_number": slot.jersey_number,
+        "position": slot.position,
+        "field_position": slot.field_position,
+        "is_starter": slot.is_starter,
+        "is_captain": slot.is_captain,
+    }
+    lineup = existing.get(player.pk)
+    if lineup is None:
+        try:
+            with transaction.atomic():
+                existing[player.pk] = Lineup.objects.create(match=match, player=player, **values)
+            return
+        except IntegrityError:
+            # Параллельный проход (`sync_live_matches` и `sync_matches` по одному матчу) успел
+            # завести ту же строку первым — как `update_or_create`, дальше обновляем её. Строки
+            # нет — конфликт другой (номер в заявке), и он должен упасть громко.
+            lineup = Lineup.objects.filter(match=match, player=player).first()
+            if lineup is None:
+                raise
+            existing[player.pk] = lineup
+    changed = [field for field, value in values.items() if getattr(lineup, field) != value]
+    if changed:
+        for field in changed:
+            setattr(lineup, field, values[field])
+        lineup.save(update_fields=[*changed, "updated_at"])
+
+
+def _player_from_lineup(match: Match, dto: LineupSlotDTO, source: str, team: Team) -> Player:
+    """Игрок заявки, которого нет в справочнике, — заводится по данным заявки.
+
+    Справочник игроков берётся из ТЕКУЩИХ составов клубов, а в заявках прошедших туров
+    встречаются те, кто уже ушёл. Данных заявки хватает, чтобы завести игрока: иначе
+    исторический матч не загрузить вовсе (реальный случай — тур 22, матчи 1059 и 1060). То
+    же произойдёт при любом трансфере в середине сезона.
+    """
+    if not dto.last_name:
+        raise IngestError(
+            f"Состав матча {match.pk}: игрок {dto.player_external_id} не найден "
+            "в справочнике, а заявка не содержит его имени"
         )
-    lineup, _ = Lineup.objects.update_or_create(
-        match=match,
-        player=player,
-        defaults={
-            "team": team,
-            "jersey_number": dto.jersey_number,
-            "position": dto.position,
-            "field_position": dto.field_position,
-            "is_starter": dto.is_starter,
-            "is_captain": dto.is_captain,
-        },
+    return upsert_player(
+        PlayerDTO(
+            external_id=dto.player_external_id,
+            first_name=dto.first_name,
+            last_name=dto.last_name,
+            position=dto.position,
+            team_external_id=dto.team_external_id,
+            jersey_number=dto.jersey_number,
+            country_code=dto.country_code,
+            country_name=dto.country_name,
+        ),
+        source,
+        team=team,
     )
-    return lineup
 
 
 # Казахские буквы — к русским аналогам. Источник пишет одного и того же человека двумя
@@ -557,8 +615,7 @@ def apply_match_details(dto: MatchDetailsDTO, source: str) -> MatchChanges:
         # Считаем до и после, а не «были ли строки»: заявку двух клубов источник вправе отдать
         # по одной, и объявление половины составов было бы пушем ни о чём.
         lineups_before = _teams_with_lineup(match)
-        for slot in dto.lineups:
-            _upsert_lineup_slot(match, slot, source)
+        _upsert_lineups(match, dto.lineups, source)
         changes = replace(
             changes,
             lineup_teams_before=lineups_before,

@@ -8,6 +8,8 @@ import dataclasses
 from datetime import UTC, datetime
 
 import pytest
+from django.db import IntegrityError, connection
+from django.test.utils import CaptureQueriesContext
 
 from apps.catalog.models import Player, Team, Tournament
 from apps.ingest import mappers
@@ -1101,3 +1103,105 @@ class TestMatchChanges:
 
         assert isinstance(match, Match)
         assert match.external_ids == {SOURCE: "932"}
+
+
+def _lineup_details(size: int, *, captain: str | None = None) -> MatchDetailsDTO:
+    """Заявка из `size` игроков на каждый клуб; `captain` — внешний id капитана хозяев."""
+    slots = [
+        dataclasses.replace(
+            _slot(team, f"{team}-{number}", number), is_captain=f"{team}-{number}" == captain
+        )
+        for team in ("92", "51")
+        for number in range(1, size + 1)
+    ]
+    return MatchDetailsDTO(match=_match_dto(), lineups=tuple(slots))
+
+
+def _lineup_pass_queries(details: MatchDetailsDTO) -> int:
+    with CaptureQueriesContext(connection) as queries:
+        apply_match_details(details, SOURCE)
+    return len(queries)
+
+
+@pytest.mark.django_db
+def test_repeated_lineup_pass_costs_the_same_for_any_lineup_size(
+    tournament: Tournament, teams: tuple[Team, Team]
+) -> None:
+    """Повторный проход заявки не зависит от её размера и ничего не переписывает.
+
+    Построчный `update_or_create` стоил ~9 запросов на строку: протокол завершённого матча
+    без единого изменения — ~400 запросов на каждом проходе. На стенде закрытого теста это
+    съедало процессор e2-micro целиком (сухой прогон 2026-10-09).
+    """
+    small, full = _lineup_details(1), _lineup_details(11)
+    apply_match_details(small, SOURCE)
+    small_cost = _lineup_pass_queries(small)
+    apply_match_details(full, SOURCE)
+    written_at = dict(Lineup.objects.values_list("pk", "updated_at"))
+
+    full_cost = _lineup_pass_queries(full)
+
+    assert full_cost == small_cost
+    assert dict(Lineup.objects.values_list("pk", "updated_at")) == written_at
+
+
+@pytest.mark.django_db
+def test_changed_lineup_slot_is_written_and_others_are_not(
+    tournament: Tournament, teams: tuple[Team, Team]
+) -> None:
+    apply_match_details(_lineup_details(11), SOURCE)
+    written_at = dict(Lineup.objects.values_list("pk", "updated_at"))
+
+    apply_match_details(_lineup_details(11, captain="92-7"), SOURCE)
+
+    captain = Lineup.objects.get(is_captain=True)
+    assert captain.player.external_ids[SOURCE] == "92-7"
+    rewritten = {
+        pk for pk, at in Lineup.objects.values_list("pk", "updated_at") if at != written_at[pk]
+    }
+    assert rewritten == {captain.pk}
+
+
+@pytest.mark.django_db
+def test_lineup_row_created_by_a_parallel_pass_is_updated_not_failed(
+    tournament: Tournament, teams: tuple[Team, Team]
+) -> None:
+    """Два прохода по одному матчу (`sync_live_matches` и `sync_matches`) видят пустую заявку
+    и оба создают строку — второй обязан обновить её, как `update_or_create`, а не упасть."""
+    apply_match_details(_lineup_details(1), SOURCE)
+    match = Match.objects.get()
+    slot = dataclasses.replace(_lineup_details(1).lineups[0], is_captain=True)
+    team_lookup = {team.external_ids[SOURCE]: team for team in teams}
+    player_lookup = {p.external_ids[SOURCE]: p for p in Player.objects.all()}
+
+    # Снимок «до» пуст: строку будто создал параллельный проход после чтения.
+    mappers._write_lineup_slot(match, slot, SOURCE, team_lookup, player_lookup, existing={})
+
+    assert Lineup.objects.filter(match=match).count() == 2
+    assert Lineup.objects.get(player__external_ids__kff=slot.player_external_id).is_captain
+
+
+@pytest.mark.django_db
+def test_failed_lineup_is_not_left_half_written(
+    tournament: Tournament, teams: tuple[Team, Team]
+) -> None:
+    """Первая строка заявки меняется успешно, вторая упирается в `lineup_unique_number`:
+    падение громкое, и первая правка тоже не записана — наполовину обновлённый состав хуже
+    прежнего."""
+    apply_match_details(_lineup_details(2), SOURCE)
+    before = list(Lineup.objects.order_by("pk").values_list("pk", "is_captain", "jersey_number"))
+    first, second, *rest = _lineup_details(2).lineups
+    broken = dataclasses.replace(
+        _lineup_details(2),
+        lineups=(
+            dataclasses.replace(first, is_captain=True),
+            dataclasses.replace(second, jersey_number=first.jersey_number),
+            *rest,
+        ),
+    )
+
+    with pytest.raises(IntegrityError):
+        apply_match_details(broken, SOURCE)
+
+    after = list(Lineup.objects.order_by("pk").values_list("pk", "is_captain", "jersey_number"))
+    assert after == before

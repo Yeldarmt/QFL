@@ -550,6 +550,25 @@ QFL_TELEGRAM_PLATFORMS=android,ios
 старте сверяют env с базой (`stand_config_conflict`) и при расхождении не поднимаются — в
 `docker compose logs` будет `ImproperlyConfigured` с причиной.
 
+### Ключ Firebase для пушей
+
+Без него каждая рассылка падает `ImproperlyConfigured` ещё до журнала `PushDelivery` — пушей нет
+вовсе, и снаружи это выглядит как «никому не пришло» (сухой прогон 2026-10-09). Ключ — JSON
+service account проекта `qfl-project-360d5`, тот же, что локально (`backend/qfl-service-account.json`,
+вне git):
+
+```bash
+# С Mac (обычный терминал — нужен SSH-ключ):
+gcloud compute scp backend/qfl-service-account.json <vm>:~/QFL/deploy/secrets/fcm-service-account.json \
+  --zone=<zone> --project=<project> --tunnel-through-iap
+# На VPS:
+chmod 600 deploy/secrets/fcm-service-account.json
+# в .env.prod: QFL_PUSH_PROVIDER=fcm, QFL_FCM_CREDENTIALS_FILE=/run/secrets/fcm-service-account.json
+```
+
+Пуши о матчах уходят только болельщикам играющих клубов (`Audience.fans_of`): для проверки на
+своём телефоне — выбрать любимым клуб из ближайшего матча.
+
 ### Медиа стенда
 
 Фото, логотипы и формы собраны вручную и лежат вне git (§11). Источник правды — `backend/media/`
@@ -568,8 +587,10 @@ curl -sI https://qflkz.xyz/media/mock/kits/<id>.png -H "X-QFL-Client: <ключ>
 ### Раскладка и сверка
 
 ```bash
-# Бэкап ДО раскладки — она стирает туры 1–2 (AC-6.3):
-make deploy-backup && make deploy-backup-verify
+# Бэкап ДО раскладки — она стирает туры 1–2 (AC-6.3). Не через `make deploy-*`: те зовут
+# `run --rm web`, второй контейнер на 1 ГБ RAM не помещается. У `create_backup`, `verify_backup`
+# и `shell` системные проверки выключены — флага `--skip-checks` у них нет, у остальных он нужен:
+docker exec qfl-worker-1 python manage.py create_backup && docker exec qfl-worker-1 python manage.py verify_backup
 docker exec qfl-worker-1 python manage.py setup_replay_stand --round-1-start <ISO> --speed 6 --skip-checks
 docker exec qfl-worker-1 python manage.py setup_replay_schedule --fast --skip-checks
 # Формы клубов: раскладка их не ставит (на чистой базе поле — в цветных блоках). Ссылки
@@ -578,8 +599,22 @@ docker exec qfl-worker-1 python manage.py setup_replay_schedule --fast --skip-ch
 docker exec qfl-worker-1 sh -c 'rm -rf /tmp/kits && mkdir -p /tmp/kits'   # повторная раскладка не вложит kits/kits
 docker cp deploy/media/mock/kits/. qfl-worker-1:/tmp/kits/
 docker exec qfl-worker-1 python manage.py seed_team_kit_images --source /tmp/kits --skip-checks
-# После тура — якорь (0 расхождений) и отсутствие алертов мониторинга:
-docker exec qfl-worker-1 python -m scripts.verify_fantasy_round --round 1
+# После тура — СНАЧАЛА штатное расписание (ускоренное и без матчей держит очередь у порога
+# алерта), отдельной командой; потом якорь (0 расхождений) — он идёт минуты, поэтому в фоне:
+docker exec qfl-worker-1 python manage.py setup_replay_schedule --normal --skip-checks
+nohup docker exec qfl-worker-1 python -m scripts.verify_fantasy_round --round 1 > ~/anchor.log 2>&1 &
+```
+
+Пересоздавать контейнеры посреди тура — только если иначе никак: пока worker поднимается, beat
+копит задачи, и на e2-micro это алерт очереди и минуты 504 (сухой прогон 2026-10-09). nginx
+разрешает имя `web` на каждый запрос (`resolver` в `qfl.conf`), так что пересоздание одного `web`
+больше не даёт 502.
+
+```bash
+# Медленная задача — по логу worker (сумма и максимум за 10 минут):
+docker logs qfl-worker-1 --since 10m 2>&1 | grep -oE "Task [a-z_.]+\[[^]]+\] succeeded in [0-9.]+s" \
+  | sed -E 's/Task ([a-z_.]+)\[[^]]+\] succeeded in ([0-9.]+)s/\1 \2/' \
+  | awk '{n[$1]++; t[$1]+=$2; if($2>m[$1])m[$1]=$2} END {for(k in n) printf "%-40s %3d %7.1fs %6.1fs\n", k, n[k], t[k], m[k]}' | sort -k3 -rn
 ```
 
 После каждого `setup_replay_stand --restart` — «Очистить данные» приложения на устройствах:
@@ -594,16 +629,18 @@ docker exec qfl-worker-1 python -m scripts.verify_fantasy_round --round 1
 Cloudflare → Security → WAF → Custom rules → `stand-client-key`, действие Block:
 
 ```
-(starts_with(http.request.uri.path, "/api/") or starts_with(http.request.uri.path, "/media/"))
+(starts_with(http.request.uri.path, "/api/") or starts_with(http.request.uri.path, "/media/")
+ or starts_with(http.request.uri.path, "/admin/"))
 and not any(http.request.headers["x-qfl-client"][*] eq "<ключ>")
 ```
 
-`/admin/` — Zero Trust → Access → Application (self-hosted) на `qflkz.xyz/admin`, политика —
-вход по почте разработчика и заказчика.
+`/admin/` закрыт тем же правилом: браузер добавляет `X-QFL-Client` расширением (ModHeader с
+фильтром на `qflkz.xyz`), дальше — обычный вход Django. Cloudflare Access не взят: Zero Trust даже
+на Free требует карту. `/static/` открыт — это статика админки, без неё страница входа без стилей.
 
 ```bash
 curl -s -o /dev/null -w '%{http_code}\n' https://qflkz.xyz/api/v1/config/               # 403
 curl -s -o /dev/null -w '%{http_code}\n' https://qflkz.xyz/api/v1/config/ -H "X-QFL-Client: <ключ>"  # 200
-curl -s -o /dev/null -w '%{http_code}\n' https://qflkz.xyz/admin/                        # 302 на Access
+curl -s -o /dev/null -w '%{http_code}\n' https://qflkz.xyz/admin/                        # 403
 ```
 
