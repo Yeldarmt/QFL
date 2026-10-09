@@ -1550,6 +1550,8 @@ components:
           type: boolean
         club_kit_images_enabled:
           type: boolean
+        apple_sign_in_enabled:
+          type: boolean
         telegram_client_id:
           type: string
         telegram_sign_in_platforms:
@@ -1589,6 +1591,7 @@ components:
           items:
             $ref: '#/components/schemas/FixtureDifficultyLevel'
       required:
+      - apple_sign_in_enabled
       - club_kit_images_enabled
       - club_logos_enabled
       - current_round

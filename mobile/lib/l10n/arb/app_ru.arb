@@ -177,6 +177,8 @@
   "errorCodeExpired": "Код больше не действует. Запросите новый",
   "errorCodeInvalid": "Код не совпал",
   "signInOr": "или",
+  "signInWithApple": "Войти через Apple",
+  "signInAppleFailed": "Вход через Apple не удался. Попробуйте ещё раз или войдите по номеру",
   "signInWithTelegram": "Войти через Telegram",
   "signInTelegramFailed": "Вход через Telegram не удался. Попробуйте ещё раз или войдите по номеру",
   "errorTelegramTokenInvalid": "Вход через Telegram не удался",

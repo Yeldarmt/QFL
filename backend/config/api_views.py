@@ -37,6 +37,7 @@ class ConfigView(views.APIView):
                 "club_logos_enabled": serializers.BooleanField(),
                 "player_photos_enabled": serializers.BooleanField(),
                 "club_kit_images_enabled": serializers.BooleanField(),
+                "apple_sign_in_enabled": serializers.BooleanField(),
                 "telegram_client_id": serializers.CharField(allow_blank=True),
                 "telegram_sign_in_platforms": serializers.ListField(child=serializers.CharField()),
                 "languages": serializers.ListField(child=serializers.CharField()),
@@ -70,6 +71,12 @@ class ConfigView(views.APIView):
                 # Картинки формы — третьим флагом: на рендерах спонсоры, включая букмекера,
                 # и права на них отдельные от эмблем и портретов (§5.2, §12).
                 "club_kit_images_enabled": settings.QFL_CLUB_KIT_IMAGES_ENABLED,
+                # Кнопка входа через Apple. Тем же сервером и по той же грабле недели 6, что
+                # Telegram ниже: без идентификатора приложения в `QFL_APPLE_CLIENT_IDS` вход
+                # отвечает ошибкой конфигурации (`accounts.W001`), и кнопка, включённая
+                # сборкой, вела бы в неё. Платформу решает клиент: нативный вход Apple есть
+                # только на iOS, и списка платформ, как у Telegram, здесь не нужно.
+                "apple_sign_in_enabled": bool(settings.QFL_APPLE_CLIENT_IDS),
                 # Client ID бота. Секретом он не является — уезжает в адрес авторизации
                 # Telegram при каждом входе, — а клиенту нужен: нативный SDK без него не
                 # начнёт поток. Сервером, а не константой сборки: тогда и кнопку, и вход
@@ -79,8 +86,8 @@ class ConfigView(views.APIView):
                 "telegram_client_id": settings.QFL_TELEGRAM_CLIENT_ID,
                 # Платформы, на которых показывается кнопка входа через Telegram. Одним
                 # полем закрыты оба условия видимости: нативный вход регистрируется в
-                # BotFather для каждой платформы отдельно (сегодня только Android — для iOS
-                # нужен Team ID, которого у заказчика нет), а без Client ID вход не работает
+                # BotFather для каждой платформы отдельно (для iOS — по bundle ID и Team ID,
+                # см. `QFL_TELEGRAM_PLATFORMS`), а без Client ID вход не работает
                 # нигде, и список пуст. Флагом сборки это решаться не может: серверную
                 # переменную сборка не видит, и клиент с зашитой кнопкой против сервера без
                 # Client ID давал бы ошибку конфигурации по нажатию (грабля недели 6).

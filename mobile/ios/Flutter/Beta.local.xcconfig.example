@@ -1,0 +1,5 @@
+// Бета-сборка закрытого теста на Apple Developer аккаунте друга (QFL-closed-test, этап 4).
+// Скопировать в Beta.local.xcconfig (он в .gitignore) и вписать Team ID — в git его нет.
+// Без этого файла собирается основная конфигурация `kz.qfl.qfl` без команды.
+QFL_BUNDLE_ID = kz.qfl.qfl.beta
+DEVELOPMENT_TEAM = XXXXXXXXXX

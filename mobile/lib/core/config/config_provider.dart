@@ -15,8 +15,7 @@ import 'package:qfl/core/settings/settings_providers.dart';
 /// Старт приложения этим запросом **не гейтится**: экраны открываются сразу и
 /// живут на дефолтах, пока ответ не пришёл. Иначе первый запуск при слабой
 /// сети (§3.4) упирался бы в спиннер вместо интерфейса.
-final configProvider =
-    AsyncNotifierProvider<ConfigController, Cached<Config>>(
+final configProvider = AsyncNotifierProvider<ConfigController, Cached<Config>>(
   ConfigController.new,
   retry: retryNetworkFailures,
 );
@@ -101,6 +100,22 @@ final clubKitImagesEnabledProvider = Provider<bool>(
   (ref) => ref.watch(configProvider).value?.value.clubKitImagesEnabled ?? false,
 );
 
+/// Предлагать ли вход через Apple на этом устройстве (§4.5).
+///
+/// Включает сервер (`apple_sign_in_enabled` — есть ли у него идентификатор
+/// приложения в `QFL_APPLE_CLIENT_IDS`), а платформу решает клиент: нативный
+/// вход Apple есть только на iOS. Web отсекается отдельно — в браузере на
+/// iPhone `defaultTargetPlatform` тоже iOS, а нативного окна там нет.
+///
+/// Конфиг не доехал — кнопки нет, как и у Telegram ниже.
+final appleSignInAvailableProvider = Provider<bool>((ref) {
+  final config = ref.watch(configProvider).value?.value;
+  return config != null &&
+      config.appleSignInEnabled &&
+      !kIsWeb &&
+      defaultTargetPlatform == TargetPlatform.iOS;
+});
+
 /// Предлагать ли вход через Telegram на этом устройстве (§4.5, неделя 12).
 ///
 /// Решает сервер, а не сборка, и это прямое следствие грабли недели 6
@@ -110,10 +125,9 @@ final clubKitImagesEnabledProvider = Provider<bool>(
 /// ли у сервера Client ID бота и зарегистрирован ли нативный вход для этой
 /// платформы в BotFather.
 ///
-/// Сегодня в списке только Android: для iOS BotFather требует Team ID из
-/// учётки Apple Developer, которой у проекта нет (тот же блокер, из-за
-/// которого с недели 6 нет кнопки Apple). Когда Team ID появится, платформа
-/// добавляется переменной окружения — без релиза приложения.
+/// Платформа добавляется переменной окружения без релиза приложения: для
+/// iOS BotFather требует bundle ID и Team ID, и на закрытом тесте это
+/// бета-сборка `kz.qfl.qfl.beta` (QFL-closed-test, этап 4).
 ///
 /// Конфиг не доехал — кнопки нет: вход по номеру работает всегда, а кнопка,
 /// показанная на догадке, ведёт в отказ.

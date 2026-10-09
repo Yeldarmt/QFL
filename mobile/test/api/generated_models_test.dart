@@ -35,6 +35,7 @@ void main() {
         'club_logos_enabled': false,
         'club_kit_images_enabled': false,
         'player_photos_enabled': false,
+        'apple_sign_in_enabled': false,
         'telegram_client_id': '',
         'telegram_sign_in_platforms': <String>[],
         'languages': ['kk'],

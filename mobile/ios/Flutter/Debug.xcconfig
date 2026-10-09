@@ -1,2 +1,11 @@
 #include? "Pods/Target Support Files/Pods-Runner/Pods-Runner.debug.xcconfig"
 #include "Generated.xcconfig"
+
+// Bundle ID и окружение APNs — переменными, а не прямо в project.pbxproj: так их
+// перекрывает локальный Beta.local.xcconfig (вне git) для бета-сборки закрытого теста
+// на чужом Team ID (`kz.qfl.qfl.beta`), а основная конфигурация остаётся `kz.qfl.qfl`.
+// Образец и порядок сборки — Beta.local.xcconfig.example и deploy/README.md.
+QFL_BUNDLE_ID = kz.qfl.qfl
+// Отладочная сборка подписывается профилем разработки, а он несёт только `development`.
+QFL_APS_ENVIRONMENT = development
+#include? "Beta.local.xcconfig"

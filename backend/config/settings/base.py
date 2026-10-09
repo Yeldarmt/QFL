@@ -399,10 +399,10 @@ QFL_TELEGRAM_ISSUER = env("QFL_TELEGRAM_ISSUER", "https://oauth.telegram.org")
 QFL_TELEGRAM_JWKS_TTL_SEC = env_int("QFL_TELEGRAM_JWKS_TTL_SEC", 86400)
 QFL_TELEGRAM_JWKS_REFRESH_COOLDOWN_SEC = env_int("QFL_TELEGRAM_JWKS_REFRESH_COOLDOWN_SEC", 60)
 # Платформы, на которых клиент показывает кнопку входа через Telegram. Список, а не флаг:
-# нативный вход регистрируется в BotFather для каждой платформы отдельно, и сегодня там
-# только Android — для iOS нужен Team ID из учётки Apple Developer, которой у заказчика нет
-# (тот же блокер, что у кнопки Apple с недели 6). Когда iOS зарегистрируют, строка меняется
-# в окружении без релиза приложения.
+# нативный вход регистрируется в BotFather для каждой платформы отдельно, и для iOS там
+# нужны bundle ID и Team ID из учётки Apple Developer. По умолчанию только Android; стенд
+# закрытого теста добавляет `ios` для бета-сборки `kz.qfl.qfl.beta` (deploy/README.md) —
+# в окружении, без релиза приложения.
 QFL_TELEGRAM_PLATFORMS = env_list("QFL_TELEGRAM_PLATFORMS", "android")
 
 LOGGING = {

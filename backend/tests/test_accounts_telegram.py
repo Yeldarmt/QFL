@@ -367,10 +367,10 @@ class TestTelegramButtonVisibility:
     """
 
     def test_button_is_offered_on_android_only(self, settings: SettingsWrapper) -> None:
-        """Критерий приёмки: на iPhone кнопки нет.
+        """Критерий приёмки: платформа, не названная сервером, кнопки не получает.
 
         Нативный вход регистрируется в BotFather для каждой платформы отдельно, а для iOS
-        нужен Team ID из учётки Apple Developer, которой у заказчика нет.
+        нужны bundle ID и Team ID — пока iOS не зарегистрирован, в списке его нет.
         """
         settings.QFL_TELEGRAM_PLATFORMS = ["android"]
 
@@ -393,7 +393,7 @@ class TestTelegramButtonVisibility:
         assert self._platforms() == []
 
     def test_ios_appears_without_a_client_release(self, settings: SettingsWrapper) -> None:
-        """Когда Team ID появится, iOS включается переменной окружения, а не релизом."""
+        """iOS включается переменной окружения, а не релизом (закрытый тест — `kz.qfl.qfl.beta`)."""
         settings.QFL_TELEGRAM_PLATFORMS = ["android", "ios"]
 
         assert self._platforms() == ["android", "ios"]

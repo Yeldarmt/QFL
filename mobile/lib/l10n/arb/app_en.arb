@@ -177,6 +177,8 @@
   "errorCodeExpired": "The code has expired. Request a new one",
   "errorCodeInvalid": "The code didn’t match",
   "signInOr": "or",
+  "signInWithApple": "Sign in with Apple",
+  "signInAppleFailed": "Apple sign-in failed. Try again or use your phone number",
   "signInWithTelegram": "Sign in with Telegram",
   "signInTelegramFailed": "Telegram sign-in failed. Try again or use your phone number",
   "errorTelegramTokenInvalid": "Telegram sign-in failed",

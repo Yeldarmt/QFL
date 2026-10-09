@@ -1,2 +1,17 @@
 #include? "Pods/Target Support Files/Pods-Runner/Pods-Runner.release.xcconfig"
 #include "Generated.xcconfig"
+
+// Bundle ID и окружение APNs — переменными, а не прямо в project.pbxproj: так их
+// перекрывает локальный Beta.local.xcconfig (вне git) для бета-сборки закрытого теста
+// на чужом Team ID (`kz.qfl.qfl.beta`), а основная конфигурация остаётся `kz.qfl.qfl`.
+// Образец и порядок сборки — Beta.local.xcconfig.example и deploy/README.md.
+QFL_BUNDLE_ID = kz.qfl.qfl
+// Release уходит в TestFlight и стор, где пуши идут только через боевой APNs: с
+// `development` они молча не доставлялись бы (W7, final-security-review, minor 6).
+// Цена: `flutter run --release` на устройство с профилем разработки не подпишется —
+// на устройстве отлаживаются Debug/Profile, Release собирается `flutter build ipa`.
+QFL_APS_ENVIRONMENT = production
+// Profile делит этот файл с Release, но собирается для замеров на своём устройстве —
+// профилем разработки, поэтому окружение у него отладочное.
+QFL_APS_ENVIRONMENT[config=Profile] = development
+#include? "Beta.local.xcconfig"

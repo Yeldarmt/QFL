@@ -289,3 +289,25 @@ class TestAppleSignInApi:
             data={"identity_token": token},
             content_type="application/json",
         )
+
+
+@pytest.mark.django_db
+class TestAppleButtonVisibility:
+    """Кнопку Apple включает сервер, а не сборка клиента (грабля недели 6, `accounts.W001`)."""
+
+    def test_button_is_offered_when_an_app_id_is_configured(
+        self, settings: SettingsWrapper
+    ) -> None:
+        settings.QFL_APPLE_CLIENT_IDS = ["kz.qfl.qfl.beta"]
+
+        assert self._enabled() is True
+
+    def test_server_without_an_app_id_hides_the_button(self, settings: SettingsWrapper) -> None:
+        """Пустой список — вход ответил бы ошибкой конфигурации, кнопки быть не должно."""
+        settings.QFL_APPLE_CLIENT_IDS = []
+
+        assert self._enabled() is False
+
+    @staticmethod
+    def _enabled() -> Any:
+        return Client().get("/api/v1/config/").json()["apple_sign_in_enabled"]

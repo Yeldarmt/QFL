@@ -95,6 +95,14 @@ environment:
 # Транзитивно не приносит ничего нового: `equatable` и `plugin_platform_interface` в
 # лок-файле уже были. Потолок платформ не поднимает — плагину нужны minSdk 24 и iOS 15,
 # у проекта ровно столько же.
+# QFL-closed-test, этап 4 добавил sign_in_with_apple (8.2.0, релиз 2026-08-27, издатель
+# aboutyou.com, verified, MIT) — нативный Sign in with Apple на iOS. Двадцатью строками не
+# решается: свой канал к AuthenticationServices — это Swift-делегат, презентация окна и
+# разбор ошибок на обеих сторонах, то есть ровно этот плагин, только без сопровождения.
+# Наружу берётся только identity-токен (`features/auth/apple_auth.dart`); nonce не нужен —
+# бэкенд его не проверяет (`apps/accounts/apple.py`). Плагин несёт и Android-код (вход через
+# браузер), но на Android кнопки нет (`appleSignInAvailableProvider`), и он не вызывается;
+# потолок платформ не поднимает — minSdk 24 и iOS 13 против наших 24 и 15.
 dependencies:
   dio: ^5.11.0
   drift: ^2.34.3
@@ -117,6 +125,7 @@ dependencies:
   sentry_flutter: ^9.29.0
   share_plus: ^13.3.0
   shared_preferences: ^2.5.5
+  sign_in_with_apple: ^8.2.0
   telegram_login: ^1.2.1
   url_launcher: ^6.3.2
 

@@ -24,11 +24,11 @@
 	<string>????</string>
 	<!-- Схема ссылки-приглашения в мини-лигу (§4.4): qfl://leagues/join/<код>
 	     и диплинки из пушей недели 7: qfl://fantasy, qfl://matches/<id>.
-	     Своя схема, а не Universal Links, потому что associated domains
-	     сегодня объявить нечем: у проекта нет ни домена, ни Apple Team ID
-	     (QFL_APPLE_CLIENT_IDS на бэкенде пуст), а файл
-	     apple-app-site-association надо разместить на домене, которого нет.
-	     Когда домен появится (лендинг недели 7), в Runner.entitlements
+	     Своя схема, а не Universal Links: apple-app-site-association
+	     привязывается к Team ID и bundle ID, а закрытый тест идёт на
+	     временных (`kz.qfl.qfl.beta` на чужом аккаунте), и файл на домене
+	     пришлось бы переписать при переезде. Отложено до аккаунта заказчика
+	     (W14). Тогда в Runner.entitlements
 	     добавляется com.apple.developer.associated-domains, а разбор ссылки в
 	     приложении не меняется — он читает путь, а не схему.
 
@@ -56,6 +56,13 @@
 	</array>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<!-- Схема `tg`: по ней плагин telegram_login узнаёт, установлен ли Telegram, и
+	     отправляет вход в само приложение, а не в браузерное окно с вводом номера.
+	     Без записи здесь canOpenURL(tg://) на iOS всегда отвечает «нет». -->
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>tg</string>
+	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

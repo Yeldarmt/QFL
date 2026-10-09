@@ -12,6 +12,7 @@ import 'package:qfl/core/time/countdown.dart';
 import 'package:qfl/core/time/time_providers.dart';
 import 'package:qfl/features/auth/sign_in_controller.dart';
 import 'package:qfl/l10n/app_l10n.dart';
+import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 
 /// Вход по номеру телефона: номер, затем код из SMS (§4.5).
 ///
@@ -19,19 +20,12 @@ import 'package:qfl/l10n/app_l10n.dart';
 /// закрывается он `pop` — пользователь возвращается в тот таб, из которого
 /// пришёл, а не на стартовый экран.
 ///
-/// Кнопка Telegram (неделя 12) живёт рядом с вводом номера и показывается
-/// только тогда, когда сервер назвал эту платформу в `/config/`
-/// (`telegramSignInAvailableProvider`) — на iPhone её нет, нативный вход там
-/// не зарегистрирован.
-///
-/// Кнопки Apple здесь нет — ни виджета, ни флага (решение kickoff этапа 3
-/// недели 6). `QFL_APPLE_CLIENT_IDS` на бэкенде пуст, и системная проверка
-/// `accounts.W001` прямо запрещает показывать вход через Apple до получения
-/// идентификатора Apple Developer. Когда он появится, видимостью будет
-/// управлять поле `apple_sign_in_enabled` в `/config/`, производное от
-/// `bool(QFL_APPLE_CLIENT_IDS)`, — а не флаг сборки: серверную переменную
-/// сборочный флаг не видит, и сборка с включённой кнопкой против сервера без
-/// ключей давала бы ошибку конфигурации по нажатию.
+/// Под вводом номера — сторонние входы: Apple (только iOS) и Telegram
+/// (неделя 12). Обе кнопки включает сервер через `/config/`
+/// (`appleSignInAvailableProvider`, `telegramSignInAvailableProvider`), а не
+/// флаг сборки: серверную переменную сборочный флаг не видит, и кнопка против
+/// сервера без ключей вела бы в ошибку конфигурации по нажатию (грабля
+/// недели 6, `accounts.W001`).
 class SignInScreen extends ConsumerWidget {
   /// Создаёт экран входа.
   const SignInScreen({super.key});
@@ -120,7 +114,7 @@ class _PhoneStepState extends ConsumerState<_PhoneStep> {
               : _submit,
           child: Text(l10n.signInRequestCode),
         ),
-        if (ref.watch(telegramSignInAvailableProvider)) const _TelegramStep(),
+        const _ExternalSignIn(),
       ],
     );
   }
@@ -294,16 +288,23 @@ class _ResendButtonState extends ConsumerState<_ResendButton> {
   }
 }
 
-/// Второй способ войти — через Telegram (§4.5, неделя 12).
+/// Сторонние входы — Apple и Telegram (§4.5).
 ///
-/// Показывается только на платформе, которую назвал сервер, и стоит ПОД
-/// входом по номеру, а не над ним: основной способ в Казахстане — телефон
-/// (§4.5), и Telegram здесь альтернатива, а не замена.
-class _TelegramStep extends ConsumerWidget {
-  const _TelegramStep();
+/// Стоят ПОД входом по номеру, а не над ним: основной способ в Казахстане —
+/// телефон (§4.5), и сторонние входы здесь альтернатива, а не замена. Между
+/// собой Apple первым: App Store (4.8) требует предлагать его не менее
+/// заметно, чем другие сторонние входы. Ни одного не показано — блока нет
+/// вовсе, вместе с разделителем.
+class _ExternalSignIn extends ConsumerWidget {
+  const _ExternalSignIn();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final apple = ref.watch(appleSignInAvailableProvider);
+    final telegram = ref.watch(telegramSignInAvailableProvider);
+    if (!apple && !telegram) return const SizedBox.shrink();
+
+    final theme = Theme.of(context);
     final l10n = AppL10n.of(context);
     final state = ref.watch(signInProvider);
 
@@ -322,35 +323,63 @@ class _TelegramStep extends ConsumerWidget {
             const Expanded(child: Divider()),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-              child: Text(
-                l10n.signInOr,
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
+              child: Text(l10n.signInOr, style: theme.textTheme.bodySmall),
             ),
             const Expanded(child: Divider()),
           ],
         ),
         const SizedBox(height: AppSpacing.md),
-        if (state.telegramFailed) _FailureLine(l10n.signInTelegramFailed),
-        OutlinedButton.icon(
-          onPressed: state.isBusy ? null : () => _signIn(context, ref),
-          // Значок из шрифта Material Icons, а не картинка: это
-          // лицензированный Google глиф Telegram, уже встроенный в шрифт,
-          // которым нарисованы все остальные иконки приложения, — не логотип,
-          // скачанный со стороннего сайта, и §11 (свои ассеты чужих сервисов
-          // в репозиторий не класть) здесь ни при чём. Тот же приём, что и в
-          // `ExternalLinkButton`.
-          icon: const Icon(Icons.telegram, size: AppSpacing.lg),
-          label: Text(l10n.signInWithTelegram),
-        ),
+        if (state.externalFailed case final failed?)
+          _FailureLine(switch (failed) {
+            ExternalSignIn.apple => l10n.signInAppleFailed,
+            ExternalSignIn.telegram => l10n.signInTelegramFailed,
+          }),
+        if (apple) ...[
+          // Кнопка из плагина, а не своя: логотип и цвета Apple задаёт сам
+          // (HIG), и рисовать их в `core/theme/` значило бы копировать чужой
+          // знак. Своё здесь — текст из ARB, высота и скругление из шкалы.
+          SignInWithAppleButton(
+            text: l10n.signInWithApple,
+            height: AppSizes.buttonHeight,
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            style: theme.brightness == Brightness.dark
+                ? SignInWithAppleButtonStyle.white
+                : SignInWithAppleButtonStyle.black,
+            onPressed: state.isBusy
+                ? null
+                : () => _signIn(
+                    context,
+                    ref.read(signInProvider.notifier).signInWithApple,
+                  ),
+          ),
+          if (telegram) const SizedBox(height: AppSpacing.sm),
+        ],
+        if (telegram)
+          OutlinedButton.icon(
+            onPressed: state.isBusy
+                ? null
+                : () => _signIn(
+                    context,
+                    ref.read(signInProvider.notifier).signInWithTelegram,
+                  ),
+            // Значок из шрифта Material Icons, а не картинка: это
+            // лицензированный Google глиф Telegram, уже встроенный в шрифт,
+            // которым нарисованы все остальные иконки приложения, — не
+            // логотип, скачанный со стороннего сайта, и §11 (свои ассеты
+            // чужих сервисов в репозиторий не класть) здесь ни при чём. Тот же
+            // приём, что и в `ExternalLinkButton`.
+            icon: const Icon(Icons.telegram, size: AppSpacing.lg),
+            label: Text(l10n.signInWithTelegram),
+          ),
       ],
     );
   }
 
-  Future<void> _signIn(BuildContext context, WidgetRef ref) async {
-    final signedIn = await ref
-        .read(signInProvider.notifier)
-        .signInWithTelegram();
+  Future<void> _signIn(
+    BuildContext context,
+    Future<bool> Function() signIn,
+  ) async {
+    final signedIn = await signIn();
     // Экран закрывается тем же `pop`, что и после кода из SMS: он открыт
     // поверх таба, и человек возвращается туда, откуда пришёл.
     if (signedIn && context.mounted) context.pop();

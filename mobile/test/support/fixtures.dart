@@ -136,6 +136,7 @@ Map<String, Object?> config({
   String minAppVersion = '1.0.0',
   String storeUrlIos = '',
   String storeUrlAndroid = '',
+  bool appleSignInEnabled = false,
   String telegramClientId = '',
   List<String> telegramSignInPlatforms = const [],
 }) => {
@@ -147,6 +148,9 @@ Map<String, Object?> config({
   'club_logos_enabled': clubLogosEnabled,
   'club_kit_images_enabled': clubKitImagesEnabled,
   'player_photos_enabled': playerPhotosEnabled,
+  // Выключено по умолчанию — так отвечает бэкенд с пустым
+  // `QFL_APPLE_CLIENT_IDS`, и кнопки входа через Apple на экране нет.
+  'apple_sign_in_enabled': appleSignInEnabled,
   // Пусто по умолчанию — так отвечает бэкенд без `QFL_TELEGRAM_CLIENT_ID`,
   // и кнопки входа через Telegram на экране нет. Тесты кнопки заполняют
   // оба поля явно: показывает её сервер, а не сборка.

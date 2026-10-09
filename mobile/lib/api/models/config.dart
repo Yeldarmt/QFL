@@ -26,6 +26,8 @@ abstract class Config with _$Config {
     required bool playerPhotosEnabled,
     @JsonKey(name: 'club_kit_images_enabled')
     required bool clubKitImagesEnabled,
+    @JsonKey(name: 'apple_sign_in_enabled')
+    required bool appleSignInEnabled,
     @JsonKey(name: 'telegram_client_id')
     required String telegramClientId,
     @JsonKey(name: 'telegram_sign_in_platforms')

@@ -22,6 +22,7 @@ const Map<String, Object?> configBody = {
   'store_url_android': '',
   'club_logos_enabled': true,
   'club_kit_images_enabled': true,
+  'apple_sign_in_enabled': false,
   'telegram_client_id': '',
   'telegram_sign_in_platforms': <String>[],
   'player_photos_enabled': true,

@@ -8,6 +8,7 @@ import 'package:qfl/core/api/api_providers.dart';
 import 'package:qfl/core/auth/session_providers.dart';
 import 'package:qfl/core/config/config_provider.dart';
 import 'package:qfl/core/time/time_providers.dart';
+import 'package:qfl/features/auth/apple_auth.dart';
 import 'package:qfl/features/auth/telegram_auth.dart';
 import 'package:qfl/features/profile/profile_providers.dart';
 
@@ -42,6 +43,15 @@ enum SignInStage {
   code,
 }
 
+/// Сторонний вход, у которого есть свой нативный SDK.
+enum ExternalSignIn {
+  /// Sign in with Apple, только iOS.
+  apple,
+
+  /// Telegram Login, платформы называет сервер.
+  telegram,
+}
+
 /// Состояние экрана входа.
 class SignInState {
   /// Создаёт состояние входа.
@@ -50,7 +60,7 @@ class SignInState {
     this.phone = '',
     this.isBusy = false,
     this.failure,
-    this.telegramFailed = false,
+    this.externalFailed,
     this.resendAvailableAt,
   });
 
@@ -72,13 +82,14 @@ class SignInState {
   /// Чем закончилась последняя попытка; `null` — ошибки нет.
   final ApiException? failure;
 
-  /// Вход через Telegram сорвался на стороне SDK, не дойдя до нашего API.
+  /// Какой сторонний вход сорвался на стороне SDK, не дойдя до нашего API;
+  /// `null` — такого отказа нет.
   ///
   /// Своим полем, а не подделкой [ApiException]: до сервера запрос в этом
   /// случае не дошёл вовсе, и складывать сюда придуманный отказ бэкенда
   /// значило бы врать разбору инцидентов. Отмена человеком сюда НЕ попадает —
   /// показывать по ней нечего.
-  final bool telegramFailed;
+  final ExternalSignIn? externalFailed;
 
   /// Когда повторная отправка снова разрешена; `null` — разрешена сейчас.
   final DateTime? resendAvailableAt;
@@ -98,15 +109,16 @@ class SignInState {
     bool? isBusy,
     ApiException? failure,
     bool clearFailure = false,
-    bool? telegramFailed,
+    ExternalSignIn? externalFailed,
     DateTime? resendAvailableAt,
   }) => SignInState(
     stage: stage ?? this.stage,
     phone: phone ?? this.phone,
     isBusy: isBusy ?? this.isBusy,
     failure: clearFailure ? null : (failure ?? this.failure),
-    telegramFailed:
-        !clearFailure && (telegramFailed ?? this.telegramFailed),
+    externalFailed: clearFailure
+        ? null
+        : (externalFailed ?? this.externalFailed),
     resendAvailableAt: resendAvailableAt ?? this.resendAvailableAt,
   );
 }
@@ -141,9 +153,9 @@ class SignInController extends Notifier<SignInState> {
   /// сервера, а не экрану, и обнулять её значило бы обещать отправку, которую
   /// бэкенд не выполнит.
   void changePhone() => state = state.copyWith(
-        stage: SignInStage.phone,
-        clearFailure: true,
-      );
+    stage: SignInStage.phone,
+    clearFailure: true,
+  );
 
   /// Проверить код и войти. `true` — вход состоялся, экран можно закрывать.
   Future<bool> submitCode(String code) async {
@@ -152,7 +164,10 @@ class SignInController extends Notifier<SignInState> {
 
     try {
       final pair = await callApi(
-        () => ref.read(apiProvider).v1.v1AuthPhoneVerifyCreate(
+        () => ref
+            .read(apiProvider)
+            .v1
+            .v1AuthPhoneVerifyCreate(
               body: PhoneCodeVerify(phone: state.phone, code: code),
             ),
       );
@@ -171,29 +186,57 @@ class SignInController extends Notifier<SignInState> {
   /// Отмена человеком возвращает `false` молча: он сам закрыл окно Telegram, и
   /// сообщать ему об этом нечего. Дальше всё как у кода из SMS — токен уходит
   /// на бэкенд, тот проверяет подпись публичными ключами Telegram и отвечает
-  /// той же парой токенов; ни один из двух входов не знает про другой.
+  /// той же парой токенов; ни один из входов не знает про другие.
   Future<bool> signInWithTelegram() async {
-    if (state.isBusy) return false;
     final clientId = ref.read(configProvider).value?.value.telegramClientId;
     // Кнопка без Client ID не показывается вовсе
     // (`telegramSignInAvailableProvider`), так что сюда мы попасть не должны;
     // проверка стоит на случай, если конфиг протух между показом и нажатием.
     if (clientId == null || clientId.isEmpty) return false;
 
+    return _signInExternally(
+      ExternalSignIn.telegram,
+      token: () => ref.read(telegramAuthProvider).idToken(clientId: clientId),
+      exchange: (idToken) => ref
+          .read(apiProvider)
+          .v1
+          .v1AuthTelegramCreate(
+            body: TelegramSignIn(idToken: idToken),
+          ),
+    );
+  }
+
+  /// Войти через Apple. `true` — вход состоялся, экран можно закрывать.
+  ///
+  /// Тот же путь, что у Telegram: отмена — молча, identity-токен — на бэкенд,
+  /// который сверяет подпись с ключами Apple и ищет аккаунт по `sub`.
+  Future<bool> signInWithApple() => _signInExternally(
+    ExternalSignIn.apple,
+    token: ref.read(appleAuthProvider).identityToken,
+    exchange: (identityToken) => ref
+        .read(apiProvider)
+        .v1
+        .v1AuthAppleCreate(
+          body: AppleSignIn(identityToken: identityToken),
+        ),
+  );
+
+  /// Общий ход стороннего входа: токен от SDK → обмен на бэкенде → сессия.
+  Future<bool> _signInExternally(
+    ExternalSignIn method, {
+    required Future<String?> Function() token,
+    required Future<TokenPair> Function(String token) exchange,
+  }) async {
+    if (state.isBusy) return false;
     state = state.copyWith(isBusy: true, clearFailure: true);
     try {
-      final idToken =
-          await ref.read(telegramAuthProvider).idToken(clientId: clientId);
-      if (idToken == null) {
+      final external = await token();
+      if (external == null) {
         if (ref.mounted) state = state.copyWith(isBusy: false);
         return false;
       }
 
-      final pair = await callApi(
-        () => ref.read(apiProvider).v1.v1AuthTelegramCreate(
-              body: TelegramSignIn(idToken: idToken),
-            ),
-      );
+      final pair = await callApi(() => exchange(external));
       await _openSession(pair);
       return true;
     } on ApiException catch (error) {
@@ -202,20 +245,27 @@ class SignInController extends Notifier<SignInState> {
       }
       return false;
     } on TelegramSignInFailed {
-      // Причина (сеть, отказ Telegram, сбой SDK) пользователю не
-      // показывается: ему от всех них нужно одно — повторить или войти по
-      // номеру. В мониторинг она тоже не уезжает — отправкой ПЕРЕХВАЧЕННЫХ
-      // исключений приложение не занимается нигде, и заводить этот механизм
-      // ради одной кнопки этап не стал. Если отказы окажутся частыми, это
-      // отдельная задача, а не строчка здесь.
-      if (ref.mounted) {
-        state = state.copyWith(isBusy: false, telegramFailed: true);
-      }
-      return false;
+      return _externalFailed(method);
+    } on AppleSignInFailed {
+      return _externalFailed(method);
     }
   }
 
-  /// Открыть сессию по выданной паре токенов — общий хвост обоих входов.
+  /// Отказ SDK стороннего входа.
+  ///
+  /// Причина (сеть, отказ сервиса, сбой SDK) пользователю не показывается: ему
+  /// от всех них нужно одно — повторить или войти по номеру. В мониторинг она
+  /// тоже не уезжает — отправкой ПЕРЕХВАЧЕННЫХ исключений приложение не
+  /// занимается нигде, и заводить этот механизм ради двух кнопок этапы не
+  /// стали. Если отказы окажутся частыми, это отдельная задача.
+  bool _externalFailed(ExternalSignIn method) {
+    if (ref.mounted) {
+      state = state.copyWith(isBusy: false, externalFailed: method);
+    }
+    return false;
+  }
+
+  /// Открыть сессию по выданной паре токенов — общий хвост всех входов.
   Future<void> _openSession(TokenPair pair) async {
     // Сессия открывается до снятия `isBusy`: экран закрывается сразу за этим,
     // и лишний кадр «кнопка снова активна» пользователю не нужен.
@@ -235,7 +285,10 @@ class SignInController extends Notifier<SignInState> {
 
     try {
       await callApi(
-        () => ref.read(apiProvider).v1.v1AuthPhoneRequestCodeCreate(
+        () => ref
+            .read(apiProvider)
+            .v1
+            .v1AuthPhoneRequestCodeCreate(
               body: PhoneCodeRequest(phone: phone),
             ),
       );
@@ -272,9 +325,7 @@ class SignInController extends Notifier<SignInState> {
     // Квоту номера сервер отдаёт без `Retry-After` — окно она считает своё
     // (час и сутки), и точного времени назвать не может. Своя пауза здесь не
     // обещание успеха, а защита от очереди бесполезных запросов.
-    return error.code == 'sms_quota_exceeded'
-        ? _now().add(_resendPause)
-        : null;
+    return error.code == 'sms_quota_exceeded' ? _now().add(_resendPause) : null;
   }
 
   DateTime _now() => ref.read(clockProvider)();

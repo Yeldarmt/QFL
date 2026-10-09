@@ -453,3 +453,73 @@ r = P.objects.filter(points__gt=0, round__status='provisional').first(); r.point
 print(a()); print(a())"
 # Следующий пересчёт движка (≤ 5 мин) вернёт число сам.
 ```
+
+## Сборки приложения для закрытого теста (QFL-closed-test, этап 4)
+
+Android и iOS собираются против стенда `https://qflkz.xyz`. iOS — бета-сборка `kz.qfl.qfl.beta`
+на Apple Developer аккаунте друга: основной `kz.qfl.qfl` остаётся свободным для аккаунта
+заказчика. Team ID, `.p8`, `GoogleService-Info.plist` и `google-services.json` в git не
+попадают.
+
+Ключи сборки (`--dart-define`) — одни на обе платформы:
+
+| Ключ | Значение на стенде | Зачем |
+|---|---|---|
+| `QFL_API_BASE_URL` | `https://qflkz.xyz` | без него сборка ходит на `localhost` |
+| `SENTRY_DSN` | DSN мобильного проекта Sentry | пусто — Sentry выключен |
+| `SENTRY_ENVIRONMENT` | `closed-test` | отделить события стенда от боя |
+| `QFL_APP_VERSION` | как `version:` в `pubspec.yaml` | сверка `min_app_version` |
+
+`QFL_INVITE_LINK_BASE` и `QFL_TELEGRAM_REDIRECT_URI` не задаются: на тесте остаётся схема
+`qfl://`, Universal Links отложены до аккаунта заказчика (W14).
+
+```bash
+# Общие ключи — один раз в shell:
+DEFINES=(--dart-define=QFL_API_BASE_URL=https://qflkz.xyz \
+  --dart-define=SENTRY_DSN=<dsn> --dart-define=SENTRY_ENVIRONMENT=closed-test \
+  --dart-define=QFL_APP_VERSION=1.0.0)
+
+# Android: APK для установки тестерам напрямую (Telegram-вход — SHA-256 ключа подписи
+# этой сборки должен быть зарегистрирован в BotFather).
+cd mobile && flutter build apk --release "${DEFINES[@]}"
+
+# iOS: номер сборки растёт с каждой заливкой в TestFlight, иначе App Store Connect её отвергнет.
+cd mobile && flutter build ipa --release --build-number=<N> "${DEFINES[@]}"
+# → build/ios/ipa/*.ipa, залить через Transporter или `xcrun altool`.
+```
+
+### Однократная подготовка iOS (аккаунт друга)
+
+1. Apple Developer → Identifiers: App ID `kz.qfl.qfl.beta`, capabilities **Sign In with Apple**
+   и **Push Notifications**.
+2. Keys: APNs-ключ (.p8) → Firebase `qfl-project-360d5` → новое iOS-приложение
+   `kz.qfl.qfl.beta` → Cloud Messaging → загрузить ключ (Key ID, Team ID). Скачанный
+   `GoogleService-Info.plist` положить в `mobile/ios/Runner/` (он в `.gitignore`) — вместо
+   плиста `kz.qfl.qfl` на время бета-сборки.
+3. BotFather → бот входа → Native App → iOS: bundle ID `kz.qfl.qfl.beta` и Team ID.
+4. App Store Connect: приложение с bundle ID `kz.qfl.qfl.beta`, тестеры — внутренние
+   (пользователи App Store Connect команды друга), без Beta App Review.
+5. Локально: `cp mobile/ios/Flutter/Beta.local.xcconfig.example mobile/ios/Flutter/Beta.local.xcconfig`
+   и вписать Team ID. Без файла собирается основная конфигурация `kz.qfl.qfl` без команды.
+
+На стенде (`.env.prod`):
+
+```bash
+QFL_APPLE_CLIENT_IDS=kz.qfl.qfl.beta     # включает кнопку Apple (`/config/` apple_sign_in_enabled)
+QFL_TELEGRAM_PLATFORMS=android,ios       # кнопка Telegram на iPhone — после шага 3
+```
+
+### Проверка
+
+```bash
+# AC-4.3: bundle ID и Team ID — только из локального файла.
+git grep -n "DEVELOPMENT_TEAM\|kz.qfl.qfl.beta" -- mobile/ios   # только *.example и комментарии
+# AC-4.6: окружение APNs в собранной для TestFlight сборке — боевое.
+unzip -oq build/ios/ipa/*.ipa -d /tmp/qfl-ipa && \
+  codesign -d --entitlements :- /tmp/qfl-ipa/Payload/Runner.app | grep -A1 aps-environment
+# Ожидается: <string>production</string>. Debug на устройстве — development.
+```
+
+`flutter run --release` на своё устройство не подпишется: Release просит боевой APNs, а профиль
+разработки его не несёт. На устройстве отлаживаются Debug и Profile, Release — `flutter build ipa`.
+

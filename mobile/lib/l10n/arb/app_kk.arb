@@ -763,7 +763,15 @@
   },
   "signInOr": "немесе",
   "@signInOr": {
-    "description": "Разделитель между входом по номеру и входом через Telegram."
+    "description": "Разделитель между входом по номеру и сторонними входами (Apple, Telegram)."
+  },
+  "signInWithApple": "Apple арқылы кіру",
+  "@signInWithApple": {
+    "description": "Кнопка Sign in with Apple, только iOS и только при apple_sign_in_enabled. Формулировка — вариант Apple HIG «Sign in with Apple»."
+  },
+  "signInAppleFailed": "Apple арқылы кіру сәтсіз аяқталды. Қайталап көріңіз немесе нөмір арқылы кіріңіз",
+  "@signInAppleFailed": {
+    "description": "Отказ входа через Apple на стороне системы: до бэкенда запрос не дошёл. Отмена человеком текста не показывает."
   },
   "signInWithTelegram": "Telegram арқылы кіру",
   "@signInWithTelegram": {
