@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qfl/api/export.dart';
 import 'package:qfl/features/fantasy/data/round_breakdown.dart';
+import 'package:qfl/features/fantasy/data/squad_points.dart';
 
 /// Расшифровка очков за тур: сходимость суммы с итогом (§4.3, §10).
 ///
@@ -286,6 +287,70 @@ void main() {
 
       expect(breakdown.isCounted, isFalse);
       expect(breakdown.round.total, isNull);
+    });
+  });
+
+  group('SquadPoints (поле очков, AC-6a.1)', () {
+    test('сумма чисел зачёта на карточках равна очкам игроков в итоге', () {
+      // Всё, что меняет число на карточке: тройной капитан, автозамена,
+      // отменённое после VAR и запасной вне зачёта.
+      final rows = [
+        _row(1, starter: true, position: 'GK', captain: true),
+        _row(2, starter: true, position: 'DEF'),
+        _row(3, starter: false, position: 'DEF', benchOrder: 1),
+        _row(4, starter: false, position: 'FWD', benchOrder: 2),
+      ];
+      final breakdown = RoundBreakdown.of(
+        _round(
+          rows: rows,
+          entries: [
+            _entry(1, player: 1, points: 5),
+            _entry(2, player: 1, points: 3, voided: true),
+            _entry(3, player: 2, points: 0),
+            _entry(4, player: 3, points: 2),
+            _entry(5, player: 4, points: 7),
+          ],
+          reckoning: const Reckoning(
+            counted: [1, 3],
+            captain: 1,
+            captainMultiplier: 3,
+            substitutions: [Substitution(playerOut: 2, playerIn: 3)],
+          ),
+        ),
+      );
+      final points = SquadPoints.of(breakdown);
+
+      expect(points[1]!.value, 15); // 5 × 3, отменённое мимо
+      expect(points[3]!.subRole, SubRole.cameOn);
+      expect(points[2]!.subRole, SubRole.wentOff);
+      expect(points[2]!.isDimmed, isTrue);
+      // Запасной вне зачёта: свои очки видны, но приглушены.
+      expect(points[4]!.value, 7);
+      expect(points[4]!.isDimmed, isTrue);
+
+      final countedSum = [
+        for (final id in [1, 2, 3, 4])
+          if (!points[id]!.isDimmed) points[id]!.value!,
+      ].fold(0, (sum, value) => sum + value);
+      expect(countedSum, breakdown.playerPoints + breakdown.captainBonus);
+    });
+
+    test('до первого пересчёта — прочерк у всех, приглушённых нет', () {
+      final breakdown = RoundBreakdown.of(
+        _round(
+          rows: [
+            _row(1, starter: true, captain: true),
+            _row(2, starter: false, benchOrder: 1),
+          ],
+          entries: [_entry(1, player: 1, points: 4)],
+        ),
+      );
+      final points = SquadPoints.of(breakdown);
+
+      for (final id in [1, 2]) {
+        expect(points[id]!.value, isNull);
+        expect(points[id]!.isDimmed, isFalse);
+      }
     });
   });
 }

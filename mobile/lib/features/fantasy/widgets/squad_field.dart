@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:qfl/api/export.dart';
+import 'package:qfl/core/football/points_format.dart';
 import 'package:qfl/core/l10n/enum_labels.dart';
 import 'package:qfl/core/theme/app_colors.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
@@ -13,9 +14,11 @@ import 'package:qfl/core/widgets/notice_card.dart';
 import 'package:qfl/core/widgets/position_label.dart';
 import 'package:qfl/core/widgets/section_title.dart';
 import 'package:qfl/features/fantasy/data/price_catalog.dart';
+import 'package:qfl/features/fantasy/data/round_breakdown.dart';
 import 'package:qfl/features/fantasy/data/round_opponents.dart';
 import 'package:qfl/features/fantasy/data/squad_draft.dart';
 import 'package:qfl/features/fantasy/data/squad_layout.dart';
+import 'package:qfl/features/fantasy/data/squad_points.dart';
 import 'package:qfl/features/fantasy/data/squad_problem_label.dart';
 import 'package:qfl/features/fantasy/squad_view_providers.dart';
 import 'package:qfl/features/fantasy/widgets/opponent_label.dart';
@@ -65,6 +68,8 @@ class SquadField extends StatelessWidget {
     this.mode = SquadViewMode.pitch,
     this.opponents = RoundOpponents.empty,
     this.prices = PriceCatalog.empty,
+    this.points = SquadPoints.empty,
+    this.header = const [],
     this.onPlayer,
     this.editing,
     this.problem,
@@ -100,6 +105,19 @@ class SquadField extends StatelessWidget {
   /// команда» цен не показывает вовсе, а на экране трансферов прайс-лист
   /// может ещё не доехать, и тогда карточка обходится без строки.
   final PriceCatalog prices;
+
+  /// Очки тура по игрокам; пустой каталог — поле без очков.
+  ///
+  /// Строка очков встаёт на карточке на место соперника, как на поле очков
+  /// FPL: тур уже сыгран или идёт, и «с кем играет» сменилось на «сколько
+  /// набрал» (этап 6a).
+  final SquadPoints points;
+
+  /// Что стоит над составом в той же прокрутке — итог тура на поле очков.
+  ///
+  /// Внутри прокрутки, а не над ней: итог с пятью строками слагаемых занял бы
+  /// пол-экрана над газоном и не уезжал бы вместе с ним.
+  final List<Widget> header;
 
   /// Дедлайн тура прошёл: состав уже зафиксирован.
   final bool isLocked;
@@ -156,6 +174,7 @@ class SquadField extends StatelessWidget {
         AppSpacing.lg,
       ),
       children: [
+        ...header,
         // Замок важнее наследования, и это не приоритет показа, а
         // правдивость: плашка наследования обещает «если не менять, останется
         // так» — после дедлайна менять уже нечего, и обещание становится
@@ -234,6 +253,7 @@ class SquadField extends StatelessWidget {
       player: player,
       opponents: opponents.of(player.club?.id),
       price: prices[id],
+      points: points[id],
       isCaptain: layout.captainId == id,
       isViceCaptain: layout.viceCaptainId == id,
       benchOrder: benchOrder,
@@ -705,6 +725,7 @@ class SquadSlot extends StatelessWidget {
     this.player,
     this.opponents = const [],
     this.price,
+    this.points,
     this.isCaptain = false,
     this.isViceCaptain = false,
     this.benchOrder,
@@ -733,6 +754,9 @@ class SquadSlot extends StatelessWidget {
   /// `17.17.50.jpg`), а «Моя команда» — нет: там решают о расстановке и
   /// повязке, и пятнадцать чисел на газоне отвлекали бы от неё.
   final PlayerPrice? price;
+
+  /// Очки игрока за тур; `null` — карточка показывает соперника, а не очки.
+  final SlotPoints? points;
 
   /// На игроке повязка капитана.
   ///
@@ -851,6 +875,7 @@ class SquadSlot extends StatelessWidget {
                       player: player,
                       opponents: opponents,
                       price: price,
+                      points: points,
                       kit: kit,
                       trim: trim,
                       isCaptain: isCaptain,
@@ -893,6 +918,7 @@ class _FilledSlot extends StatelessWidget {
     required this.player,
     required this.opponents,
     required this.price,
+    required this.points,
     required this.kit,
     required this.trim,
     required this.isCaptain,
@@ -906,6 +932,7 @@ class _FilledSlot extends StatelessWidget {
   final SquadPlayer player;
   final List<Opponent> opponents;
   final PlayerPrice? price;
+  final SlotPoints? points;
   final Color kit;
   final Color? trim;
   final bool isCaptain;
@@ -1037,7 +1064,9 @@ class _FilledSlot extends StatelessWidget {
         // Холст тогда обходится без подписи — ровно как без справочника. Ужать
         // строку до одной, показав один матч из двух, нельзя: это было бы
         // враньё о туре, а не экономия места.
-        if (opponents.isNotEmpty && !(isCompact && opponents.length > 1))
+        if (points case final points?)
+          _PointsBand(points: points)
+        else if (opponents.isNotEmpty && !(isCompact && opponents.length > 1))
           Padding(
             padding: EdgeInsets.symmetric(
               horizontal: AppSpacing.xs,
@@ -1062,6 +1091,72 @@ class _FilledSlot extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// Очки игрока под отделкой — на месте строки соперника.
+///
+/// Автозамена — стрелкой рядом с числом, а не перестановкой карточек: состав
+/// стоит, как был заморожен на дедлайне (решение kickoff этапа 6a), и сумма
+/// чисел зачёта сходится с итогом тура без пересчёта на клиенте. Угол плитки
+/// для метки не годится — у запасного там уже номер очереди замены.
+class _PointsBand extends StatelessWidget {
+  const _PointsBand({required this.points});
+
+  final SlotPoints points;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final l10n = AppL10n.of(context);
+    final value = points.value;
+    // Приглушение — тем же вторичным цветом, что и строка не попавшего в
+    // зачёт в списке расшифровки (`PlayerPointsTile`).
+    final color = points.isDimmed ? theme.colorScheme.onSurfaceVariant : null;
+    final note = switch (points.subRole) {
+      SubRole.cameOn => l10n.pointsCameOn,
+      SubRole.wentOff => l10n.pointsWentOff,
+      null => points.isDimmed ? l10n.pointsNotCounted : null,
+    };
+
+    return Semantics(
+      label: [
+        if (value == null)
+          l10n.pointsNotCountedYet
+        else
+          l10n.fantasySlotPointsSemantics(value),
+        ?note,
+      ].join(', '),
+      child: ExcludeSemantics(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.xs,
+            vertical: AppSpacing.xs,
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (points.subRole case final role?)
+                Icon(
+                  role == SubRole.cameOn
+                      ? Icons.arrow_upward
+                      : Icons.arrow_downward,
+                  size: AppSizes.squadSlotPointsIcon,
+                  color: role == SubRole.cameOn
+                      ? theme.colorScheme.primary
+                      : theme.colorScheme.error,
+                ),
+              Text(
+                value == null
+                    ? l10n.valueMissing
+                    : plainPoints(value, l10n.localeName),
+                style: theme.textTheme.labelLarge?.copyWith(color: color),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

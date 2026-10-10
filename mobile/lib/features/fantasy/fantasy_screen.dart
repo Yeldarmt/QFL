@@ -11,14 +11,18 @@ import 'package:qfl/core/theme/app_spacing.dart';
 import 'package:qfl/core/time/time_providers.dart';
 import 'package:qfl/core/widgets/load_failure_view.dart';
 import 'package:qfl/core/widgets/scrollable_status.dart';
+import 'package:qfl/core/widgets/section_title.dart';
 import 'package:qfl/core/widgets/status_view.dart';
 import 'package:qfl/features/fantasy/data/pick_refusal_label.dart';
 import 'package:qfl/features/fantasy/data/price_catalog.dart';
+import 'package:qfl/features/fantasy/data/round_choice.dart';
 import 'package:qfl/features/fantasy/data/round_lock.dart';
 import 'package:qfl/features/fantasy/data/squad_draft.dart';
 import 'package:qfl/features/fantasy/data/squad_layout.dart';
 import 'package:qfl/features/fantasy/data/squad_problem_label.dart';
 import 'package:qfl/features/fantasy/my_team_providers.dart';
+import 'package:qfl/features/fantasy/price_list_providers.dart';
+import 'package:qfl/features/fantasy/round_points_providers.dart';
 import 'package:qfl/features/fantasy/squad_assembly_providers.dart';
 import 'package:qfl/features/fantasy/squad_draft_providers.dart';
 import 'package:qfl/features/fantasy/squad_summary_providers.dart';
@@ -27,6 +31,7 @@ import 'package:qfl/features/fantasy/widgets/assembly_field.dart';
 import 'package:qfl/features/fantasy/widgets/chips_sheet.dart';
 import 'package:qfl/features/fantasy/widgets/player_panel_sheet.dart';
 import 'package:qfl/features/fantasy/widgets/player_picker_sheet.dart';
+import 'package:qfl/features/fantasy/widgets/round_points_body.dart';
 import 'package:qfl/features/fantasy/widgets/squad_field.dart';
 import 'package:qfl/features/fantasy/widgets/squad_view_switch.dart';
 import 'package:qfl/features/fantasy/widgets/team_creation_form.dart';
@@ -159,7 +164,6 @@ class _TeamState extends ConsumerState<_Team> {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppL10n.of(context);
     final round = widget.team.round;
     final draft = ref.watch(squadDraftProvider);
     // Состав ещё собирается: пятнадцати нет, значит нет ни старта, ни
@@ -219,15 +223,9 @@ class _TeamState extends ConsumerState<_Team> {
           // остаётся единственным способом забрать со стороны сервера сдвинутый
           // дедлайн или состав, унаследованный заморозкой тура.
           child: RefreshIndicator(
-            onRefresh: ref.read(myTeamProvider.notifier).refresh,
+            onRefresh: _refresh,
             child: round == null
-                ? ScrollableStatus(
-                    child: StatusView(
-                      icon: Icons.event_busy_outlined,
-                      title: l10n.fantasyNoRoundTitle,
-                      body: l10n.fantasyNoRoundBody,
-                    ),
-                  )
+                ? const _NoOpenRound()
                 : assembly != null
                 ? AssemblyField(assembly: assembly, onSlot: _onAssemblySlot)
                 : SquadField(
@@ -255,6 +253,21 @@ class _TeamState extends ConsumerState<_Team> {
         ),
       ],
     );
+  }
+
+  /// Обновление жестом: команда и, если открытого тура нет, очки
+  /// замороженного — на экране сейчас именно они.
+  Future<void> _refresh() async {
+    final played = widget.team.round == null
+        ? _lastPlayed(ref, ref.read(fantasySeriesProvider).value?.value.rounds)
+        : null;
+    await Future.wait([
+      ref.read(myTeamProvider.notifier).refresh(),
+      if (played != null)
+        ref
+            .read(roundPointsProvider((round: played, team: null)).notifier)
+            .refresh(),
+    ]);
   }
 
   /// Выбранный игрок; `null` — не выбран или уже уехал из состава.
@@ -465,5 +478,73 @@ class _SwapHint extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// Номер последнего замороженного тура; `null` — серия не загружена или
+/// дедлайна не прошло ещё ни у одного тура.
+int? _lastPlayed(WidgetRef ref, List<FantasyRoundShort>? rounds) =>
+    rounds == null
+    ? null
+    : lastPlayedRound(rounds, ref.read(clockProvider)())?.round;
+
+/// Открытого тура нет: замороженный состав последнего тура с очками или,
+/// если тур ещё не играли ни разу, «Ашық тур жоқ» (этап 6a).
+///
+/// Раньше здесь было только «Ашық тур жоқ», и весь тур 1 тестер не видел
+/// свою команду нигде: поле есть только у открытого тура, а расшифровка —
+/// списком (user-review 3a, 2026-10-08).
+class _NoOpenRound extends ConsumerWidget {
+  const _NoOpenRound();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppL10n.of(context);
+    final series = ref.watch(fantasySeriesProvider);
+    final rounds = series.value?.value.rounds;
+    if (rounds == null) {
+      // Серия не пришла — это отказ загрузки, а не «тура нет»: молча показанное
+      // «Ашық тур жоқ» спрятало бы поле, которое на самом деле есть.
+      return switch (series) {
+        AsyncError(:final error) => ScrollableStatus(
+          child: LoadFailureView(
+            error: error,
+            onRetry: () => ref.invalidate(fantasySeriesProvider),
+          ),
+        ),
+        _ => const Center(child: CircularProgressIndicator()),
+      };
+    }
+
+    final played = lastPlayedRound(rounds, ref.watch(clockProvider)())?.round;
+    if (played == null) {
+      return ScrollableStatus(
+        child: StatusView(
+          icon: Icons.event_busy_outlined,
+          title: l10n.fantasyNoRoundTitle,
+          body: l10n.fantasyNoRoundBody,
+        ),
+      );
+    }
+
+    final query = (round: played, team: null);
+    // Тот же живой опрос, что у «Тур қорытындысы»: тикает только в `live` и
+    // только пока экран открыт.
+    ref.watch(liveRoundPointsProvider(query));
+    return switch (ref.watch(roundPointsProvider(query))) {
+      AsyncData(:final value) => RoundPointsBody(
+        breakdown: value,
+        // Номер тура над итогом: шапка команды тура не называет, а без него
+        // поле читалось бы составом на следующий тур.
+        header: [SectionTitle(title: l10n.roundLabel(played))],
+      ),
+      AsyncError(:final error) => ScrollableStatus(
+        child: LoadFailureView(
+          error: error,
+          onRetry: () => ref.invalidate(roundPointsProvider(query)),
+        ),
+      ),
+      _ => const Center(child: CircularProgressIndicator()),
+    };
   }
 }

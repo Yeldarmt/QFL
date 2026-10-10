@@ -246,6 +246,15 @@
       }
     }
   },
+  "fantasySlotPointsSemantics": "{points, plural, one{{points} очко} few{{points} очка} many{{points} очков} other{{points} очка}}",
+  "@fantasySlotPointsSemantics": {
+    "description": "Скринридеру: очки игрока за тур на карточке поля очков (этап 6a закрытого теста). Число на карточке — глазам, фраза — вслух.",
+    "placeholders": {
+      "points": {
+        "type": "int"
+      }
+    }
+  },
   "fantasySlotOpponentHome": "{club} (Д)",
   "@fantasySlotOpponentHome": {
     "description": "Соперник под фамилией на карточке места: клуб и сторона поля, когда матч дома. Буква в скобках — знак для глаза («үйде» / «дома» / «home»), вслух его заменяет fantasySlotOpponentHomeSemantics.",

@@ -4,19 +4,16 @@ import 'package:qfl/api/export.dart';
 import 'package:qfl/core/analytics/analytics_event.dart';
 import 'package:qfl/core/analytics/analytics_providers.dart';
 import 'package:qfl/core/auth/account_guard.dart';
-import 'package:qfl/core/theme/app_spacing.dart';
 import 'package:qfl/core/time/time_providers.dart';
 import 'package:qfl/core/widgets/load_failure_view.dart';
 import 'package:qfl/core/widgets/round_strip.dart';
 import 'package:qfl/core/widgets/scrollable_status.dart';
-import 'package:qfl/core/widgets/section_title.dart';
 import 'package:qfl/core/widgets/status_view.dart';
 import 'package:qfl/features/fantasy/data/round_breakdown.dart';
 import 'package:qfl/features/fantasy/data/round_choice.dart';
 import 'package:qfl/features/fantasy/price_list_providers.dart';
 import 'package:qfl/features/fantasy/round_points_providers.dart';
-import 'package:qfl/features/fantasy/widgets/player_points_tile.dart';
-import 'package:qfl/features/fantasy/widgets/round_total_card.dart';
+import 'package:qfl/features/fantasy/widgets/round_points_body.dart';
 import 'package:qfl/features/share/round_share_button.dart';
 import 'package:qfl/l10n/app_l10n.dart';
 
@@ -144,7 +141,7 @@ class _PointsScreenState extends ConsumerState<PointsScreen> {
             onRefresh: () =>
                 ref.read(roundPointsProvider(query).notifier).refresh(),
             child: switch (points) {
-              AsyncData(:final value) => _Breakdown(breakdown: value),
+              AsyncData(:final value) => RoundPointsBody(breakdown: value),
               AsyncError(:final error) => ScrollableStatus(
                 child: LoadFailureView(
                   error: error,
@@ -155,55 +152,6 @@ class _PointsScreenState extends ConsumerState<PointsScreen> {
             },
           ),
         ),
-      ],
-    );
-  }
-}
-
-class _Breakdown extends StatelessWidget {
-  const _Breakdown({required this.breakdown});
-
-  final RoundBreakdown breakdown;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppL10n.of(context);
-
-    // Состава в туре не было вовсе — команда завелась позже. Нули объяснили бы
-    // это как «ничего не набрал», то есть не объяснили бы.
-    if (breakdown.lines.isEmpty) {
-      return ScrollableStatus(
-        child: StatusView(
-          icon: Icons.groups_outlined,
-          title: l10n.pointsNoSquadTitle,
-        ),
-      );
-    }
-
-    return ListView(
-      // Физика задаётся явно, иначе жест «потянуть вниз» не работает:
-      // `RefreshIndicator` не срабатывает, когда содержимое короче
-      // экрана и прокручивать нечего.
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.only(bottom: AppSpacing.xxl),
-      children: [
-        // «Ещё не считали» — не то же самое, что «набрал ноль»: итог нулём
-        // соврал бы, что тур уже подвели.
-        if (!breakdown.isCounted)
-          Padding(
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            child: Text(
-              l10n.pointsNotCountedYet,
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
-          )
-        else
-          RoundTotalCard(breakdown: breakdown),
-        SectionTitle(title: l10n.pointsStarters),
-        for (final (_, lines) in breakdown.starters)
-          for (final line in lines) PlayerPointsTile(line: line),
-        SectionTitle(title: l10n.pointsBench),
-        for (final line in breakdown.bench) PlayerPointsTile(line: line),
       ],
     );
   }

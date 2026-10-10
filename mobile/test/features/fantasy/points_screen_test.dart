@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qfl/api/models/token_pair.dart';
+import 'package:qfl/core/time/live_polling.dart';
+import 'package:qfl/core/widgets/load_failure_view.dart';
+import 'package:qfl/features/fantasy/widgets/round_total_card.dart';
+import 'package:qfl/features/fantasy/widgets/squad_field.dart';
 
 import '../../support/app_harness.dart';
 import '../../support/fake_analytics.dart';
@@ -181,6 +185,23 @@ Future<void> _open(
   await tester.pumpAndSettle();
 }
 
+/// Расшифровка списком: с этапа 6a экран открывается полем, а начисления
+/// поимённо — за переключателем «Тізім».
+Future<void> _showList(WidgetTester tester) async {
+  await tester.tap(find.text('Тізім'));
+  await tester.pumpAndSettle();
+}
+
+/// Расклад с автозаменой: защитник 3 не вышел, вместо него — запасной 12.
+const Map<String, Object?> _subReckoning = {
+  'counted': [1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+  'captain': 11,
+  'captain_multiplier': 2,
+  'substitutions': [
+    {'player_out': 3, 'player_in': 12},
+  ],
+};
+
 void main() {
   testWidgets('гостю входа в очки нет', (tester) async {
     // Без токенов таб закрыт `AccountGuard` (§4.5): гость видит на доме
@@ -233,6 +254,7 @@ void main() {
     tester,
   ) async {
     await _open(tester, _backend());
+    await _showList(tester);
 
     // Критерий приёмки: не только сумма, а правило поимённо.
     expect(find.text('Гол'), findsOneWidget);
@@ -259,6 +281,7 @@ void main() {
     tester,
   ) async {
     await _open(tester, _backend());
+    await _showList(tester);
 
     // Критерий приёмки §4.3: строка остаётся объяснением упавшего числа.
     expect(find.text('Голға дайындама'), findsOneWidget);
@@ -269,6 +292,7 @@ void main() {
     tester,
   ) async {
     await _open(tester, _backend());
+    await _showList(tester);
 
     // Критерий приёмки: пропущенная строка сломала бы сходимость суммы.
     // Такое бывает, когда приложение старее бэкенда.
@@ -320,5 +344,141 @@ void main() {
       find.text('Басқа команданың құрамы тур дедлайнынан кейін ашылады'),
       findsOneWidget,
     );
+  });
+
+  group('поле очков (AC-6a.1)', () {
+    testWidgets('по умолчанию — поле, у капитана очки с множителем', (
+      tester,
+    ) async {
+      await _open(tester, _backend());
+
+      expect(find.byType(SquadField), findsOneWidget);
+      // Капитан 11: гол 4 + выход 1, ×2 — на карточке 10, как в FPL.
+      expect(find.text('10'), findsOneWidget);
+      // Итог тура — над полем, в той же прокрутке.
+      expect(find.byType(RoundTotalCard), findsOneWidget);
+    });
+
+    testWidgets('неподведённый тур — прочерки на карточках, а не нули', (
+      tester,
+    ) async {
+      await _open(tester, _backend(reckoning: null));
+
+      expect(find.text('—'), findsNWidgets(15));
+      expect(find.text('0'), findsNothing);
+      expect(find.text('Ұпайлар әлі есептелген жоқ'), findsOneWidget);
+    });
+
+    testWidgets('автозамена помечена стрелками, состав не переставлен', (
+      tester,
+    ) async {
+      await _open(tester, _backend(reckoning: _subReckoning));
+
+      expect(find.byIcon(Icons.arrow_upward), findsOneWidget);
+      expect(find.byIcon(Icons.arrow_downward), findsOneWidget);
+      // Вышедший с лавки остаётся на скамейке: состав — как заморожен.
+      expect(find.bySemanticsLabel(RegExp('Автоауыстырумен шықты')),
+          findsOneWidget);
+    });
+
+    testWidgets('унаследованный состав — без плашки «останется так»', (
+      tester,
+    ) async {
+      final backend = _backend();
+      final points = _points();
+      (points['squad']! as Map<String, Object?>)['is_inherited'] = true;
+      backend.responses[_pointsPath] = points;
+      await _open(tester, backend);
+
+      // Тур сыгран: обещание «если не менять, останется так» здесь ложно.
+      expect(find.byIcon(Icons.history), findsNothing);
+      expect(find.byType(SquadField), findsOneWidget);
+    });
+
+    testWidgets('не попавший в зачёт приглушён и назван скринридеру', (
+      tester,
+    ) async {
+      await _open(tester, _backend());
+
+      // Скамейка без «Скамейки в дело»: четверо запасных не в зачёте.
+      expect(
+        find.bySemanticsLabel(RegExp('Есепке кірмеді')),
+        findsNWidgets(4),
+      );
+    });
+  });
+
+  group('«Менің командам» без открытого тура (AC-6a.2)', () {
+    Future<void> openMyTeamWith(
+      WidgetTester tester,
+      FakeBackend backend,
+    ) async {
+      tester.view.physicalSize = const Size(900, 3600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await pumpApp(
+        tester,
+        backend: backend,
+        tokens: _tokens,
+        now: () => _now,
+      );
+      await openMyTeam(tester);
+    }
+
+    testWidgets('показывает поле замороженного тура с очками', (tester) async {
+      await openMyTeamWith(tester, _backend());
+
+      expect(find.text('Ашық тур жоқ'), findsNothing);
+      expect(find.text('25-тур'), findsOneWidget);
+      expect(find.byType(SquadField), findsOneWidget);
+      expect(find.text('10'), findsOneWidget);
+    });
+
+    testWidgets('тур ещё не играли — «Ашық тур жоқ», как раньше', (
+      tester,
+    ) async {
+      final backend = _backend();
+      backend.responses[_seriesPath] = fantasySeries(
+        rounds: [
+          fantasyRound(
+            deadlineAt: '2026-09-22T12:00:00.000Z',
+            status: 'upcoming',
+          ),
+        ],
+      );
+      await openMyTeamWith(tester, backend);
+
+      expect(find.text('Ашық тур жоқ'), findsOneWidget);
+      expect(find.byType(SquadField), findsNothing);
+    });
+
+    testWidgets('серия не загрузилась — отказ с повтором, а не «тура нет»', (
+      tester,
+    ) async {
+      final backend = _backend()..failing.add(_seriesPath);
+      await openMyTeamWith(tester, backend);
+
+      expect(find.text('Ашық тур жоқ'), findsNothing);
+      expect(find.byType(LoadFailureView), findsOneWidget);
+    });
+
+    testWidgets('в live очки обновляются опросом без действий', (
+      tester,
+    ) async {
+      final backend = _backend(status: 'live');
+      final later = _points(status: 'live');
+      (later['entries']! as List<Object?>).add(
+        _entry(6, player: 11, rule: 'goal', points: 4),
+      );
+      backend.sequences[_pointsPath] = [_points(status: 'live'), later];
+      await openMyTeamWith(tester, backend);
+      expect(find.text('10'), findsOneWidget);
+
+      await tester.pump(liveRefreshInterval);
+      await tester.pumpAndSettle();
+
+      // Второй гол капитана: (4 + 1 + 4) × 2.
+      expect(find.text('18'), findsOneWidget);
+    });
   });
 }

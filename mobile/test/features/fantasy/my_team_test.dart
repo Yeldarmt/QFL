@@ -226,7 +226,23 @@ void main() {
   testWidgets('открытого тура нет — экран это объясняет, а не пустеет', (
     tester,
   ) async {
-    await _open(tester, FakeBackend({_myTeamPath: _myTeam(withRound: false)}));
+    // Серия — с туром, дедлайн которого ещё впереди: сыгранного тура нет, и
+    // показывать замороженное поле нечего (этап 6a). Без серии экран честно
+    // показал бы отказ загрузки, а не «тура нет».
+    await _open(
+      tester,
+      FakeBackend({
+        _myTeamPath: _myTeam(withRound: false),
+        '/api/v1/fantasy/series/current/': fantasySeries(
+          rounds: [
+            fantasyRound(
+              deadlineAt: '2026-09-04T12:00:00.000Z',
+              status: 'upcoming',
+            ),
+          ],
+        ),
+      }),
+    );
 
     expect(find.text('Ашық тур жоқ'), findsOneWidget);
     expect(find.byType(SquadField), findsNothing);

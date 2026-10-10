@@ -16,7 +16,19 @@ import 'package:qfl/api/export.dart';
 /// нечего в любом случае, а первый хотя бы объясняет, чего ждать.
 FantasyRoundShort? roundToShow(List<FantasyRoundShort> rounds, DateTime now) {
   if (rounds.isEmpty) return null;
+  return lastPlayedRound(rounds, now) ?? rounds.first;
+}
 
+/// Последний тур, чей дедлайн уже прошёл; `null` — такого ещё нет.
+///
+/// Без запасного «первого тура», в отличие от [roundToShow]: «Менің командам»
+/// без открытого тура показывает замороженный состав с очками (этап 6a), и
+/// тура, которого ещё не играли, там быть не должно — его место занимает
+/// «Ашық тур жоқ».
+FantasyRoundShort? lastPlayedRound(
+  List<FantasyRoundShort> rounds,
+  DateTime now,
+) {
   // Список приходит в порядке проведения — по дедлайну, а не по номеру
   // (`series.rounds_of`): в сезоне-2026 тур 23 играется между 28-м и 29-м.
   FantasyRoundShort? played;
@@ -24,5 +36,5 @@ FantasyRoundShort? roundToShow(List<FantasyRoundShort> rounds, DateTime now) {
     if (round.deadlineAt.isAfter(now)) break;
     played = round;
   }
-  return played ?? rounds.first;
+  return played;
 }
