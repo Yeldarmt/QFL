@@ -213,6 +213,23 @@ class TestMessageShape:
         assert ordinary["android"]["priority"] == "normal"
 
 
+    @respx.mock
+    def test_ios_push_plays_the_default_sound(self, sender: FcmPushSender) -> None:
+        """Без `aps.sound` iOS показывает пуш беззвучно (сухой прогон 2 этапа 6); на Android
+        звук задаёт канал, и оба канала звучат — значит, звук у любого пуша."""
+        mock_token()
+        route = respx.post(SEND_URL).mock(
+            return_value=httpx.Response(200, json={"name": "projects/x"})
+        )
+
+        sender.send(MESSAGE)
+        sender.send(PushMessage(token=PUSH_TOKEN, title="t", body="b", urgent=False))
+
+        for call in route.calls:
+            message = json.loads(call.request.content)["message"]
+            assert message["apns"]["payload"]["aps"]["sound"] == "default"
+
+
 class TestAndroidChannel:
     """AC-3a.11: канал уведомлений Android выбирается по категории пуша."""
 

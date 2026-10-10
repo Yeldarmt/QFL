@@ -148,7 +148,12 @@ class FcmPushSender(PushSender):
             "data": message.data,
             "android": android,
             # `apns-priority: 10` — доставить сразу, `5` — можно придержать ради батареи.
-            "apns": {"headers": {"apns-priority": "10" if message.urgent else "5"}},
+            # Без `aps.sound` iOS показывает пуш беззвучно; на Android звук задаёт канал,
+            # и оба наших канала звучат — звук здесь у всех пушей, как там.
+            "apns": {
+                "headers": {"apns-priority": "10" if message.urgent else "5"},
+                "payload": {"aps": {"sound": "default"}},
+            },
         }
 
     def _access_token(self) -> str:
