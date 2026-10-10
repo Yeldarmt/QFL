@@ -18,8 +18,11 @@ from apps.providers.base import PREMIER_LEAGUE_SLUG
 from apps.standings.models import StandingZone
 
 # Формат КПЛ: 16 клубов, еврокубковая зона сверху, две последние позиции — вылет.
+# Цвета соседних зон обязаны различаться глазом: прежний зелёный «Чемпиона» `#0B7A3B` рядом с
+# «Лигой чемпионов» `#1B7F5A` давал ΔE2000 = 7 и читался одной зоной (сухой прогон 2 закрытого
+# теста). Чемпион — золотом; порог ΔE2000 ≥ 20 между любыми двумя держит тест.
 DEFAULT_ZONES: tuple[tuple[str, str, str, str, str, int, int], ...] = (
-    ("champion", "Чемпион", "Чемпион", "Champion", "#0B7A3B", 1, 1),
+    ("champion", "Чемпион", "Чемпион", "Champion", "#C9A227", 1, 1),
     (
         "champions_league",
         "Чемпиондар лигасы",
