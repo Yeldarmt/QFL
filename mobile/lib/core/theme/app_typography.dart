@@ -105,4 +105,23 @@ abstract final class AppTypography {
           color: AppColors.textSecondary,
         ),
       );
+
+  /// «QFL» на экране загрузки: знак, а не заголовок — плотнее и с разрядкой,
+  /// как надпись в знаке на холсте (`mobile/tool/brand/`).
+  static TextStyle get launchTitle => interStyle(
+        fontSize: 32,
+        fontWeight: FontWeight.w800,
+        height: 1.2,
+        letterSpacing: 1.2,
+      );
+
+  /// Подпись под [launchTitle]: капсом (капс — в самой строке ARB) с широкой
+  /// разрядкой, второстепенным цветом.
+  static TextStyle get launchTagline => interStyle(
+        fontSize: 11,
+        fontWeight: FontWeight.w600,
+        height: 1.27,
+        letterSpacing: 2.4,
+        color: AppColors.textSecondary,
+      );
 }

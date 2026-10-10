@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Передний слой адаптивной иконки: центральный круг и мяч (пересчёт координат — в `ic_launcher_background.xml`). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M54,37.44 a16.56,16.56 0 1,1 0,33.12 a16.56,16.56 0 1,1 0,-33.12"
+        android:strokeWidth="2.52"
+        android:strokeColor="#EEF3EF" />
+    <path
+        android:pathData="M54,48.6 a5.4,5.4 0 1,1 0,10.8 a5.4,5.4 0 1,1 0,-10.8"
+        android:fillColor="#F5C04E" />
+</vector>

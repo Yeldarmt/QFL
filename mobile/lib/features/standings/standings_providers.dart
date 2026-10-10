@@ -46,7 +46,9 @@ class StandingsController extends AsyncNotifier<Cached<List<Standing>>>
 /// Цветовые зоны таблицы, настроенные на бэкенде.
 ///
 /// Пока конфиг не доехал, зон нет — таблица рисуется без цвета, а не ждёт
-/// ответа: старт экранами конфига не гейтится (решение от 2026-08-29).
+/// ответа: старт ждёт конфиг не дольше двух секунд (`StartupGate`), дальше
+/// экраны живут без него (решение от 2026-08-29, потолок — этап 6c
+/// QFL-closed-test).
 final standingZonesProvider = Provider<List<StandingZone>>(
   (ref) => ref.watch(configProvider).value?.value.standingZones ?? const [],
 );

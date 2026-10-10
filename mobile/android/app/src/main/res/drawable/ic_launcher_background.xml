@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Фон адаптивной иконки: газон с полосами, средняя линия и края штрафных.
+  Исходник — `mobile/tool/brand/icon.svg` (viewBox 100): видимая часть
+  иконки — 72 dp по центру холста 108, поэтому x_dp = 18 + 0,72·x.
+  Полосы продолжены тем же шагом 18 dp до краёв холста — их видно, когда
+  launcher растягивает фон (параллакс, анимация запуска).
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M0,0 H108 V108 H0 Z"
+        android:fillColor="#14361F" />
+    <path
+        android:pathData="M9,0 H18 V108 H9 Z M27,0 H36 V108 H27 Z M45,0 H54 V108 H45 Z M63,0 H72 V108 H63 Z M81,0 H90 V108 H81 Z M99,0 H108 V108 H99 Z"
+        android:fillColor="#1A4229" />
+    <path
+        android:pathData="M54,0 V108 M0,40.32 H24.48 V67.68 H0 M108,40.32 H83.52 V67.68 H108"
+        android:strokeWidth="2.52"
+        android:strokeColor="#EEF3EF" />
+</vector>

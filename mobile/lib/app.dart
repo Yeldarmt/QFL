@@ -6,6 +6,7 @@ import 'package:qfl/core/auth/session_providers.dart';
 import 'package:qfl/core/push/push_host.dart';
 import 'package:qfl/core/router/app_router.dart';
 import 'package:qfl/core/settings/settings_providers.dart';
+import 'package:qfl/core/startup/startup_gate.dart';
 import 'package:qfl/core/theme/app_theme.dart';
 import 'package:qfl/core/update/update_gate.dart';
 import 'package:qfl/l10n/app_l10n.dart';
@@ -43,8 +44,12 @@ class _QflAppState extends ConsumerState<QflApp> {
       // кадра, а уведомление в открытом приложении показывается поверх любого
       // экрана и потому требует `ScaffoldMessenger` из `MaterialApp`. Гейт
       // обновления стоит снаружи него — почему именно так, в `UpdateGate`.
+      // Экран загрузки — между ними: снимается, как только известен конфиг,
+      // и запрос разрешения на пуши не всплывает поверх заставки.
       builder: (context, child) => UpdateGate(
-        child: PushHost(child: child ?? const SizedBox.shrink()),
+        child: StartupGate(
+          child: PushHost(child: child ?? const SizedBox.shrink()),
+        ),
       ),
       theme: AppTheme.dark,
       // Тёмная тема — не «как в системе», а единственная (§8). Светлая

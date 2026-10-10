@@ -26,7 +26,7 @@ void main() {
       await pumpApp(tester, languagePromptSeen: false);
 
       // Предложение показывается поверх уже отрисованного интерфейса, а не
-      // вместо него: приложение стартом не гейтится.
+      // вместо него: выбор языка стартом приложения не гейтится.
       expect(find.text('Тілді таңдаңыз'), findsOneWidget);
       expect(find.text('Матчтар'), findsWidgets);
     });

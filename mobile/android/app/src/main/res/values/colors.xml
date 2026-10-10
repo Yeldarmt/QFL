@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Фон приложения, `AppColors.background`: заставка не должна мигать белым до первого кадра Flutter. -->
+    <color name="qfl_background">#0E1116</color>
+</resources>

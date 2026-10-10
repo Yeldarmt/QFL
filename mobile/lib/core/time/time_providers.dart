@@ -18,7 +18,9 @@ final clockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
 ///
 /// Приходит из `/config/.timezone`, в коде не зашит: лига может сменить его
 /// без релиза приложения. Пока конфиг не доехал, показывается время
-/// устройства — старт экранами конфига не гейтится (решение от 2026-08-29).
+/// устройства — старт ждёт конфиг не дольше двух секунд (`StartupGate`), дальше
+/// экраны живут без него (решение от 2026-08-29, потолок — этап 6c
+/// QFL-closed-test).
 final leagueTimeProvider = Provider<LeagueTime>(
   (ref) => LeagueTime.forZone(ref.watch(configProvider).value?.value.timezone),
 );
