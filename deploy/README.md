@@ -610,6 +610,11 @@ nohup docker exec qfl-worker-1 python -m scripts.verify_fantasy_round --round 1 
 разрешает имя `web` на каждый запрос (`resolver` в `qfl.conf`), так что пересоздание одного `web`
 больше не даёт 502.
 
+Правка `deploy/nginx/qfl.conf` после `git pull` доходит до nginx только пересозданием:
+`up -d --no-deps --force-recreate nginx`. Файл смонтирован одиночным bind-mount, то есть по inode,
+а `git pull` пишет новый файл — контейнер видит старый, и `nginx -s reload` перечитывает его же
+(`nginx -T | grep resolver` — пусто). Просто `up -d` nginx не трогает: в compose ничего не менялось.
+
 ```bash
 # Медленная задача — по логу worker (сумма и максимум за 10 минут):
 docker logs qfl-worker-1 --since 10m 2>&1 | grep -oE "Task [a-z_.]+\[[^]]+\] succeeded in [0-9.]+s" \
