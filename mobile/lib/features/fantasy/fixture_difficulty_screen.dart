@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qfl/api/export.dart';
@@ -7,6 +9,7 @@ import 'package:qfl/core/theme/hex_color.dart';
 import 'package:qfl/core/time/time_providers.dart';
 import 'package:qfl/core/widgets/club_logo.dart';
 import 'package:qfl/core/widgets/data_age_banner.dart';
+import 'package:qfl/core/widgets/explanation_sheet.dart';
 import 'package:qfl/core/widgets/load_failure_view.dart';
 import 'package:qfl/features/catalog/catalog_providers.dart';
 import 'package:qfl/features/fantasy/data/fixture_grid.dart';
@@ -37,7 +40,11 @@ class FixtureDifficultyScreen extends StatelessWidget {
           IconButton(
             icon: const Icon(Icons.info_outline),
             tooltip: l10n.fixtureDifficultyExplainTooltip,
-            onPressed: () => _showExplanation(context),
+            onPressed: () => showExplanationSheet(
+              context,
+              title: l10n.fixtureDifficultyExplainedTitle,
+              body: l10n.fixtureDifficultyExplainedBody,
+            ),
           ),
         ],
       ),
@@ -45,43 +52,6 @@ class FixtureDifficultyScreen extends StatelessWidget {
     );
   }
 }
-
-/// Пояснение FDR нижним листом: в сетке оно не стоит текстом, чтобы не
-/// уводить таблицу за экран.
-Future<void> _showExplanation(BuildContext context) =>
-    showModalBottomSheet<void>(
-      context: context,
-      useSafeArea: true,
-      // Без этого лист ограничен 9/16 экрана, и казахский текст при крупном
-      // шрифте на 360 dp в него не влезал.
-      isScrollControlled: true,
-      builder: (context) {
-        final l10n = AppL10n.of(context);
-        final theme = Theme.of(context);
-
-        return SingleChildScrollView(
-          padding: const EdgeInsets.all(AppSpacing.lg),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Semantics(
-                header: true,
-                child: Text(
-                  l10n.fixtureDifficultyExplainedTitle,
-                  style: theme.textTheme.titleMedium,
-                ),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              Text(
-                l10n.fixtureDifficultyExplainedBody,
-                style: theme.textTheme.bodyMedium,
-              ),
-            ],
-          ),
-        );
-      },
-    );
 
 class _Body extends ConsumerWidget {
   const _Body();
@@ -166,6 +136,63 @@ class _GridState extends ConsumerState<_Grid> {
         RoundOpponents.of(fixtures: round.fixtures, clubs: clubs),
     ];
 
+    final bodyStyle = Theme.of(context).textTheme.bodyMedium;
+    // `Text` сам делает шрифт жирным при «Жирном шрифте» iOS, а `TextPainter`
+    // нет — без этого мерка выходила уже, чем имя на экране, и самое длинное
+    // название уходило в многоточие.
+    final nameStyle = MediaQuery.boldTextOf(context)
+        ? bodyStyle?.merge(const TextStyle(fontWeight: FontWeight.bold))
+        : bodyStyle;
+    final textScaler = MediaQuery.textScalerOf(context);
+    final textDirection = Directionality.of(context);
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Колонка клуба — по самому длинному названию, а не числом: имена
+        // приходят из справочника, и кегль системы меняет их ширину. Туры
+        // стоят за ней фиксированными колонками, потолок — остаток ширины
+        // после них (на крупном кегле название уходит в многоточие).
+        var longest = 0.0;
+        for (final club in clubs) {
+          final painter = TextPainter(
+            text: TextSpan(text: club.name, style: nameStyle),
+            textDirection: textDirection,
+            textScaler: textScaler,
+            maxLines: 1,
+          )..layout();
+          longest = math.max(longest, painter.width);
+          painter.dispose();
+        }
+        final wanted =
+            AppSizes.clubLogoTable + AppSpacing.sm + longest.ceilToDouble();
+        final room =
+            constraints.maxWidth -
+            2 * AppSpacing.sm -
+            band.length * AppSizes.fixtureRoundColumn;
+        final clubColumn = math.min(wanted, math.max<double>(room, 0));
+
+        return _list(
+          context,
+          scale: scale,
+          clubs: clubs,
+          bands: bands,
+          band: band,
+          opponentsByRound: opponentsByRound,
+          clubColumn: clubColumn,
+        );
+      },
+    );
+  }
+
+  Widget _list(
+    BuildContext context, {
+    required Map<int, FixtureDifficultyLevel> scale,
+    required List<Team> clubs,
+    required List<List<FantasyRoundShort>> bands,
+    required List<FantasyRoundShort> band,
+    required List<RoundOpponents> opponentsByRound,
+    required double clubColumn,
+  }) {
     return ListView(
       children: [
         if (widget.series.isStale)
@@ -178,13 +205,14 @@ class _GridState extends ConsumerState<_Grid> {
             onBack: () => setState(() => _band -= 1),
             onForward: () => setState(() => _band += 1),
           ),
-        _HeaderRow(rounds: band),
+        _HeaderRow(rounds: band, clubColumn: clubColumn),
         // Разделитель один — под шапкой столбцов. Между клубами линий нет:
         // строки разделяет зазор между цветными ячейками, а не черта.
         const Divider(height: 1),
         for (final club in clubs)
           _ClubRow(
             club: club,
+            clubColumn: clubColumn,
             opponents: [
               for (final round in opponentsByRound) round.of(club.id),
             ],
@@ -298,9 +326,12 @@ class _BandNav extends StatelessWidget {
 
 /// Строка заголовка: колонка клуба и номер с датой каждого тура полосы.
 class _HeaderRow extends StatelessWidget {
-  const _HeaderRow({required this.rounds});
+  const _HeaderRow({required this.rounds, required this.clubColumn});
 
   final List<FantasyRoundShort> rounds;
+
+  /// Ширина колонки клуба, общая со строками клубов.
+  final double clubColumn;
 
   @override
   Widget build(BuildContext context) {
@@ -318,11 +349,17 @@ class _HeaderRow extends StatelessWidget {
       child: Row(
         children: [
           SizedBox(
-            width: AppSizes.fixtureClubColumn,
-            child: Text(l10n.standingsColumnClub, style: style),
+            width: clubColumn,
+            child: Text(
+              l10n.standingsColumnClub,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: style,
+            ),
           ),
           for (final round in rounds)
-            Expanded(
+            SizedBox(
+              width: AppSizes.fixtureRoundColumn,
               child: _RoundHeader(round: round, style: style),
             ),
         ],
@@ -362,9 +399,16 @@ class _RoundHeader extends ConsumerWidget {
 
 /// Строка клуба: логотип, название и сложность каждого матча полосы.
 class _ClubRow extends StatelessWidget {
-  const _ClubRow({required this.club, required this.opponents});
+  const _ClubRow({
+    required this.club,
+    required this.opponents,
+    required this.clubColumn,
+  });
 
   final Team club;
+
+  /// Ширина колонки клуба, общая с шапкой.
+  final double clubColumn;
 
   /// Соперники клуба по каждому туру полосы, в том же порядке — список,
   /// потому что сдвоенный тур законно отдаёт двух сразу (§4.4).
@@ -384,7 +428,7 @@ class _ClubRow extends StatelessWidget {
       child: Row(
         children: [
           SizedBox(
-            width: AppSizes.fixtureClubColumn,
+            width: clubColumn,
             child: Row(
               children: [
                 ClubLogo(
@@ -406,7 +450,8 @@ class _ClubRow extends StatelessWidget {
             ),
           ),
           for (final matches in opponents)
-            Expanded(
+            SizedBox(
+              width: AppSizes.fixtureRoundColumn,
               child: Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: AppSpacing.xs / 2,

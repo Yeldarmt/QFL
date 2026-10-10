@@ -94,7 +94,9 @@ class MatchLineups extends StatelessWidget {
     for (var i = 0; i < math.max(left.length, right.length); i++)
       _Pair(
         left: i < left.length ? _LineupCell(entry: left[i]) : null,
-        right: i < right.length ? _LineupCell(entry: right[i]) : null,
+        right: i < right.length
+            ? _LineupCell(entry: right[i], isEnd: true)
+            : null,
       ),
   ];
 }
@@ -223,9 +225,13 @@ class _GroupTitle extends StatelessWidget {
 /// ломалась бы посреди слова. Капитан и замены — второй строкой под ней, где
 /// им хватает места при любом кегле.
 class _LineupCell extends StatelessWidget {
-  const _LineupCell({required this.entry});
+  const _LineupCell({required this.entry, this.isEnd = false});
 
   final LineupEntry entry;
+
+  /// Клетка гостей: зеркальна целиком, как во Flashscore, — номер у правого
+  /// края колонки, имя, «Капитан» и метки замен выровнены вправо.
+  final bool isEnd;
 
   @override
   Widget build(BuildContext context) {
@@ -234,6 +240,16 @@ class _LineupCell extends StatelessWidget {
     final player = entry.player;
     final isCaptain = entry.slot.isCaptain ?? false;
     final hasMarks = entry.cameOnAt != null || entry.cameOffAt != null;
+    final number = SizedBox(
+      width: AppSpacing.xl,
+      child: Text(
+        '${entry.slot.jerseyNumber}',
+        textAlign: isEnd ? TextAlign.end : TextAlign.center,
+        style: theme.textTheme.titleSmall?.copyWith(
+          color: theme.colorScheme.primary,
+        ),
+      ),
+    );
 
     return InkWell(
       onTap: player == null
@@ -249,24 +265,19 @@ class _LineupCell extends StatelessWidget {
           children: [
             // Номер занимает фиксированную ширину, иначе имена не выстраиваются
             // в колонку: у одного игрока номер 7, у другого 77.
-            SizedBox(
-              width: AppSpacing.xl,
-              child: Text(
-                '${entry.slot.jerseyNumber}',
-                textAlign: TextAlign.center,
-                style: theme.textTheme.titleSmall?.copyWith(
-                  color: theme.colorScheme.primary,
-                ),
-              ),
-            ),
-            const SizedBox(width: AppSpacing.sm),
+            if (!isEnd) number,
+            if (!isEnd) const SizedBox(width: AppSpacing.sm),
             Expanded(
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: isEnd
+                    ? CrossAxisAlignment.end
+                    : CrossAxisAlignment.start,
                 children: [
                   FittedBox(
                     fit: BoxFit.scaleDown,
-                    alignment: AlignmentDirectional.centerStart,
+                    alignment: isEnd
+                        ? AlignmentDirectional.centerEnd
+                        : AlignmentDirectional.centerStart,
                     child: Text(
                       player == null
                           ? l10n.valueMissing
@@ -281,10 +292,12 @@ class _LineupCell extends StatelessWidget {
                   // Замены показаны в составе, а не только в таймлайне (§2.1):
                   // иначе, чтобы понять, кто из заявки вышел на поле, пришлось
                   // бы вычитывать всю ленту событий.
-                  if (hasMarks) _SubstitutionMarks(entry: entry),
+                  if (hasMarks) _SubstitutionMarks(entry: entry, isEnd: isEnd),
                 ],
               ),
             ),
+            if (isEnd) const SizedBox(width: AppSpacing.sm),
+            if (isEnd) number,
           ],
         ),
       ),
@@ -293,9 +306,12 @@ class _LineupCell extends StatelessWidget {
 }
 
 class _SubstitutionMarks extends StatelessWidget {
-  const _SubstitutionMarks({required this.entry});
+  const _SubstitutionMarks({required this.entry, required this.isEnd});
 
   final LineupEntry entry;
+
+  /// Гости: метки идут справа налево, к центру экрана.
+  final bool isEnd;
 
   @override
   Widget build(BuildContext context) {
@@ -306,6 +322,9 @@ class _SubstitutionMarks extends StatelessWidget {
 
     final theme = Theme.of(context);
 
+    // Порядок меток не зеркалится: экранный чтец идёт по геометрии, и у гостей
+    // «вышел» читался бы раньше «вошёл». Колонка гостей прижимает их вправо
+    // выравниванием, а не обратным порядком.
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -315,6 +334,7 @@ class _SubstitutionMarks extends StatelessWidget {
             minute: cameOn,
             label: l10n.substitutionIn,
             color: theme.colorScheme.primary,
+            isEnd: isEnd,
           ),
         if (cameOff != null)
           _Mark(
@@ -322,6 +342,7 @@ class _SubstitutionMarks extends StatelessWidget {
             minute: cameOff,
             label: l10n.substitutionOut,
             color: theme.colorScheme.onSurfaceVariant,
+            isEnd: isEnd,
           ),
       ],
     );
@@ -334,12 +355,14 @@ class _Mark extends StatelessWidget {
     required this.minute,
     required this.label,
     required this.color,
+    required this.isEnd,
   });
 
   final IconData icon;
   final int minute;
   final String label;
   final Color color;
+  final bool isEnd;
 
   @override
   Widget build(BuildContext context) {
@@ -347,7 +370,9 @@ class _Mark extends StatelessWidget {
     final l10n = AppL10n.of(context);
 
     return Padding(
-      padding: const EdgeInsets.only(left: AppSpacing.sm),
+      padding: isEnd
+          ? const EdgeInsetsDirectional.only(end: AppSpacing.sm)
+          : const EdgeInsetsDirectional.only(start: AppSpacing.sm),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [

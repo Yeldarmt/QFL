@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:qfl/api/export.dart';
 import 'package:qfl/core/router/app_routes.dart';
+import 'package:qfl/core/theme/app_spacing.dart';
 import 'package:qfl/core/theme/hex_color.dart';
 import 'package:qfl/features/fantasy/data/round_opponents.dart';
 import 'package:qfl/features/fantasy/fixture_difficulty_providers.dart';
@@ -365,13 +367,62 @@ void gridTests() {
     handle.dispose();
   });
 
-  testWidgets('один тур делит ширину без пустой середины', (tester) async {
+  testWidgets('туры слева сразу за клубом, фиксированной ширины', (
+    tester,
+  ) async {
     _wide(tester);
     await _open(tester, _backend(series: _shortSeries()));
 
     final cell = tester.getRect(find.byType(FixtureCell).first);
-    // Ячейка тянется до правого края экрана, а не висит у колонки клуба.
-    expect(cell.right, greaterThan(300));
+    final club = tester.getRect(find.text('Қайрат'));
+    // Ячейка одного тура не растянута до правого края, а стоит за клубом.
+    expect(cell.right, lessThan(250));
+    expect(cell.left - club.right, lessThan(24));
+    expect(
+      tester
+          .getSize(
+            find
+                .ancestor(
+                  of: find.byType(FixtureCell).first,
+                  matching: find.byType(SizedBox),
+                )
+                .first,
+          )
+          .width,
+      AppSizes.fixtureRoundColumn,
+    );
+  });
+
+  testWidgets('все названия клубов видны целиком на 390 dp', (tester) async {
+    tester.view.physicalSize = const Size(390, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const names = [
+      'Кызылжар',
+      'Мухаметханов-Ибрагимовский',
+      'Қайрат',
+      'Астана',
+    ];
+    final backend = FakeBackend({
+      _seriesPath: _series(),
+      _teamsPath: [
+        for (var i = 0; i < names.length; i++) fixtures.team(i + 1, names[i]),
+      ],
+      _configPath: fixtures.config(
+        difficulty: [
+          fixtures.difficultyLevel(level: 1, name: 'A', color: '#69DB7C'),
+        ],
+      ),
+    });
+    await _open(tester, backend);
+
+    expect(tester.takeException(), isNull);
+    // Самое длинное имя в списке (3 тура × 68 оставляют ему ~160 dp) режется,
+    // но «Кызылжар» и прочие обычные имена — целиком.
+    for (final name in ['Кызылжар', 'Қайрат', 'Астана']) {
+      final paragraph = tester.renderObject<RenderParagraph>(find.text(name));
+      expect(paragraph.didExceedMaxLines, isFalse, reason: name);
+    }
   });
 
   testWidgets('легенда одной строкой: «Легко», сегменты уровней, «Сложно»', (

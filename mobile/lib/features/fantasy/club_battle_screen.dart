@@ -6,6 +6,7 @@ import 'package:qfl/core/auth/account_guard.dart';
 import 'package:qfl/core/router/app_routes.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
 import 'package:qfl/core/time/time_providers.dart';
+import 'package:qfl/core/widgets/explanation_sheet.dart';
 import 'package:qfl/core/widgets/load_failure_view.dart';
 import 'package:qfl/core/widgets/notice_card.dart';
 import 'package:qfl/core/widgets/round_strip.dart';
@@ -56,7 +57,22 @@ class _ClubBattleScreenState extends ConsumerState<ClubBattleScreen> {
     final series = ref.watch(fantasySeriesProvider);
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.clubBattleTitle)),
+      appBar: AppBar(
+        title: Text(l10n.clubBattleTitle),
+        actions: [
+          // Пояснение — по ⓘ, а не текстом в списке: без числа порога, он
+          // лежит в БД и меняется без релиза.
+          IconButton(
+            icon: const Icon(Icons.info_outline),
+            tooltip: l10n.clubBattleExplainTooltip,
+            onPressed: () => showExplanationSheet(
+              context,
+              title: l10n.clubBattleExplainedTitle,
+              body: l10n.clubBattleHowItWorks,
+            ),
+          ),
+        ],
+      ),
       // Битва требует аккаунта, как и остальное фэнтези (§4.5): без него
       // сервер не знает, чей клуб подсвечивать.
       body: AccountGuard(
@@ -179,7 +195,6 @@ class _Meetings extends StatelessWidget {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.only(bottom: AppSpacing.xl),
       children: [
-        const _HowItWorks(),
         if (myClub == null)
           const _NoClubNote()
         else if (mine == null)
@@ -211,35 +226,6 @@ class _Meetings extends StatelessWidget {
         SectionTitle(title: l10n.clubBattleTable),
         _Standings(myClub: myClub?.id),
       ],
-    );
-  }
-}
-
-/// Как устроена битва: одна короткая справка под заголовком экрана.
-///
-/// Без числа порога — он лежит в БД и меняется без релиза, а текст в ARB
-/// устарел бы с первой правкой. Подпись, а не `NoticeCard`, — как пояснение
-/// под заголовком на «Лигах»: карточка спорила бы со встречей тура.
-class _HowItWorks extends StatelessWidget {
-  const _HowItWorks();
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
-        AppSpacing.lg,
-        AppSpacing.lg,
-        AppSpacing.sm,
-      ),
-      child: Text(
-        AppL10n.of(context).clubBattleHowItWorks,
-        style: theme.textTheme.bodySmall?.copyWith(
-          color: theme.colorScheme.onSurfaceVariant,
-        ),
-      ),
     );
   }
 }

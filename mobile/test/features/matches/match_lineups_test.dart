@@ -212,6 +212,51 @@ void main() {
     expect(find.text('Капитан'), findsOneWidget);
   });
 
+  testWidgets('гости зеркально: номер и имя у правого края колонки', (
+    tester,
+  ) async {
+    await phone(tester);
+    await tester.pumpWidget(_wrap(_match()));
+
+    final screen = tester.getSize(find.byType(Scaffold)).width;
+    const edge = AppSpacing.lg;
+    for (final name in ['Қонақ Е.', 'Қорғаушы Н.']) {
+      final cell = find.ancestor(
+        of: find.text(name),
+        matching: find.byType(InkWell),
+      );
+      final number = find.descendant(of: cell, matching: find.text('10'));
+      // Номер — у правого края клетки, имя — левее него, выровнено вправо.
+      expect(
+        tester.getTopRight(number).dx,
+        closeTo(screen - edge, 1),
+        reason: name,
+      );
+      expect(
+        tester.getTopRight(find.text(name)).dx,
+        closeTo(screen - edge - AppSpacing.xl - AppSpacing.sm, 1),
+        reason: name,
+      );
+    }
+
+    // Хозяева не менялись: номер слева, имя за ним.
+    final homeCell = find.ancestor(
+      of: find.text('Қақпашы А.'),
+      matching: find.byType(InkWell),
+    );
+    // Номер хозяев — по центру своей ячейки шириной `xl` у левого края.
+    final homeNumber = tester.getRect(
+      find.descendant(of: homeCell, matching: find.text('10')),
+    );
+    expect(homeNumber.left, greaterThanOrEqualTo(edge));
+    expect(homeNumber.right, lessThanOrEqualTo(edge + AppSpacing.xl));
+    expect(homeNumber.center.dx, closeTo(edge + AppSpacing.xl / 2, 1));
+    expect(
+      tester.getTopLeft(find.text('Қақпашы А.')).dx,
+      closeTo(edge + AppSpacing.xl + AppSpacing.sm, 1),
+    );
+  });
+
   group('playerShortName', () {
     PlayerShort player({
       String first = '',

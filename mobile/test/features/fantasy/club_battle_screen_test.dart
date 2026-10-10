@@ -161,6 +161,21 @@ void main() {
     expect(find.text('Серия кестесі'), findsOneWidget);
   });
 
+  testWidgets('пояснение механики — по ⓘ листом, а не текстом в списке', (
+    tester,
+  ) async {
+    await _open(tester, _backend(), language: 'ru');
+
+    expect(find.textContaining('Очки клуба — среднее'), findsNothing);
+    expect(find.text('Как устроена битва клубов?'), findsNothing);
+
+    await tester.tap(find.byIcon(Icons.info_outline));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Как устроена битва клубов?'), findsOneWidget);
+    expect(find.textContaining('Очки клуба — среднее'), findsOneWidget);
+  });
+
   testWidgets('клуб не выбран — экран зовёт его выбрать', (tester) async {
     await _open(tester, _backend(battle: _battle(myClub: null)));
 

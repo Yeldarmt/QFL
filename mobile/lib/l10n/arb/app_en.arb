@@ -1164,5 +1164,7 @@
   "fantasyFilterClubTitle": "Club",
   "fantasySortTitle": "Sort by",
   "fantasyHomeRoundResults": "Round {round} results",
-  "clubBattleHowItWorks": "Each round your club plays an opponent from the KPL fixture list. A club’s score is the average points of its fans. Pick your club in your profile; a change applies from the next round."
+  "clubBattleHowItWorks": "Each round your club plays an opponent from the KPL fixture list. A club’s score is the average points of its fans. Pick your club in your profile; a change applies from the next round.",
+  "clubBattleExplainTooltip": "How does the club battle work?",
+  "clubBattleExplainedTitle": "How does the club battle work?"
 }
