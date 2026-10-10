@@ -2,7 +2,7 @@
 Figma: нет (design_source: none)  Ветка: `feature/QFL-closed-test`  Контексты: backend | mobile | ops (VPS)
 Обновлено: 2026-10-08
 
-## Статус: этап 6 in-progress — AC-6.2–6.6 ✅, звук пушей iOS ✅, память VPS решена; AC-6.1 (TestFlight) перенесён на последний шаг перед тестерами (решение пользователя 2026-10-10); дальше 6a, 7
+## Статус: этап 6 done (AC-6.1 TestFlight — шаг «Перед стартом» этапа 7); дальше 6a, 7
 
 Вход: `FEATURE-MAP.md` (база `3d7e9ea`), память `closed-device-test-plan` (решения 2026-10-06/07).
 Сценарий теста: 3–4 тестера (Android + iOS) входят, собирают составы → тур 1 до конца → трансферы →
@@ -44,24 +44,10 @@ Figma: нет (design_source: none)  Ветка: `feature/QFL-closed-test`  Ко
 - [x] commit: `QFL-closed-test: домен qflkz.xyz за Cloudflare — живая проверка, рецепт деплоя` (80a545f)
 Полная запись: STAGES-ARCHIVE.md — «Этап 5: домен и живая проверка Cloudflare (AC-1…AC-4 этапа 2 W13)  ops  `logic-only`  [status: done]»
 
-### Этап 6: стенд на VPS и сухой прогон тура  ops  [status: in-progress]
+### Этап 6: стенд на VPS и сухой прогон тура  ops  [status: done]
 Решения (kickoff 2026-10-09): AC-6.4 — секретный заголовок клиента (dart-define) + WAF Cloudflare на `/api`/`/media`, `/admin` — тем же ключом в WAF, браузер шлёт его расширением (Cloudflare Access отпал 2026-10-09: Zero Trust требует карту, пользователь отказался); `name_kk` 11 стадионов — в этапе 6 (фикстура/сид); якорь `verify_fantasy_round` строит свою серию как прежде (независимость от движка), а серию стенда с тем же стартом уводит в сезон +10000 внутри откатываемой транзакции (+тест; на implement вместо «считать по серии стенда»); gunicorn `--workers 2 --timeout 60`, своп — по итогу прогона; гард стенда — на старте web/worker/beat, провайдер стенда — в `.env.prod`.
-Что есть: стек W13 на e2-micro 1 ГБ, `web` поднят (этап 5), `main` на VPS, `manage.py` — `--skip-checks`; медиа стенда вне
-git и вне бакета SeaweedFS; бэкапы и мониторинг заведены.
-Что сделать: `.env.prod` под `replay`, Apple/Telegram (`QFL_APPLE_CLIENT_IDS=kz.qfl.qfl.beta`, платформы);
-медиа в бакет (раскладка скриптом, `seed-mock-media` не звать); `verify_fantasy_round --round 1` на стенде падает
-`fantasyseries_unique_start` (его серия сверки = серия повтора 1–2) — обойти/поправить до AC-6.2; раскладка стенда этапа 2 + `seed-kit-images`
-(`setup_replay_stand` формы не раскладывает — на чистой базе поле в цветных блоках, найдено на прогоне AC-2.5); бэкап перед
-стартом; сухой прогон тура 1 ×N без тестеров — память, своп, задержка очереди; сборки этапа 4 с адресом домена.
-Критерии приёмки:
 - `AC-6.1` WHEN устройство открывает бета-сборку из TestFlight THEN API отвечает по домену, вход Apple/Telegram проходит, пуш доходит (боевой APNs — хвост AC-4.6) — [live: user-side] — ⏸ перенесён на последний шаг перед тестерами (нужен аккаунт команды друга); на Profile-сборке ✅ 2026-10-09
-- `AC-6.2` WHEN сухой прогон тура 1 ×2 (×6, второй — после `--restart`) THEN `RestartCount` контейнеров = 0, в `dmesg` нет OOM, в логе `web` 0 `WORKER TIMEOUT`, алерта задержки очереди нет, якорь — 0 расхождений — [verify: user-review] — прогон 1 ✗ (очередь, CPU 100%); прогон 2 (после `4db6d8f`) ✅ 2026-10-10: алертов 0, restarts 0, OOM 0, WORKER TIMEOUT 0, задачи ~50–60 с/10 мин, якорь 0; оговорка — своп (п. «память» ниже)
-- `AC-6.3` WHEN бэкап перед стартом THEN `deploy-backup-verify` OK — [verify: user-review]
-- `AC-6.4` WHEN запрос к `/api/` или `/media/` без заголовка клиента THEN 403 от Cloudflare; бета-сборки с заголовком работают; `/admin/` без заголовка — 403 — [verify: user-review] — ✅ 2026-10-09: без ключа `/api/`, `/media/`, `/admin/` → 403, с ключом 200 (curl), `/admin/` в браузере с расширением → вход Django
-- `AC-6.5` WHEN `docker compose restart` web/worker/beat THEN провайдер остаётся `replay`; `QFL_REPLAY_STAND=1` без `replay` (и база стенда с `mock`) — старт падает с причиной — [verify: тест + user-review] — ✅ тест + локально; ✅ VPS 2026-10-09 22:37: `restart worker` → `ready`, `provider=replay stand=1`; пробный celery с `mock` → rc=1 + причина
-- `AC-6.6` WHEN казахский интерфейс на стенде THEN у всех стадионов `name_kk` заполнен (не русское имя) — [verify: тест + user-review] — ✅ тест; на стенде ⏳ user-review
-Пайплайн: kickoff · implement (ops + `deploy/README.md`) · pro-review (по дифу конфигов) · user-review · commit
-- [x] kickoff  - [x] implement (код)  - [x] pro-review (`checks/pro-review-6.md`)  - [ ] commit (код)  - [ ] VPS + user-review AC-6.1…6.4
+Полная запись: STAGES-ARCHIVE.md — «Этап 6: стенд на VPS и сухой прогон тура  ops  [status: done]»
 
 ### Этап 6a: своя команда замороженного тура на поле с очками, ожидание сети для матча  [status: todo]
 Решения (пользователь, 2026-10-09, во время сухого прогона): вопрос «тур заморожен» — вариант C (как в FPL: поле с live-очками на карточках), вопрос кеша — вариант B (сделать до тестеров).
@@ -320,3 +306,5 @@ metrics: stage=6 checkers=pro-review skipped=figma-compare,devtools-verify,i18n-
 2026-10-10 — память VPS, бесплатный вариант (решение пользователя; e2-small отложен). Своп 870 МБ: `weed` 141 МБ, gunicorn ~150 МБ, celery ~250 МБ. Шаги на VPS: выключен Ops Agent (`available` 302 → 352 МБ), `vm.swappiness=10` (`/etc/sysctl.d/99-qfl-swap.conf`), рестарт `web` — холодный запрос после 10 мин простоя 5,9 с (тёплые 2,0/0,26), подкачка с pd-standard 2–3 МБ/с при `wa` 48%. zram (`linux-modules-extra-$(uname -r)` + `zram-tools`: `zstd`, 50% RAM, приоритет 100 над дисковым −2) + рестарт `web` — холодный 3,3 с (тёплые 0,25/0,6), `web` вытесняется в zram, остаток — старые страницы соседей из дискового свопа (`swapoff` не влезает: 667 МБ). Цель < 2 с не достигнута → `docker-compose.prod.yml`: `web` `--workers 1 --threads 4`, worker `--concurrency 1` (~150 МБ); проверка — короткий прогон тура 1 (×12, `--fast`) и замер холодного запроса. Рецепт — `deploy/README.md`, «Минимальные требования к серверу».
 2026-10-10 12:2x–17:16 (Алматы) — прогон 3, короткий (после `b077d19`: `web` `--workers 1 --threads 4`, worker `--concurrency 1`, zram; образы пересобраны — с ними уехала правка звука iOS). Бэкап перед раскладкой OK (48 таблиц, 5017 строк), `--restart`, серия id 5, старт 13:36, ×12, `--fast`, формы 16; `--normal` — таймером в фоне (~15:50), снимки памяти раз в 5 мин в `~/run3.log` — пользователь не у Mac, приложение во время тура закрыто. Итог: алертов в Telegram 0, restarts=0 (web/worker/beat), OOM 0, WORKER TIMEOUT 0; своп ровно 570–597 МБ весь тур, `si`/`so` ≈ 0 (редкие одиночные снимки с `wa` до 47%); задачи за 2 ч тура ~360 с (~30 с/10 мин; прогон 2 ~60, прогон 1 ~1170), макс. задача 3,2 с; якорь — расхождений 0 (481/374, VAR −7, откат чистый). Пуши тура на iPhone — со звуком (п. 9 ✅ на устройстве). Холодный запрос после простоя — **1,1 с** (тёплые 0,26): память VPS закрыта без e2-small. Контейнеры после пересоздания: worker 128 МБ, web 97, beat 69. Для iOS «Очистить данные» нет — README поправлен (переустановка; на сухом прогоне — свайп-обновление).
 2026-10-10 — AC-6.1 (TestFlight): пользователь переносит на последний шаг перед тестерами — нужен аккаунт команды друга (запись приложения в App Store Connect, Internal Testing). Порядок готов: запись `kz.qfl.qfl.beta` → `flutter build ipa --release --build-number=3` с ключами стенда → проверка ipa (TEST-PLAN шаг 17) → Transporter → установка поверх Profile → домен, Apple, Telegram, пуш вручную с VPS (TEST-PLAN шаг 14, через `docker exec qfl-worker-1`). Вынесено в «Перед стартом» этапа 7.
+2026-10-10 — /stage-check этапа 6 (хвост `4db6d8f..HEAD`: звук iOS, память стенда, README): pro-review — Approve with comments (🟡2 ⚪2, `checks/pro-review-6-3.md`); починено: worker `--prefetch-multiplier 1`, лишняя пустая строка в тесте; 🟡 «один процесс celery блокирует sync_live долгой задачей» — по замеру бэкап ~10 с / verify ~20 с при пороге 120 с, ограничение записано в README. ruff чисто, тесты FCM зелёные; floor-guard 0. Скипы: figma-compare/devtools-verify — нет UI; i18n-sweep, dead-code, deps-audit — нет признака. AC-6.2–6.6 ✅, AC-6.1 ⏸ → «Перед стартом» этапа 7 (решение пользователя). Этап → done. `--prefetch-multiplier 1` на VPS — пересоздать worker (без сборки) вне тура.
+metrics: stage=6 checkers=pro-review skipped=figma-compare,devtools-verify,i18n-sweep,dead-code,deps-audit findings=4 dropped=0 iterations=1 fresh=no escalations=0 floor=0 diff=+102/-11

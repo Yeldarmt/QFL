@@ -212,7 +212,6 @@ class TestMessageShape:
         assert urgent["apns"]["headers"]["apns-priority"] == "10"
         assert ordinary["android"]["priority"] == "normal"
 
-
     @respx.mock
     def test_ios_push_plays_the_default_sound(self, sender: FcmPushSender) -> None:
         """Без `aps.sound` iOS показывает пуш беззвучно (сухой прогон 2 этапа 6); на Android

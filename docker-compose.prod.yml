@@ -77,7 +77,9 @@ services:
     # Один дочерний процесс вместо умолчального «по числу CPU» (на e2-micro — два): после
     # правки заявки пачкой задачи тура занимают ~60 с на 10 минут (сухой прогон 2 этапа 6), а
     # каждый процесс — копия Django в памяти, которой на 1 ГБ не хватает (см. `web`).
-    command: celery -A config worker -l info --concurrency 1
+    # Prefetch 1: единственный процесс не прячет в резерв задачи, которые ждут за долгой —
+    # очередь в Redis показывает настоящую длину, и зонд задержки видит отставание.
+    command: celery -A config worker -l info --concurrency 1 --prefetch-multiplier 1
     env_file: !override .env.prod
     # Пуши рассылает воркер — ему ключ Firebase нужен в первую очередь (см. `web` выше).
     volumes: !override

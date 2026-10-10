@@ -181,3 +181,23 @@ README; `web` после этапа остаётся поднятым; этап 
 - `AC-5.2` WHEN AC-1…AC-4 этапа 2 W13 по рецепту README на `qflkz.xyz` THEN все проходят — [verify: user-review] ✅ user-review
 - `AC-5.3` WHEN после firewall (шаг 7 README) `curl -k https://35.223.106.155/` с машины пользователя THEN таймаут — 443 открыт только Cloudflare — [verify: user-review] ✅ user-review
 Пайплайн: kickoff · implement (ops) · user-review · commit (журнал + README)
+
+<!-- перенесено 2026-10-10 -->
+### Этап 6: стенд на VPS и сухой прогон тура  ops  [status: done]
+Решения (kickoff 2026-10-09): AC-6.4 — секретный заголовок клиента (dart-define) + WAF Cloudflare на `/api`/`/media`, `/admin` — тем же ключом в WAF, браузер шлёт его расширением (Cloudflare Access отпал 2026-10-09: Zero Trust требует карту, пользователь отказался); `name_kk` 11 стадионов — в этапе 6 (фикстура/сид); якорь `verify_fantasy_round` строит свою серию как прежде (независимость от движка), а серию стенда с тем же стартом уводит в сезон +10000 внутри откатываемой транзакции (+тест; на implement вместо «считать по серии стенда»); gunicorn `--workers 2 --timeout 60`, своп — по итогу прогона; гард стенда — на старте web/worker/beat, провайдер стенда — в `.env.prod`.
+Что есть: стек W13 на e2-micro 1 ГБ, `web` поднят (этап 5), `main` на VPS, `manage.py` — `--skip-checks`; медиа стенда вне
+git и вне бакета SeaweedFS; бэкапы и мониторинг заведены.
+Что сделать: `.env.prod` под `replay`, Apple/Telegram (`QFL_APPLE_CLIENT_IDS=kz.qfl.qfl.beta`, платформы);
+медиа в бакет (раскладка скриптом, `seed-mock-media` не звать); `verify_fantasy_round --round 1` на стенде падает
+`fantasyseries_unique_start` (его серия сверки = серия повтора 1–2) — обойти/поправить до AC-6.2; раскладка стенда этапа 2 + `seed-kit-images`
+(`setup_replay_stand` формы не раскладывает — на чистой базе поле в цветных блоках, найдено на прогоне AC-2.5); бэкап перед
+стартом; сухой прогон тура 1 ×N без тестеров — память, своп, задержка очереди; сборки этапа 4 с адресом домена.
+Критерии приёмки:
+- `AC-6.1` WHEN устройство открывает бета-сборку из TestFlight THEN API отвечает по домену, вход Apple/Telegram проходит, пуш доходит (боевой APNs — хвост AC-4.6) — [live: user-side] — ⏸ перенесён на последний шаг перед тестерами (нужен аккаунт команды друга); на Profile-сборке ✅ 2026-10-09
+- `AC-6.2` WHEN сухой прогон тура 1 ×2 (×6, второй — после `--restart`) THEN `RestartCount` контейнеров = 0, в `dmesg` нет OOM, в логе `web` 0 `WORKER TIMEOUT`, алерта задержки очереди нет, якорь — 0 расхождений — [verify: user-review] — прогон 1 ✗ (очередь, CPU 100%); прогон 2 (после `4db6d8f`) ✅ 2026-10-10: алертов 0, restarts 0, OOM 0, WORKER TIMEOUT 0, задачи ~50–60 с/10 мин, якорь 0; оговорка — своп (п. «память» ниже)
+- `AC-6.3` WHEN бэкап перед стартом THEN `deploy-backup-verify` OK — [verify: user-review]
+- `AC-6.4` WHEN запрос к `/api/` или `/media/` без заголовка клиента THEN 403 от Cloudflare; бета-сборки с заголовком работают; `/admin/` без заголовка — 403 — [verify: user-review] — ✅ 2026-10-09: без ключа `/api/`, `/media/`, `/admin/` → 403, с ключом 200 (curl), `/admin/` в браузере с расширением → вход Django
+- `AC-6.5` WHEN `docker compose restart` web/worker/beat THEN провайдер остаётся `replay`; `QFL_REPLAY_STAND=1` без `replay` (и база стенда с `mock`) — старт падает с причиной — [verify: тест + user-review] — ✅ тест + локально; ✅ VPS 2026-10-09 22:37: `restart worker` → `ready`, `provider=replay stand=1`; пробный celery с `mock` → rc=1 + причина
+- `AC-6.6` WHEN казахский интерфейс на стенде THEN у всех стадионов `name_kk` заполнен (не русское имя) — [verify: тест + user-review] — ✅ тест; ✅ на стенде 2026-10-09 (11/11)
+Пайплайн: kickoff · implement (ops + `deploy/README.md`) · pro-review (по дифу конфигов) · user-review · commit
+- [x] kickoff  - [x] implement (код)  - [x] pro-review (`checks/pro-review-6.md`, `-6-2.md`, `-6-3.md`)  - [x] commit (код)  - [x] VPS + user-review AC-6.2…6.6  - [⏸] AC-6.1 → этап 7
