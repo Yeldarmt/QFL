@@ -2,7 +2,7 @@
 Figma: нет (design_source: none)  Ветка: `feature/QFL-closed-test`  Контексты: backend | mobile | ops (VPS)
 Обновлено: 2026-10-08
 
-## Статус: этап 6a in-progress; дальше 6b, 6c, 7 (AC-6.1 TestFlight — шаг «Перед стартом» этапа 7)
+## Статус: этап 6a done; дальше 6b, 6c, 7 (AC-6.1 TestFlight — шаг «Перед стартом» этапа 7)
 
 Вход: `FEATURE-MAP.md` (база `3d7e9ea`), память `closed-device-test-plan` (решения 2026-10-06/07).
 Сценарий теста: 3–4 тестера (Android + iOS) входят, собирают составы → тур 1 до конца → трансферы →
@@ -49,19 +49,10 @@ Figma: нет (design_source: none)  Ветка: `feature/QFL-closed-test`  Ко
 - `AC-6.1` WHEN устройство открывает бета-сборку из TestFlight THEN API отвечает по домену, вход Apple/Telegram проходит, пуш доходит (боевой APNs — хвост AC-4.6) — [live: user-side] — ⏸ перенесён на последний шаг перед тестерами (нужен аккаунт команды друга); на Profile-сборке ✅ 2026-10-09
 Полная запись: STAGES-ARCHIVE.md — «Этап 6: стенд на VPS и сухой прогон тура  ops  [status: done]»
 
-### Этап 6a: своя команда замороженного тура на поле с очками, ожидание сети для матча  [status: in-progress]
+### Этап 6a: своя команда замороженного тура на поле с очками, ожидание сети для матча  [status: done]
 Решения (пользователь, 2026-10-09, во время сухого прогона): вопрос «тур заморожен» — вариант C (как в FPL: поле с live-очками на карточках), вопрос кеша — вариант B (сделать до тестеров).
-Что есть: `/fantasy/my-team/` отдаёт только `upcoming`-тур (`teams.py:243-265`, `series.py:47-70`) → «Ашық тур жоқ» (`fantasy_screen.dart:223`); `rounds/<n>/points/` уже отдаёт состав и `entries` любого тура (`RoundPointsSerializer`), «Тур қорытындысы» — список (`points_screen.dart:163`), live-опрос `liveRoundPointsProvider`; `SquadField` умеет read-only (`editing: null`), очков на карточке нет. Кеш: `CacheFirstLoad` (`cache_first_load.dart:20-32`) — кеш сразу, сеть фоном; ожидания сети с таймаутом нет.
 Решения (kickoff 2026-10-10): поле с очками — на «Тур қорытындысы» (переключатель поле/список, по умолчанию поле), «Менің командам» без открытого тура показывает то же поле последнего замороженного тура — покрывает и live тура 1 при уже заведённом туре 2 (`current_round` отдаёт только `upcoming`, `series.py:47`); состав — как заморожен на дедлайне, у вышедшего с лавки — метка замены, очки не пошедших в зачёт приглушены; множитель капитана — из `reckoning.captain_multiplier`, не ×2; автоповтор матча — 3 попытки × 5 с; в этап взяты цвета зон таблицы (п. 6 TODO 2026-10-09) и root-cause `499` из пуша (п. 10). Бэкенд/контракт фэнтези не меняются (всё есть в `RoundPointsSerializer`). design_source: none → дизайн проверяется на user-review.
-Критерии приёмки:
-- `AC-6a.1` WHEN открыт «Тур қорытындысы» THEN по умолчанию — поле состава тура только для чтения (переключатель поле/список, список — как сейчас); на карточке — очки игрока за тур с множителем капитана из `reckoning.captain_multiplier`, у вышедшего с лавки — метка замены, у не пошедших в зачёт — приглушены; сумма очков в зачёте = `points` итога; сверху — `RoundTotalCard`; в `live` очки обновляются `liveRoundPointsProvider` (30 с); тур не пересчитан (`points == null`) → «—» на карточках и в итоге, не 0; загрузка — индикатор, ошибка — `StatusView` с повтором — [verify: тест + user-review] — ✅ тест (pro-review PASS) · ⏳ user-review
-- `AC-6a.2` WHEN открытого тура нет, а замороженный (`locked`/`provisional`/`final`) есть THEN «Менің командам» и «Құрамды таңдау» показывают поле последнего по дедлайну замороженного тура как в AC-6a.1 вместо «Ашық тур жоқ»; замороженных нет → «Ашық тур жоқ» как сейчас — [verify: тест + user-review] — ✅ тест (pro-review PASS) · ⏳ user-review
-- `AC-6a.3` WHEN открытый тур есть THEN «Менің командам» — как сейчас (редактирование) — [verify: тест] — ✅ тест (pro-review PASS)
-- `AC-6a.4` WHEN открывается незавершённый матч и кеш есть THEN экран ждёт сеть до 700 мс: успела — свежие данные без плашки, не успела — кеш с плашкой возраста (§3.4), сеть догоняет; обновление не удалось → автоповтор до 3 раз с шагом 5 с, затем плашка остаётся; завершённый матч — из кеша сразу; таблица/каталог/туры — поведение не меняется — [verify: тест + user-review] — ✅ тест (pro-review PASS) · ⏳ user-review
-- `AC-6a.5` WHEN `499` в логе nginx THEN по строке видно, сколько ждал клиент и сервер: формат `qfl` с `rt=$request_time urt=$upstream_response_time`, одна строка на запрос (`access_log` в `server`, не рядом с образовским на уровне http); root-cause п. 10 записан в журнал — [verify: `nginx -t` + запрос в контейнере nginx образа стенда] — ✅ 2026-10-10 (переформулирован после root-cause: исходное «клиент отменяет запрос» опровергнуто)
-- `AC-6a.6` WHEN таблица с зонами THEN «Чемпион» и «Лига чемпионов» различимы: разница цветов ΔE2000 ≥ 20 между любыми двумя (тест считает по `DEFAULT_ZONES`), вид — на user-review (тема у приложения одна, тёмная: `app.dart:52`); правка `setup_standing_zones.DEFAULT_ZONES` + данные стенда — [verify: тест + user-review] — ✅ тест (pro-review PASS) · ⏳ user-review + `setup_standing_zones` на VPS
-Вне этапа: офлайн для фэнтези (кеша у команды нет by design, W6); пустая «Менің командам» без единого тура серии — как сейчас.
-Пайплайн: kickoff ✅ · implement ✅ · stage-check ✅ · user-review (стенд, Profile-сборка) · commit
+Полная запись: STAGES-ARCHIVE.md — «Этап 6a: своя команда замороженного тура на поле с очками, ожидание сети для матча  [status: done]»
 
 ### Этап 6b: дизайн-правки до тестеров  [status: todo]
 Источник: TODO «2026-10-09 22:5x, сухой прогон 2» — п. 1, 2, 3, 4, 5, 7, 8 (п. 6, 10 — этап 6a, п. 9 — закрыт). Заведён 2026-10-10 решением пользователя; порядок — п. 7 первым (данные/клиент, не дизайн). Критерии уточняются на kickoff 6b; design_source: none → вид на user-review.
@@ -88,7 +79,7 @@ Figma: нет (design_source: none)  Ветка: `feature/QFL-closed-test`  Ко
 - `AC-7.1` WHEN тур 1 закрыт THEN 0 расхождений очков с ручным расчётом у всех команд (с учётом VAR-отмены) — [verify: user-review]
 - `AC-7.2` WHEN трансферы между турами THEN штраф, бюджет и лимит клуба соблюдены — [verify: user-review]
 - `AC-7.3` WHEN тур 2 закрыт и `final` THEN 0 расхождений, пуши дошли на обеих платформах — [verify: user-review]
-Перед стартом: AC-6.1 этапа 6 — TestFlight-сборка (`--build-number=3`, App Store Connect — запись `kz.qfl.qfl.beta`, Internal Testing), вход Apple/Telegram, пуш через боевой APNs.
+На прогоне: AC-6a.4 вживую — матч из пуша «Құрамдар жарияланды» открывается со свежими составами без свайпа (этап 6a). Перед стартом: AC-6.1 этапа 6 — TestFlight-сборка (`--build-number=3`, App Store Connect — запись `kz.qfl.qfl.beta`, Internal Testing), вход Apple/Telegram, пуш через боевой APNs.
 Пайплайн: kickoff · прогон · user-review · commit (журнал + фиксы)
 
 ## Финальные проверки (после всех этапов)
@@ -137,7 +128,7 @@ Figma: нет (design_source: none)  Ветка: `feature/QFL-closed-test`  Ко
 | Сверка очков (якорь + мониторинг) | 2, 6, 7 | готово (W13-anchor) | `backend/scripts/verify_fantasy_round.py` |
 
 ## ⚠ Ожидают подтверждения пользователя
-- 2026-10-10, этап 6a — цвет зоны «Чемпион» `#C9A227` (золото) вместо `#0B7A3B`: выбран при реализации, не на kickoff. ΔE2000 к «ЛЧ» 37,7, контраст к фону 7:1. Где видно: «Кесте» — полоса у 1-го места и квадрат легенды. На VPS — `setup_standing_zones` (команда в журнале).
+—
 
 ## TODO от пользователя
 - 2026-10-08, прогон AC-2.5 — поле состава (`mobile/lib/features/fantasy/widgets/squad_field.dart`, имя `maxLines: 2` ~:926):
@@ -338,3 +329,5 @@ metrics: stage=6 checkers=pro-review skipped=figma-compare,devtools-verify,i18n-
 2026-10-10 — AC-6a.6: «Чемпион» `#0B7A3B` → `#C9A227` в `DEFAULT_ZONES` (старая пара с «ЛЧ» — ΔE2000 7,0). `tests/test_standings_zones.py`: CIEDE2000 (сверка с эталонной парой Sharma 2,0425), старая пара ловится, все 6 пар ≥ 20 (мин. 37,3). ruff/mypy чисто, 8 тестов зелёные. Локальная база — `setup_standing_zones` применён. На VPS: `docker exec qfl-web-1 python manage.py setup_standing_zones` после деплоя. Попутно, вне этапа: «Зона вылета» `#B23A3A` к поверхности строки `#171C22` — 2,9:1 (у графики WCAG просит 3:1), жалоб не было — к 6b, если пользователь захочет.
 2026-10-10 — /stage-check 6a: pro-review — Approve with comments (🟡3 ⚪2, `checks/pro-review-6a.md`), i18n-sweep — 0 (стиль kk-плюрала выровнен), dead-code — 0. Починено: «—» → `l10n.valueMissing`; `_NoOpenRound` при отказе серии — `LoadFailureView` с повтором, а не «Ашық тур жоқ» (+тест; `my_team_test` «тура нет» получил серию — раньше держался на 404); поле очков снимает `is_inherited` (`teams.squad_of` отдаёт прошлый состав — плашка «останется так» на сыгранном туре, +тест); `_awaitNetwork` хранит ответ, а не флаг (успех на границе 700 мс не читается отказом). Оставлено ⚪: ответ запроса до `reopen` может записаться поверх нового билда — данные не хуже, самоисцеляется. Оба новых теста падают на мутации. `flutter analyze` 0, `flutter test` 744; ruff/mypy 0 (280 файлов). Скипы: figma-compare — design_source none; devtools-verify — мобильный UI на эмуляторе в user-review; deps-audit — манифест не менялся. Диф +1412/−97 (> 1000) — коммит предложен частями.
 metrics: stage=6a checkers=pro-review,i18n-sweep,dead-code skipped=figma-compare,devtools-verify,deps-audit findings=6 dropped=0 iterations=1 fresh=no escalations=0 floor=0 diff=+1412/-97
+2026-10-10 13:4x — деплой 6a на VPS (`caa0bbb`): образ `web` из кеша, `web` и nginx пересозданы (`--force-recreate`), `setup_standing_zones` — 4 зоны; лог nginx с `rt=0.000 urt=-` на запросе с VPS (AC-6a.5 ✅ на стенде). worker/beat не трогались. Ждёт: user-review на iPhone (Profile).
+2026-10-10 19:0x — user-review 6a на iPhone (Profile, `caa0bbb`): поле с очками на «Тур қорытындысы» и «Менің командам» работает, золото «Чемпиона» пользователь подтвердил (снято из «Ожидают подтверждения»). AC-6a.4 вживую (переход из пуша) — тур не шёл, перенесён в прогон этапа 7. Этап → done.
