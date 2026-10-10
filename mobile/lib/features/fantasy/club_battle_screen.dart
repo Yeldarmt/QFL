@@ -179,6 +179,7 @@ class _Meetings extends StatelessWidget {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.only(bottom: AppSpacing.xl),
       children: [
+        const _HowItWorks(),
         if (myClub == null)
           const _NoClubNote()
         else if (mine == null)
@@ -210,6 +211,35 @@ class _Meetings extends StatelessWidget {
         SectionTitle(title: l10n.clubBattleTable),
         _Standings(myClub: myClub?.id),
       ],
+    );
+  }
+}
+
+/// Как устроена битва: одна короткая справка под заголовком экрана.
+///
+/// Без числа порога — он лежит в БД и меняется без релиза, а текст в ARB
+/// устарел бы с первой правкой. Подпись, а не `NoticeCard`, — как пояснение
+/// под заголовком на «Лигах»: карточка спорила бы со встречей тура.
+class _HowItWorks extends StatelessWidget {
+  const _HowItWorks();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.lg,
+        AppSpacing.lg,
+        AppSpacing.sm,
+      ),
+      child: Text(
+        AppL10n.of(context).clubBattleHowItWorks,
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+      ),
     );
   }
 }

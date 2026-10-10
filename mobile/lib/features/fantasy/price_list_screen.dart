@@ -233,9 +233,15 @@ class _FilterSheetState extends ConsumerState<_FilterSheet> {
   late Money _ceiling;
   late double _maxPriceTenths;
 
+  /// Фильтр, как его видит лист: родитель получает каждое изменение, но сам
+  /// лист строится один раз, и строка клуба иначе показывала бы прежнее
+  /// значение после выбора.
+  late PriceFilter _filter;
+
   @override
   void initState() {
     super.initState();
+    _filter = widget.filter;
     _ceiling = ref.read(seriesBudgetProvider) ?? _fallbackMaxPrice;
     _maxPriceTenths = (widget.filter.maxPrice ?? _ceiling).tenths.toDouble();
   }
@@ -243,8 +249,12 @@ class _FilterSheetState extends ConsumerState<_FilterSheet> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppL10n.of(context);
-    final filter = widget.filter;
-    final onChanged = widget.onChanged;
+    final filter = _filter;
+    void onChanged(PriceFilter next) {
+      setState(() => _filter = next);
+      widget.onChanged(next);
+    }
+
     final clubs = ref.watch(teamsProvider).value?.value ?? const <Team>[];
     final atCeiling = _maxPriceTenths >= _ceiling.tenths;
 
@@ -320,7 +330,7 @@ class _FilterSheetState extends ConsumerState<_FilterSheet> {
               ],
             ),
             const SizedBox(height: AppSpacing.md),
-            ClubFilterChip(
+            ClubFilterRow(
               clubs: clubs,
               selected: filter.clubId,
               onChanged: (clubId) => onChanged(

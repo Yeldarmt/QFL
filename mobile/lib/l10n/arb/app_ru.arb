@@ -91,7 +91,7 @@
   "standingsEmptyTitle": "Таблицы пока нет",
   "standingsEmptyBody": "Таблица заполнится после старта сезона.",
   "teamTitle": "Клуб",
-  "standingsSegmentTable": "Таблица",
+  "standingsSegmentTable": "Турнир",
   "standingsSegmentClubs": "Клубы",
   "teamsEmptyTitle": "Клубов нет",
   "teamsEmptyBody": "Список клубов пока не загружен.",
@@ -1157,5 +1157,9 @@
   "fantasyFilterPositionAll": "Все позиции",
   "fantasyPriceListMaxPriceLabel": "Потолок цены: {price}",
   "fantasyPriceListMaxPriceUnlimited": "Без ограничения",
-  "fantasyPriceListFiltersClear": "Сбросить"
+  "fantasyPriceListFiltersClear": "Сбросить",
+  "fantasyFilterClubTitle": "Клуб",
+  "fantasySortTitle": "Сортировка",
+  "fantasyHomeRoundResults": "Итоги {round} тура",
+  "clubBattleHowItWorks": "Каждый тур ваш клуб встречается с соперником по календарю КПЛ. Очки клуба — среднее очков его болельщиков. Клуб выбирается в профиле, смена действует со следующего тура."
 }

@@ -134,14 +134,41 @@ void main() {
     await _openHome(tester, _backend());
 
     // Тур 25, а не открытый 26: очки смотрят за сыгранный тур — тот же выбор,
-    // что и на экране очков (`roundToShow`).
-    expect(find.text('25-тур'), findsOneWidget);
+    // что и на экране очков (`roundToShow`). Два раздела с разными
+    // заголовками: итоги 25-го и ждущий дедлайна 26-й.
+    expect(find.text('25-тур қорытындысы'), findsOneWidget);
+    expect(find.text('26-тур'), findsOneWidget);
+    expect(find.text('25-тур'), findsNothing);
     expect(find.text('Орташа'), findsOneWidget);
     expect(find.text('17'), findsOneWidget);
     expect(find.text('10'), findsOneWidget);
     expect(find.text('47'), findsOneWidget);
     // Максимум подписан командой: без неё стрелка вела бы в никуда.
     expect(find.text('Көшбасшы'), findsOneWidget);
+  });
+
+  testWidgets('до дедлайна первого тура блока итогов нет, тур назван раз', (
+    tester,
+  ) async {
+    // Серия, в которой не прошёл ни один дедлайн: итогов подводить нечего.
+    final backend = _backend()
+      ..responses[_seriesPath] = fantasySeries(
+        rounds: [
+          fantasyRound(
+            id: 79,
+            round: 26,
+            deadlineAt: '2026-09-22T12:00:00.000Z',
+            status: 'upcoming',
+          ),
+        ],
+      );
+    await _openHome(tester, backend);
+
+    expect(find.text('26-тур'), findsOneWidget);
+    expect(find.text('Дедлайнға дейін'), findsOneWidget);
+    expect(find.text('26-тур қорытындысы'), findsNothing);
+    expect(find.text('Ұпайлар әлі есептелген жоқ'), findsNothing);
+    expect(find.text('Орташа'), findsNothing);
   });
 
   testWidgets('неподведённый тур объясняется, а не показывает ноль', (

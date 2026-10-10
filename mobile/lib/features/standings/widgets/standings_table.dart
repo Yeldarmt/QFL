@@ -42,6 +42,7 @@ class StandingsTable extends StatelessWidget {
     required this.rows,
     required this.zones,
     required this.onTeamTap,
+    this.footer,
     super.key,
   });
 
@@ -54,22 +55,33 @@ class StandingsTable extends StatelessWidget {
   /// Открыть клуб.
   final ValueChanged<int> onTeamTap;
 
+  /// Блок под последней строкой — легенда зон.
+  ///
+  /// Едет в той же вертикальной прокрутке, а не закреплён под ней: закреплённая
+  /// легенда читалась концом таблицы, и 16-я строка пряталась за ней.
+  final Widget? footer;
+
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
     // Физика задаётся явно, иначе жест «потянуть вниз» не работает:
     // `RefreshIndicator` не срабатывает, когда содержимое короче
     // экрана и прокручивать нечего.
     physics: const AlwaysScrollableScrollPhysics(),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    child: Column(
       children: [
-        _TeamColumn(rows: rows, zones: zones, onTeamTap: onTeamTap),
-        Expanded(
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: _StatsColumns(rows: rows, onTeamTap: onTeamTap),
-          ),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _TeamColumn(rows: rows, zones: zones, onTeamTap: onTeamTap),
+            Expanded(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: _StatsColumns(rows: rows, onTeamTap: onTeamTap),
+              ),
+            ),
+          ],
         ),
+        ?footer,
       ],
     ),
   );
@@ -99,6 +111,7 @@ class _TeamColumn extends StatelessWidget {
           _HeaderCell(
             width: _teamColumnWidth,
             alignment: Alignment.centerLeft,
+            padding: AppSpacing.lg,
             label: l10n.standingsColumnClub,
           ),
           for (final row in rows)
@@ -252,11 +265,15 @@ class _HeaderCell extends StatelessWidget {
     required this.width,
     required this.label,
     this.alignment = Alignment.center,
+    this.padding = 0,
   });
 
   final double width;
   final String label;
   final Alignment alignment;
+
+  /// Отступ слева: заголовок «Клуб» не липнет к краю экрана.
+  final double padding;
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -264,7 +281,10 @@ class _HeaderCell extends StatelessWidget {
     height: _headerHeight,
     child: Align(
       alignment: alignment,
-      child: Text(label, style: Theme.of(context).textTheme.labelSmall),
+      child: Padding(
+        padding: EdgeInsetsDirectional.only(start: padding),
+        child: Text(label, style: Theme.of(context).textTheme.labelSmall),
+      ),
     ),
   );
 }

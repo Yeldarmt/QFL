@@ -1,28 +1,135 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:qfl/api/export.dart';
 import 'package:qfl/core/l10n/enum_labels.dart';
 import 'package:qfl/core/router/app_routes.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
-import 'package:qfl/core/widgets/fact_row.dart';
 import 'package:qfl/features/matches/data/match_view.dart';
 import 'package:qfl/l10n/app_l10n.dart';
 
-/// Состав команды в матче: старт по амплуа, запас, схема и тренер (§2.1).
+/// Составы двух команд в матче: две колонки, линии общими строками (§2.1).
+///
+/// Хозяева слева, гости справа; название, схема и тренер — в шапке колонки.
+/// Вратари, защита, полузащита, нападение и запасные идут общими строками, и
+/// высота строки — по большей из двух клеток: игрок против игрока стоят на
+/// одной горизонтали, а не в двух независимо вытянутых списках.
 ///
 /// Поле со схемой не рисуется, и это решение kickoff этапа 7 по факту данных:
 /// линию игрока источник не отдаёт — `field_position` принимает только
 /// `C`, `L`, `R`, `LC`, `RC`, и для схемы «4-2-3-1» расстановка полузащитников
 /// по двум линиям была бы догадкой. Схема показывается так, как пришла:
 /// строкой.
-class MatchLineup extends StatelessWidget {
-  /// Создаёт состав одной команды.
-  const MatchLineup({required this.team, required this.lineup, super.key});
+class MatchLineups extends StatelessWidget {
+  /// Создаёт составы обеих команд.
+  const MatchLineups({
+    required this.homeTeam,
+    required this.awayTeam,
+    required this.home,
+    required this.away,
+    super.key,
+  });
 
-  /// Команда, чей это состав.
+  /// Хозяева матча.
+  final TeamShort homeTeam;
+
+  /// Гости матча.
+  final TeamShort awayTeam;
+
+  /// Состав хозяев.
+  final TeamLineup home;
+
+  /// Состав гостей.
+  final TeamLineup away;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppL10n.of(context);
+    final homeStarters = {
+      for (final (position, list) in home.starters) position: list,
+    };
+    final awayStarters = {
+      for (final (position, list) in away.starters) position: list,
+    };
+    // Линии идут от ворот к атаке, как их отдаёт бэкенд, а общий порядок
+    // собирается по обеим командам: у одной из них линии может не быть вовсе.
+    final positions = {
+      for (final (position, _) in home.starters) position,
+      for (final (position, _) in away.starters) position,
+    }.toList()..sort((a, b) => a.index.compareTo(b.index));
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _Pair(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.lg,
+            AppSpacing.lg,
+            AppSpacing.sm,
+          ),
+          left: _TeamHeader(team: homeTeam, lineup: home),
+          right: _TeamHeader(team: awayTeam, lineup: away),
+        ),
+        _GroupTitle(title: l10n.lineupStarters),
+        for (final position in positions) ...[
+          _GroupTitle(title: position.label(l10n), isSubtitle: true),
+          ..._rows(
+            homeStarters[position] ?? const [],
+            awayStarters[position] ?? const [],
+          ),
+        ],
+        if (home.substitutes.isNotEmpty || away.substitutes.isNotEmpty) ...[
+          _GroupTitle(title: l10n.lineupSubstitutes),
+          ..._rows(home.substitutes, away.substitutes),
+        ],
+      ],
+    );
+  }
+
+  /// Строки линии: i-й игрок хозяев напротив i-го игрока гостей.
+  List<Widget> _rows(List<LineupEntry> left, List<LineupEntry> right) => [
+    for (var i = 0; i < math.max(left.length, right.length); i++)
+      _Pair(
+        left: i < left.length ? _LineupCell(entry: left[i]) : null,
+        right: i < right.length ? _LineupCell(entry: right[i]) : null,
+      ),
+  ];
+}
+
+/// Строка из двух равных колонок; высота — по большей клетке.
+///
+/// `IntrinsicHeight` здесь оправдан: строк два десятка на матч, а клетки
+/// меняют высоту от кегля системы и подписи капитана — выровнять их иначе
+/// можно только заранее заданной высотой, и та ломается на крупном шрифте.
+class _Pair extends StatelessWidget {
+  const _Pair({this.left, this.right, this.padding = EdgeInsets.zero});
+
+  final Widget? left;
+  final Widget? right;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: padding,
+    child: IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: left ?? const SizedBox.shrink()),
+          Expanded(child: right ?? const SizedBox.shrink()),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Шапка колонки: название команды, схема и тренер.
+class _TeamHeader extends StatelessWidget {
+  const _TeamHeader({required this.team, required this.lineup});
+
   final TeamShort team;
-
-  /// Разобранный состав.
   final TeamLineup lineup;
 
   @override
@@ -32,32 +139,33 @@ class MatchLineup extends StatelessWidget {
     final formation = lineup.formation;
     final coach = lineup.coach;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.lg,
-            AppSpacing.lg,
-            AppSpacing.lg,
-            AppSpacing.sm,
+    Widget fact(String label, String value) => Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.xs),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
           ),
-          child: Text(team.name, style: theme.textTheme.titleMedium),
-        ),
-        if (formation != null && formation.isNotEmpty)
-          FactRow(label: l10n.lineupFormation, value: formation),
-        if (coach != null && coach.isNotEmpty)
-          FactRow(label: l10n.lineupCoach, value: coach),
-        _GroupTitle(title: l10n.lineupStarters),
-        for (final (position, entries) in lineup.starters) ...[
-          _GroupTitle(title: position.label(l10n), isSubtitle: true),
-          for (final entry in entries) _LineupRow(entry: entry),
+          Text(value, style: theme.textTheme.bodyMedium),
         ],
-        if (lineup.substitutes.isNotEmpty) ...[
-          _GroupTitle(title: l10n.lineupSubstitutes),
-          for (final entry in lineup.substitutes) _LineupRow(entry: entry),
+      ),
+    );
+
+    return Padding(
+      padding: const EdgeInsets.only(right: AppSpacing.sm),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(team.name, style: theme.textTheme.titleMedium),
+          if (formation != null && formation.isNotEmpty)
+            fact(l10n.lineupFormation, formation),
+          if (coach != null && coach.isNotEmpty) fact(l10n.lineupCoach, coach),
         ],
-      ],
+      ),
     );
   }
 }
@@ -82,17 +190,23 @@ class _GroupTitle extends StatelessWidget {
       child: Text(
         title,
         style: isSubtitle
-            ? theme.textTheme.labelMedium
-                ?.copyWith(color: theme.colorScheme.onSurfaceVariant)
+            ? theme.textTheme.labelMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              )
             : theme.textTheme.titleSmall,
       ),
     );
   }
 }
 
-/// Строка состава: номер, имя, капитанская повязка и стрелки замен.
-class _LineupRow extends StatelessWidget {
-  const _LineupRow({required this.entry});
+/// Клетка состава: номер, фамилия в одну строку, повязка и стрелки замен.
+///
+/// Фамилия ужимается (`FittedBox.scaleDown`), а не переносится по буквам — как
+/// на поле состава (решение 3a): в половине экрана длинная фамилия иначе
+/// ломалась бы посреди слова. Капитан и замены — второй строкой под ней, где
+/// им хватает места при любом кегле.
+class _LineupCell extends StatelessWidget {
+  const _LineupCell({required this.entry});
 
   final LineupEntry entry;
 
@@ -101,31 +215,60 @@ class _LineupRow extends StatelessWidget {
     final theme = Theme.of(context);
     final l10n = AppL10n.of(context);
     final player = entry.player;
+    final isCaptain = entry.slot.isCaptain ?? false;
+    final hasMarks = entry.cameOnAt != null || entry.cameOffAt != null;
 
-    return ListTile(
-      dense: true,
-      // Номер занимает фиксированную ширину, иначе имена не выстраиваются в
-      // колонку: у одного игрока номер 7, у другого 77.
-      leading: SizedBox(
-        width: AppSpacing.xxl,
-        child: Text(
-          '${entry.slot.jerseyNumber}',
-          textAlign: TextAlign.center,
-          style: theme.textTheme.titleMedium
-              ?.copyWith(color: theme.colorScheme.primary),
-        ),
-      ),
-      title: Text(player?.name ?? l10n.valueMissing),
-      subtitle: (entry.slot.isCaptain ?? false)
-          ? Text(l10n.lineupCaptain, style: theme.textTheme.labelSmall)
-          : null,
-      // Замены показаны в составе, а не только в таймлайне (§2.1): иначе,
-      // чтобы понять, кто из заявки вышел на поле, пришлось бы вычитывать
-      // всю ленту событий.
-      trailing: _SubstitutionMarks(entry: entry),
+    return InkWell(
       onTap: player == null
           ? null
           : () => context.push(AppRoutes.player(player.id)),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.lg,
+          vertical: AppSpacing.sm,
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Номер занимает фиксированную ширину, иначе имена не выстраиваются
+            // в колонку: у одного игрока номер 7, у другого 77.
+            SizedBox(
+              width: AppSpacing.xl,
+              child: Text(
+                '${entry.slot.jerseyNumber}',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  color: theme.colorScheme.primary,
+                ),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(
+                      player?.name ?? l10n.valueMissing,
+                      maxLines: 1,
+                      softWrap: false,
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                  ),
+                  if (isCaptain)
+                    Text(l10n.lineupCaptain, style: theme.textTheme.labelSmall),
+                  // Замены показаны в составе, а не только в таймлайне (§2.1):
+                  // иначе, чтобы понять, кто из заявки вышел на поле, пришлось
+                  // бы вычитывать всю ленту событий.
+                  if (hasMarks) _SubstitutionMarks(entry: entry),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

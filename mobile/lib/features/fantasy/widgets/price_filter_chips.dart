@@ -1,6 +1,82 @@
 import 'package:flutter/material.dart';
 import 'package:qfl/api/export.dart';
+import 'package:qfl/core/theme/app_spacing.dart';
+import 'package:qfl/core/widgets/choice_sheet.dart';
+import 'package:qfl/core/widgets/club_logo.dart';
 import 'package:qfl/l10n/app_l10n.dart';
+
+/// Открывает лист выбора клуба фильтра: «все клубы» и клубы справочника.
+///
+/// `null` — лист закрыли; [SheetChoice.value] `null` — «все клубы». Лист один
+/// на чип клуба и на строку «Клуб» в листе фильтров прайс-листа.
+Future<SheetChoice<int?>?> chooseFilterClub(
+  BuildContext context, {
+  required List<Team> clubs,
+  required int? selected,
+}) {
+  final l10n = AppL10n.of(context);
+  return showChoiceSheet<int?>(
+    context,
+    title: l10n.fantasyFilterClubTitle,
+    selected: SheetChoice(selected),
+    options: [
+      ChoiceOption(value: null, label: l10n.fantasyFilterClubAll),
+      for (final team in clubs) clubChoiceOption(team),
+    ],
+  );
+}
+
+/// Строка клуба в листе фильтров: короткий набор (позиция) там чипами,
+/// длинный (клуб) — строкой того же вида, что «любимый клуб» в профиле
+/// (`ClubRow`: логотип, имя, подпись «Клуб» под ним), и открывает тот же лист
+/// списка, что и чип клуба.
+class ClubFilterRow extends StatelessWidget {
+  /// Создаёт строку выбора клуба.
+  const ClubFilterRow({
+    required this.clubs,
+    required this.selected,
+    required this.onChanged,
+    super.key,
+  });
+
+  /// Клубы справочника, из которых выбирают.
+  final List<Team> clubs;
+
+  /// Выбранный клуб; `null` — все клубы.
+  final int? selected;
+
+  /// Действие по выбору клуба; `null` в аргументе — «все клубы».
+  final ValueChanged<int?> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppL10n.of(context);
+    final club = clubs.where((team) => team.id == selected).firstOrNull;
+
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: club == null
+          ? const Icon(Icons.shield_outlined)
+          : ClubLogo(
+              name: club.name,
+              logoUrl: club.logoUrl,
+              colorHex: club.primaryColor,
+              size: AppSizes.clubLogoRow,
+            ),
+      title: Text(club?.name ?? l10n.fantasyFilterClubAll),
+      subtitle: Text(l10n.fantasyFilterClubTitle),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () async {
+        final chosen = await chooseFilterClub(
+          context,
+          clubs: clubs,
+          selected: selected,
+        );
+        if (chosen != null) onChanged(chosen.value);
+      },
+    );
+  }
+}
 
 /// Выбор клуба прайс-листа: все или один.
 ///
@@ -31,25 +107,18 @@ class ClubFilterChip extends StatelessWidget {
     final l10n = AppL10n.of(context);
     final club = clubs.where((team) => team.id == selected).firstOrNull;
 
-    return MenuAnchor(
-      menuChildren: [
-        MenuItemButton(
-          onPressed: () => onChanged(null),
-          child: Text(l10n.fantasyFilterClubAll),
-        ),
-        for (final team in clubs)
-          MenuItemButton(
-            onPressed: () => onChanged(team.id),
-            child: Text(team.name),
-          ),
-      ],
-      builder: (context, controller, child) => FilterChip(
-        label: Text(club?.name ?? l10n.fantasyFilterClubAll),
-        selected: selected != null,
-        avatar: const Icon(Icons.expand_more),
-        onSelected: (_) =>
-            controller.isOpen ? controller.close() : controller.open(),
-      ),
+    return FilterChip(
+      label: Text(club?.name ?? l10n.fantasyFilterClubAll),
+      selected: selected != null,
+      avatar: const Icon(Icons.expand_more),
+      onSelected: (_) async {
+        final chosen = await chooseFilterClub(
+          context,
+          clubs: clubs,
+          selected: selected,
+        );
+        if (chosen != null) onChanged(chosen.value);
+      },
     );
   }
 }
@@ -108,22 +177,23 @@ class SortFilterChip extends StatelessWidget {
       Sort.$unknown => l10n.unknownCode,
     };
 
-    return MenuAnchor(
-      menuChildren: [
-        for (final option in _offered)
-          MenuItemButton(
-            onPressed: () => onChanged(option),
-            child: Text(label(option)),
-          ),
-      ],
-      // Порядок задан всегда, поэтому «выбрано» здесь не про фильтрацию:
-      // подсвечивать нечего, чип только открывает меню.
-      builder: (context, controller, child) => FilterChip(
-        label: Text(label(sort)),
-        avatar: const Icon(Icons.swap_vert),
-        onSelected: (_) =>
-            controller.isOpen ? controller.close() : controller.open(),
-      ),
+    // Порядок задан всегда, поэтому «выбрано» здесь не про фильтрацию:
+    // подсвечивать нечего, чип только открывает лист.
+    return FilterChip(
+      label: Text(label(sort)),
+      avatar: const Icon(Icons.swap_vert),
+      onSelected: (_) async {
+        final chosen = await showChoiceSheet<Sort>(
+          context,
+          title: l10n.fantasySortTitle,
+          selected: SheetChoice(sort),
+          options: [
+            for (final option in _offered)
+              ChoiceOption(value: option, label: label(option)),
+          ],
+        );
+        if (chosen != null) onChanged(chosen.value);
+      },
     );
   }
 }

@@ -35,7 +35,9 @@ class FavoriteClubSelector extends ConsumerWidget {
       // Список клубов может быть ещё не загружен (офлайн, первый запуск):
       // тогда выбирать не из чего, и строка не открывается — вместо пустого
       // листа, в котором человек ждал бы появления клубов.
-      onTap: teams.isEmpty ? null : () => _choose(context, ref, teams),
+      onTap: teams.isEmpty
+          ? null
+          : () => _choose(context, ref, teams, me.favoriteTeam),
     );
   }
 
@@ -43,10 +45,11 @@ class FavoriteClubSelector extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
     List<Team> teams,
+    int? current,
   ) async {
     final messenger = ScaffoldMessenger.of(context);
     final l10n = AppL10n.of(context);
-    final chosen = await chooseClub(context, teams);
+    final chosen = await chooseClub(context, teams, selected: current);
     if (chosen == null) return;
 
     try {

@@ -27,9 +27,10 @@ import 'package:qfl/l10n/app_l10n.dart';
 /// содержимое: состав правят на «Моей команде», трансферы делают на своём
 /// экране, расшифровку читают на своём.
 ///
-/// Тур для тройки выбирается тем же `roundToShow`, что и на экране очков:
-/// разные туры на доме и в расшифровке, открытой отсюда же, читались бы как
-/// расхождение в числах.
+/// Тур для тройки — последний, чей дедлайн прошёл (`lastPlayedRound`: отбор
+/// `roundToShow` экрана очков без его запасного первого тура): разные туры на
+/// доме и в расшифровке, открытой отсюда же, читались бы как расхождение в
+/// числах. До дедлайна первого тура тройки нет, и тур назван на доме один раз.
 class FantasyHomeScreen extends StatelessWidget {
   /// Создаёт дом фэнтези.
   const FantasyHomeScreen({super.key});
@@ -284,9 +285,7 @@ class _LastRound extends ConsumerWidget {
   }
 
   Widget _rounds(WidgetRef ref, List<FantasyRoundShort> rounds, AppL10n l10n) {
-    // Тот же выбор тура, что и на экране очков: последний, чей дедлайн прошёл.
-    final last = roundToShow(rounds, ref.watch(clockProvider)());
-    if (last == null) {
+    if (rounds.isEmpty) {
       // Защитная ветка: серия без единого тура. Строки взяты те же, что у
       // «нет открытого тура», сознательно — своих они не заслуживают, пока
       // случай недостижим (`series.rounds_of` отдаёт туры всегда).
@@ -297,12 +296,19 @@ class _LastRound extends ConsumerWidget {
       );
     }
 
+    // Последний тур, чей дедлайн прошёл, — как на экране очков. До дедлайна
+    // первого тура его нет, и блока итогов нет вовсе (как у FPL): «очки ещё не
+    // подводили» под заголовком уже ждущего тура читалось бы вторым
+    // заголовком того же самого тура.
+    final last = lastPlayedRound(rounds, ref.watch(clockProvider)());
+    if (last == null) return const SizedBox.shrink();
+
     final summary = ref.watch(roundSummaryProvider(last.round));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SectionTitle(title: l10n.roundLabel(last.round)),
+        SectionTitle(title: l10n.fantasyHomeRoundResults(last.round)),
         switch (summary) {
           AsyncData(:final value) => _Summary(summary: value),
           AsyncError(:final error) => LoadFailureView(

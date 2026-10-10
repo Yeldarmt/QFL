@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:qfl/api/export.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
+import 'package:qfl/core/widgets/choice_sheet.dart';
 import 'package:qfl/core/widgets/club_logo.dart';
 import 'package:qfl/l10n/app_l10n.dart';
 
@@ -17,13 +18,32 @@ class ClubChoice {
 }
 
 /// Показывает лист выбора клуба. `null` — лист закрыли, ничего не выбрав.
-Future<ClubChoice?> chooseClub(BuildContext context, List<Team> teams) =>
-    showModalBottomSheet<ClubChoice>(
-      context: context,
-      useSafeArea: true,
-      isScrollControlled: true,
-      builder: (context) => _ClubSheet(teams: teams),
-    );
+///
+/// Лист общий (`showChoiceSheet`): тот же рисует фильтры клуба и порядка в
+/// фэнтези. Здесь — только клубы с логотипами и «Без клуба» под чертой.
+Future<ClubChoice?> chooseClub(
+  BuildContext context,
+  List<Team> teams, {
+  required int? selected,
+}) async {
+  final l10n = AppL10n.of(context);
+  final chosen = await showChoiceSheet<int?>(
+    context,
+    title: l10n.profileFavoriteClubTitle,
+    // Отметка — только у выбранного клуба: «Без клуба» при пустом выборе не
+    // отмечается, пустой профиль — не осознанный отказ от клуба.
+    selected: selected == null ? null : SheetChoice(selected),
+    options: [for (final team in teams) clubChoiceOption(team)],
+    footer: [
+      ChoiceOption(
+        value: null,
+        label: l10n.profileFavoriteClubClear,
+        leading: const Icon(Icons.block_outlined),
+      ),
+    ],
+  );
+  return chosen == null ? null : ClubChoice(chosen.value);
+}
 
 /// Строка «любимый клуб»: монограмма клуба, его имя и переход в лист выбора.
 ///
@@ -60,62 +80,6 @@ class ClubRow extends StatelessWidget {
       subtitle: Text(l10n.profileFavoriteClubTitle),
       trailing: const Icon(Icons.chevron_right),
       onTap: onTap,
-    );
-  }
-}
-
-class _ClubSheet extends StatelessWidget {
-  const _ClubSheet({required this.teams});
-
-  final List<Team> teams;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final l10n = AppL10n.of(context);
-
-    return SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            child: Semantics(
-              header: true,
-              child: Text(
-                l10n.profileFavoriteClubTitle,
-                style: theme.textTheme.titleMedium,
-              ),
-            ),
-          ),
-          Flexible(
-            child: ListView(
-              shrinkWrap: true,
-              children: [
-                for (final team in teams)
-                  ListTile(
-                    leading: ClubLogo(
-                      name: team.name,
-                      logoUrl: team.logoUrl,
-                      colorHex: team.primaryColor,
-                      size: AppSizes.clubLogoRow,
-                    ),
-                    title: Text(team.name),
-                    onTap: () => Navigator.of(context).pop(ClubChoice(team.id)),
-                  ),
-                const Divider(),
-                ListTile(
-                  leading: const Icon(Icons.block_outlined),
-                  title: Text(l10n.profileFavoriteClubClear),
-                  onTap: () =>
-                      Navigator.of(context).pop(const ClubChoice(null)),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

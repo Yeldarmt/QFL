@@ -117,3 +117,40 @@ def test_default_zone_colours_are_distinct(first: str, second: str) -> None:
     assert distance >= DISTINCT_DE2000, (
         f"{first} {colours[first]} и {second} {colours[second]}: ΔE2000 = {distance:.1f}"
     )
+
+
+# Поверхности, на которых стоит строка таблицы: `AppColors.surface`, выделенная `surfaceRaised`
+# и белая — светлой темы в приложении пока нет, берётся стандартный белый фон Material.
+ROW_SURFACES = ("#171C22", "#212932", "#FFFFFF")
+MIN_CONTRAST = 3.0  # WCAG 1.4.11: графические элементы
+
+
+def _luminance(hex_color: str) -> float:
+    digits = hex_color.lstrip("#")
+    r, g, b = (_linear(int(digits[i : i + 2], 16)) for i in (0, 2, 4))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def _contrast(first: str, second: str) -> float:
+    high, low = sorted((_luminance(first), _luminance(second)), reverse=True)
+    return (high + 0.05) / (low + 0.05)
+
+
+def test_old_relegation_colour_is_caught() -> None:
+    # Прежний вылет `#B23A3A` читался 2,9:1 к тёмной строке — мера ловит ровно его.
+    assert _contrast("#B23A3A", "#171C22") < MIN_CONTRAST
+
+
+@pytest.mark.parametrize("zone", DEFAULT_ZONES, ids=[z[0] for z in DEFAULT_ZONES])
+def test_default_zone_stripe_is_visible_on_dark_row(zone: tuple[str, ...]) -> None:
+    contrast = _contrast(zone[4], ROW_SURFACES[0])
+    assert contrast >= MIN_CONTRAST, f"{zone[0]} {zone[4]}: контраст {contrast:.2f}:1"
+
+
+@pytest.mark.parametrize("surface", ROW_SURFACES)
+def test_relegation_stripe_is_visible_on_every_row_surface(surface: str) -> None:
+    # Вылет — зона, ради которой правка: полоса обязана читаться и на приподнятой строке, и на
+    # белом фоне будущей светлой темы. Остальные зоны проверяются только на реальной поверхности.
+    colour = next(zone[4] for zone in DEFAULT_ZONES if zone[0] == "relegation")
+    contrast = _contrast(colour, surface)
+    assert contrast >= MIN_CONTRAST, f"{colour} на {surface}: контраст {contrast:.2f}:1"

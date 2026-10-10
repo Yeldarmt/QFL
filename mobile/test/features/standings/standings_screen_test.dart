@@ -2,6 +2,7 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qfl/core/cache/cache_database.dart';
+import 'package:qfl/core/theme/app_spacing.dart';
 import 'package:qfl/core/widgets/club_logo.dart';
 import 'package:qfl/core/widgets/club_monogram.dart';
 import 'package:qfl/core/widgets/data_age_banner.dart';
@@ -149,6 +150,53 @@ void main() {
               widget is Container && widget.color == _championsLeagueColor,
         ),
         findsOneWidget,
+      );
+    });
+
+    testWidgets('легенда зон стоит после 16-й строки и едет с прокруткой',
+        (tester) async {
+      // AC-6b.1: закреплённая под таблицей легенда читалась концом таблицы и
+      // отнимала у неё высоту; теперь это последний элемент той же прокрутки.
+      backend.responses[_standingsPath] = [
+        for (var i = 1; i <= 16; i++)
+          fixtures.standing(
+            position: i,
+            teamId: 100 + i,
+            teamName: 'Клуб $i',
+          ),
+      ];
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await pumpStandings(tester);
+
+      final legend = find.text('Чемпион');
+      final lastRow = find.text('Клуб 16');
+      expect(legend, findsOneWidget);
+      expect(lastRow, findsOneWidget);
+      // Ниже последней строки, а не рядом с ней у нижнего края экрана: на
+      // 640 точках 16 строк по 48 не помещаются, и закреплённая легенда была
+      // бы в кадре сразу.
+      expect(
+        tester.getTopLeft(legend).dy,
+        greaterThan(tester.getBottomLeft(lastRow).dy),
+      );
+      expect(tester.getTopLeft(legend).dy, greaterThan(640));
+
+      await tester.drag(
+        find.byType(StandingsTable),
+        const Offset(0, -1000),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(legend).dy, lessThan(640));
+    });
+
+    testWidgets('заголовок «Клуб» не прижат к краю экрана', (tester) async {
+      await pumpStandings(tester);
+
+      expect(
+        tester.getTopLeft(find.text('Клуб')).dx,
+        greaterThanOrEqualTo(AppSpacing.lg),
       );
     });
 

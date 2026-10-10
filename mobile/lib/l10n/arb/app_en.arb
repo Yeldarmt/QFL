@@ -91,7 +91,7 @@
   "standingsEmptyTitle": "No table yet",
   "standingsEmptyBody": "The table fills in once the season starts.",
   "teamTitle": "Club",
-  "standingsSegmentTable": "Table",
+  "standingsSegmentTable": "League",
   "standingsSegmentClubs": "Clubs",
   "teamsEmptyTitle": "No clubs",
   "teamsEmptyBody": "The list of clubs has not loaded yet.",
@@ -1157,5 +1157,9 @@
   "fantasyFilterPositionAll": "All positions",
   "fantasyPriceListMaxPriceLabel": "Price ceiling: {price}",
   "fantasyPriceListMaxPriceUnlimited": "No limit",
-  "fantasyPriceListFiltersClear": "Clear"
+  "fantasyPriceListFiltersClear": "Clear",
+  "fantasyFilterClubTitle": "Club",
+  "fantasySortTitle": "Sort by",
+  "fantasyHomeRoundResults": "Round {round} results",
+  "clubBattleHowItWorks": "Each round your club plays an opponent from the KPL fixture list. A club’s score is the average points of its fans. Pick your club in your profile; a change applies from the next round."
 }

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:qfl/api/export.dart';
 import 'package:qfl/core/cache/cached.dart';
 import 'package:qfl/core/router/app_routes.dart';
+import 'package:qfl/core/theme/app_spacing.dart';
 import 'package:qfl/core/widgets/data_age_banner.dart';
 import 'package:qfl/core/widgets/load_failure_view.dart';
 import 'package:qfl/core/widgets/scrollable_status.dart';
@@ -39,30 +40,48 @@ class _StandingsScreenState extends State<StandingsScreen> {
     final l10n = AppL10n.of(context);
 
     return Scaffold(
-      appBar: AppBar(
-        // Переключатель стоит вместо заголовка, а не под ним: заголовок экрана
-        // повторял бы подпись таба и название первого сегмента — три «Таблицы»
-        // на одном экране, и ни одна из них не сообщает ничего нового.
-        title: SegmentedButton<_StandingsMode>(
-          segments: [
-            ButtonSegment(
-              value: _StandingsMode.table,
-              label: Text(l10n.standingsSegmentTable),
+      appBar: AppBar(title: Text(l10n.navStandings)),
+      // Заголовок — как у «Матчей» и «Лиг», переключатель режима — первой
+      // строкой тела, а не в `AppBar.bottom`: у `bottom` высота фиксирована, и
+      // при крупном шрифте кнопка залезала на заголовок. Первый сегмент зовётся
+      // «Турнир», а не «Таблица»: иначе «Таблица» стояла бы трижды — подпись
+      // таба, заголовок и сегмент.
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              0,
+              AppSpacing.lg,
+              AppSpacing.sm,
             ),
-            ButtonSegment(
-              value: _StandingsMode.clubs,
-              label: Text(l10n.standingsSegmentClubs),
+            child: SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<_StandingsMode>(
+                segments: [
+                  ButtonSegment(
+                    value: _StandingsMode.table,
+                    label: Text(l10n.standingsSegmentTable),
+                  ),
+                  ButtonSegment(
+                    value: _StandingsMode.clubs,
+                    label: Text(l10n.standingsSegmentClubs),
+                  ),
+                ],
+                selected: {_mode},
+                onSelectionChanged: (selection) =>
+                    setState(() => _mode = selection.first),
+              ),
             ),
-          ],
-          selected: {_mode},
-          onSelectionChanged: (selection) =>
-              setState(() => _mode = selection.first),
-        ),
+          ),
+          Expanded(
+            child: switch (_mode) {
+              _StandingsMode.table => const _Standings(),
+              _StandingsMode.clubs => const _Clubs(),
+            },
+          ),
+        ],
       ),
-      body: switch (_mode) {
-        _StandingsMode.table => const _Standings(),
-        _StandingsMode.clubs => const _Clubs(),
-      },
     );
   }
 }
@@ -78,28 +97,28 @@ class _Clubs extends ConsumerWidget {
 
     return switch (teams) {
       AsyncData(:final value) => Column(
-          children: [
-            if (value.isStale) DataAgeBanner(fetchedAt: value.fetchedAt),
-            Expanded(
-              child: RefreshIndicator(
-                onRefresh: ref.read(teamsProvider.notifier).refresh,
-                child: value.value.isEmpty
-                    ? ScrollableStatus(
-                        child: StatusView(
-                          icon: Icons.shield_outlined,
-                          title: l10n.teamsEmptyTitle,
-                          body: l10n.teamsEmptyBody,
-                        ),
-                      )
-                    : TeamList(teams: value.value),
-              ),
+        children: [
+          if (value.isStale) DataAgeBanner(fetchedAt: value.fetchedAt),
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: ref.read(teamsProvider.notifier).refresh,
+              child: value.value.isEmpty
+                  ? ScrollableStatus(
+                      child: StatusView(
+                        icon: Icons.shield_outlined,
+                        title: l10n.teamsEmptyTitle,
+                        body: l10n.teamsEmptyBody,
+                      ),
+                    )
+                  : TeamList(teams: value.value),
             ),
-          ],
-        ),
+          ),
+        ],
+      ),
       AsyncError(:final error) => LoadFailureView(
-          error: error,
-          onRetry: () => ref.invalidate(teamsProvider),
-        ),
+        error: error,
+        onRetry: () => ref.invalidate(teamsProvider),
+      ),
       _ => const Center(child: CircularProgressIndicator()),
     };
   }
@@ -115,9 +134,9 @@ class _Standings extends ConsumerWidget {
     return switch (standings) {
       AsyncData(:final value) => _Table(standings: value),
       AsyncError(:final error) => LoadFailureView(
-          error: error,
-          onRetry: () => ref.invalidate(standingsProvider),
-        ),
+        error: error,
+        onRetry: () => ref.invalidate(standingsProvider),
+      ),
       _ => const Center(child: CircularProgressIndicator()),
     };
   }
@@ -152,10 +171,10 @@ class _Table extends ConsumerWidget {
                     rows: rows,
                     zones: zones,
                     onTeamTap: (teamId) => context.push(AppRoutes.team(teamId)),
+                    footer: ZoneLegend(zones: zones),
                   ),
           ),
         ),
-        ZoneLegend(zones: zones),
       ],
     );
   }

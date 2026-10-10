@@ -145,11 +145,13 @@ class _Match extends ConsumerWidget {
                     title: l10n.lineupsEmptyTitle,
                     body: l10n.lineupsEmptyBody,
                   )
-                else ...[
-                  MatchLineup(team: detail.homeTeam, lineup: homeLineup),
-                  const Divider(height: AppSpacing.xl),
-                  MatchLineup(team: detail.awayTeam, lineup: awayLineup),
-                ],
+                else
+                  MatchLineups(
+                    homeTeam: detail.homeTeam,
+                    awayTeam: detail.awayTeam,
+                    home: homeLineup,
+                    away: awayLineup,
+                  ),
                 const SizedBox(height: AppSpacing.xl),
               ],
             ),

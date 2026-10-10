@@ -7,6 +7,7 @@ import 'package:qfl/core/cache/cache_database.dart';
 import 'package:qfl/core/router/app_routes.dart';
 import 'package:qfl/core/widgets/data_age_banner.dart';
 import 'package:qfl/features/fantasy/widgets/opponent_label.dart';
+import 'package:qfl/features/fantasy/widgets/price_filter_chips.dart';
 
 import '../../support/app_harness.dart';
 import '../../support/fake_backend.dart';
@@ -70,10 +71,11 @@ List<Map<String, Object?>> _prices() => [
 FakeBackend _backend({
   List<Map<String, Object?>>? prices,
   Map<String, Object?>? series,
+  List<Map<String, Object?>>? teams,
 }) => FakeBackend({
   _pricesPath: prices ?? _prices(),
   _seriesPath: series ?? fixtures.fantasySeries(),
-  _teamsPath: <Map<String, Object?>>[],
+  _teamsPath: teams ?? <Map<String, Object?>>[],
   _myTeamPath: {
     'id': 7,
     'name': 'Менің командам',
@@ -163,6 +165,39 @@ void main() {
 
     // Тот же контракт `PriceFilter`, что и у листа выбора игрока (§11): смена
     // позиции — новый запрос на бэкенд, а не сужение на клиенте.
+    expect(backend.requestsTo(_pricesPath), 2);
+  });
+
+  testWidgets('строка клуба в листе фильтров показывает новый выбор сразу', (
+    tester,
+  ) async {
+    // pro-review этапа 6b: лист фильтров строится один раз при открытии, и
+    // без своего состояния строка клуба после выбора показывала бы прежнее
+    // значение, хотя список за листом уже перезапрошен.
+    final backend = _backend(
+      teams: [fixtures.team(1, 'Клуб 1'), fixtures.team(2, 'Клуб 2')],
+    );
+    await _open(tester, backend);
+
+    await tester.tap(find.text('Сүзгілер'));
+    await tester.pumpAndSettle();
+    expect(find.text('Барлық клубтар'), findsOneWidget);
+
+    await tester.tap(find.text('Барлық клубтар'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Клуб 2').last);
+    await tester.pumpAndSettle();
+
+    // Лист фильтров открыт, строка клуба — уже с выбранным клубом.
+    expect(find.text('Сүзгілер'), findsWidgets);
+    expect(find.text('Барлық клубтар'), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byType(ClubFilterRow),
+        matching: find.text('Клуб 2'),
+      ),
+      findsOneWidget,
+    );
     expect(backend.requestsTo(_pricesPath), 2);
   });
 

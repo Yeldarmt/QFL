@@ -229,7 +229,11 @@ class _DeviceClubRow extends ConsumerWidget {
       onTap: teams.isEmpty
           ? null
           : () async {
-              final chosen = await chooseClub(context, teams);
+              final chosen = await chooseClub(
+                context,
+                teams,
+                selected: preferences.favoriteTeam,
+              );
               if (chosen == null || !context.mounted) return;
               await _save(
                 context,

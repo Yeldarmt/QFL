@@ -133,17 +133,17 @@ class _GridState extends ConsumerState<_Grid> {
             onBack: () => setState(() => _band -= 1),
             onForward: () => setState(() => _band += 1),
           ),
-        const Divider(height: 1),
         _HeaderRow(rounds: band),
-        for (final club in clubs) ...[
-          const Divider(height: 1),
+        // Разделитель один — под шапкой столбцов. Между клубами линий нет:
+        // строки разделяет зазор между цветными ячейками, а не черта.
+        const Divider(height: 1),
+        for (final club in clubs)
           _ClubRow(
             club: club,
             opponents: [
               for (final round in opponentsByRound) round.of(club.id),
             ],
           ),
-        ],
         const SizedBox(height: AppSpacing.lg),
         SectionTitle(
           title: AppL10n.of(context).fixtureDifficultyExplainedTitle,
@@ -326,9 +326,11 @@ class _ClubRow extends StatelessWidget {
     final l10n = AppL10n.of(context);
 
     return Padding(
+      // По `xs` сверху и снизу: между цветными ячейками соседних клубов выходит
+      // зазор `sm`, а линий между строками нет.
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.lg,
-        vertical: AppSpacing.sm,
+        vertical: AppSpacing.xs,
       ),
       child: Row(
         children: [
