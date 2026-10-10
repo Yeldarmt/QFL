@@ -156,7 +156,41 @@ class MatchController extends AsyncNotifier<Cached<MatchDetail>>
 
   @override
   Future<Cached<MatchDetail>> fetch() => _repository.fetchMatch(matchId);
+
+  /// Повторный вход на экран, когда загрузка уже жива (keep-alive).
+  ///
+  /// Незавершённый матч загружается заново — с тем же ожиданием сети, что и
+  /// первый вход: переход из пуша почти всегда повторный, и показ данных из
+  /// памяти сразу оставлял на экране составы часовой давности (сухой прогон 2,
+  /// п. 10). Сыгранный матч остаётся на экране, сеть догоняет в фоне.
+  void reopen() {
+    final shown = state.value;
+    if (shown != null && patienceFor(shown.value) != null) {
+      ref.invalidateSelf();
+    } else {
+      unawaited(refresh());
+    }
+  }
+
+  /// Незавершённый матч ждёт сеть, завершённый открывается из кеша сразу.
+  ///
+  /// У незавершённого кеш стареет за минуты: составы объявляют за час до
+  /// старта, счёт меняется по ходу. Показанный мгновенно, он сменялся свежими
+  /// данными на глазах, а при неудачном запросе так и оставался старым до
+  /// свайпа (сухой прогон 2, п. 10). У сыгранного счёт уже не изменится.
+  @override
+  NetworkPatience? patienceFor(MatchDetail value) => switch (value.status) {
+    StatusEnum.finished || StatusEnum.technicalDefeat => null,
+    _ => matchNetworkPatience,
+  };
 }
+
+/// Ожидание сети экраном матча (решение kickoff этапа 6a).
+const matchNetworkPatience = NetworkPatience(
+  grace: Duration(milliseconds: 700),
+  retries: 3,
+  retryDelay: Duration(seconds: 5),
+);
 
 /// Живое обновление открытого матча: перезапрос раз в 30 секунд (§2.1).
 ///

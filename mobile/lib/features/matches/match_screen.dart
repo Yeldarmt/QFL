@@ -40,14 +40,13 @@ class _MatchScreenState extends ConsumerState<MatchScreen> {
     super.initState();
     // `matchProvider` живёт, пока жив процесс (keep-alive), и при повторном
     // входе отдавал бы состояние прошлого открытия: без составов, объявленных
-    // после него. Кеш на экране остаётся сразу, сеть догружает. Если провайдера
-    // ещё нет, первый `watch` сам загрузит данные: второй запрос был бы лишним.
+    // после него. Как обновиться, решает загрузка (`MatchController.reopen`).
+    // Если провайдера ещё нет, первый `watch` сам загрузит данные: второй
+    // запрос был бы лишним.
     if (ref.exists(matchProvider(matchId))) {
       unawaited(
         Future.microtask(() {
-          if (mounted) {
-            unawaited(ref.read(matchProvider(matchId).notifier).refresh());
-          }
+          if (mounted) ref.read(matchProvider(matchId).notifier).reopen();
         }),
       );
     }
@@ -76,7 +75,13 @@ class _MatchScreenState extends ConsumerState<MatchScreen> {
         ),
       ),
       body: switch (match) {
-        AsyncData(:final value) => _Match(matchId: matchId, match: value),
+        // Перезагрузка по `invalidate` (`MatchController.reopen`) держит
+        // прежнее значение, но показывать его нельзя: ради того, чтобы не
+        // выдать составы часовой давности за свежие, загрузка и перезапущена.
+        AsyncData(:final value) when !match.isRefreshing => _Match(
+          matchId: matchId,
+          match: value,
+        ),
         AsyncError(:final error) => LoadFailureView(
           error: error,
           onRetry: () => ref.invalidate(matchProvider(matchId)),

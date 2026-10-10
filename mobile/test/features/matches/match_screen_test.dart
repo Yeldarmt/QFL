@@ -7,6 +7,7 @@ import 'package:qfl/core/widgets/club_logo.dart';
 import 'package:qfl/core/widgets/club_monogram.dart';
 import 'package:qfl/core/widgets/data_age_banner.dart';
 import 'package:qfl/core/widgets/external_link_button.dart';
+import 'package:qfl/features/matches/matches_providers.dart';
 
 import '../../support/app_harness.dart';
 import '../../support/fake_backend.dart';
@@ -55,6 +56,7 @@ void main() {
   /// Сыгранный матч: гол с ассистентом, карточка и замена.
   Map<String, Object?> playedMatch({
     bool isLive = false,
+    String? status,
     int? minute,
     int homeScore = 1,
     int awayScore = 0,
@@ -64,7 +66,7 @@ void main() {
   }) =>
       fixtures.matchDetail(
         id: 77,
-        status: isLive ? 'live' : 'finished',
+        status: status ?? (isLive ? 'live' : 'finished'),
         isLive: isLive,
         minute: minute,
         homeScore: homeScore,
@@ -353,6 +355,141 @@ void main() {
       expect(find.text('Дастан Сатпаев'), findsWidgets);
       // Ссылка наружу в офлайне никуда не ведёт, поэтому её и нет.
       expect(find.byType(ExternalLinkButton), findsNothing);
+    });
+  });
+
+  group('ожидание сети (AC-6a.4)', () {
+    /// Холодный старт на той же базе и вход на матч без `pumpAndSettle`:
+    /// проверкам нужен кадр до ответа сети, а не после.
+    Future<void> reopenCold(WidgetTester tester) async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await pumpApp(
+        tester,
+        language: 'ru',
+        backend: backend,
+        database: database,
+      );
+      await tester.tap(find.text('Оқжетпес'));
+      await tester.pump();
+    }
+
+    testWidgets('сеть успела — свежие данные без плашки, кеш не мелькает', (
+      tester,
+    ) async {
+      backend.sequences[_matchPath] = [
+        playedMatch(isLive: true, minute: 16),
+        playedMatch(isLive: true, minute: 55, homeScore: 2),
+      ];
+      await openMatch(tester);
+      backend.delay = const Duration(milliseconds: 300);
+      await reopenCold(tester);
+
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('16′ · Идёт'), findsNothing);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pump();
+      expect(find.text('55′ · Идёт'), findsOneWidget);
+      expect(find.byType(DataAgeBanner), findsNothing);
+    });
+
+    testWidgets('сеть не успела за 700 мс — кеш с плашкой, ответ её снимает', (
+      tester,
+    ) async {
+      backend.sequences[_matchPath] = [
+        playedMatch(isLive: true, minute: 16),
+        playedMatch(isLive: true, minute: 55, homeScore: 2),
+      ];
+      await openMatch(tester);
+      backend.delay = const Duration(seconds: 2);
+      await reopenCold(tester);
+
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.text('16′ · Идёт'), findsNothing);
+
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('16′ · Идёт'), findsOneWidget);
+      expect(find.byType(DataAgeBanner), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+      expect(find.text('55′ · Идёт'), findsOneWidget);
+      expect(find.byType(DataAgeBanner), findsNothing);
+      // Запрос один: не успевший за 700 мс не дублируется новым.
+      expect(backend.requestsTo(_matchPath), 2);
+    });
+
+    testWidgets('неудачное обновление повторяется 3 раза через 5 с', (
+      tester,
+    ) async {
+      backend.responses[_matchPath] = playedMatch(status: 'scheduled');
+      await openMatch(tester);
+      backend.failing.add(_matchPath);
+      await reopenCold(tester);
+      await tester.pumpAndSettle();
+      final afterOpen = backend.requestsTo(_matchPath);
+      expect(find.byType(DataAgeBanner), findsOneWidget);
+
+      for (var retry = 1; retry <= 3; retry++) {
+        await tester.pump(matchNetworkPatience.retryDelay);
+        await tester.pump();
+        expect(backend.requestsTo(_matchPath), afterOpen + retry);
+      }
+      await tester.pump(matchNetworkPatience.retryDelay * 2);
+      expect(backend.requestsTo(_matchPath), afterOpen + 3);
+      expect(find.byType(DataAgeBanner), findsOneWidget);
+    });
+
+    testWidgets('повтор, которому сеть ответила, снимает плашку', (
+      tester,
+    ) async {
+      backend.responses[_matchPath] = playedMatch(status: 'scheduled');
+      await openMatch(tester);
+      backend.failing.add(_matchPath);
+      await reopenCold(tester);
+      await tester.pumpAndSettle();
+      expect(find.byType(DataAgeBanner), findsOneWidget);
+
+      backend.failing.remove(_matchPath);
+      await tester.pump(matchNetworkPatience.retryDelay);
+      await tester.pumpAndSettle();
+      expect(find.byType(DataAgeBanner), findsNothing);
+    });
+
+    testWidgets('повторный вход в незавершённый матч ждёт сеть, а не память', (
+      tester,
+    ) async {
+      backend.sequences[_matchPath] = [
+        playedMatch(isLive: true, minute: 16),
+        playedMatch(isLive: true, minute: 55, homeScore: 2),
+      ];
+      await openMatch(tester);
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+
+      backend.delay = const Duration(milliseconds: 300);
+      await tester.tap(find.text('Оқжетпес'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('16′ · Идёт'), findsNothing);
+
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pump();
+      expect(find.text('55′ · Идёт'), findsOneWidget);
+    });
+
+    testWidgets('сыгранный матч открывается из кеша сразу', (tester) async {
+      await openMatch(tester);
+      backend.delay = const Duration(seconds: 2);
+      await reopenCold(tester);
+
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.text('Дастан Сатпаев'), findsWidgets);
+      // Фоновый запрос дожидается своей задержки, иначе тест закончится с
+      // висящим таймером.
+      await tester.pump(const Duration(seconds: 2));
     });
   });
 
