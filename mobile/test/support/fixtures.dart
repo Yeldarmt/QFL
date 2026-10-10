@@ -348,6 +348,8 @@ Map<String, Object?> stadium({
 Map<String, Object?> matchPlayer({
   required int id,
   required String name,
+  String? firstName,
+  String? lastName,
   String position = 'MID',
   String photoUrlAvatar = '',
 }) => {
@@ -355,8 +357,8 @@ Map<String, Object?> matchPlayer({
   'name': name,
   'name_kk': '',
   'name_en': '',
-  'first_name': name.split(' ').first,
-  'last_name': name.split(' ').last,
+  'first_name': firstName ?? name.split(' ').first,
+  'last_name': lastName ?? name.split(' ').last,
   'position': position,
   'photo_url_avatar': photoUrlAvatar,
 };

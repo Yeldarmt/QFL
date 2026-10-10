@@ -7,6 +7,7 @@ import 'package:qfl/core/l10n/enum_labels.dart';
 import 'package:qfl/core/router/app_routes.dart';
 import 'package:qfl/core/theme/app_spacing.dart';
 import 'package:qfl/features/matches/data/match_view.dart';
+import 'package:qfl/features/matches/data/player_short_name.dart';
 import 'package:qfl/l10n/app_l10n.dart';
 
 /// Составы двух команд в матче: две колонки, линии общими строками (§2.1).
@@ -70,7 +71,7 @@ class MatchLineups extends StatelessWidget {
             AppSpacing.sm,
           ),
           left: _TeamHeader(team: homeTeam, lineup: home),
-          right: _TeamHeader(team: awayTeam, lineup: away),
+          right: _TeamHeader(team: awayTeam, lineup: away, isEnd: true),
         ),
         _GroupTitle(title: l10n.lineupStarters),
         for (final position in positions) ...[
@@ -127,40 +128,56 @@ class _Pair extends StatelessWidget {
 
 /// Шапка колонки: название команды, схема и тренер.
 class _TeamHeader extends StatelessWidget {
-  const _TeamHeader({required this.team, required this.lineup});
+  const _TeamHeader({
+    required this.team,
+    required this.lineup,
+    this.isEnd = false,
+  });
 
   final TeamShort team;
   final TeamLineup lineup;
+
+  /// Шапка гостей: текст прижат к правому краю колонки.
+  final bool isEnd;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final l10n = AppL10n.of(context);
+    final align = isEnd ? CrossAxisAlignment.end : CrossAxisAlignment.start;
+    final textAlign = isEnd ? TextAlign.end : TextAlign.start;
     final formation = lineup.formation;
     final coach = lineup.coach;
 
     Widget fact(String label, String value) => Padding(
       padding: const EdgeInsets.only(top: AppSpacing.xs),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: align,
         children: [
           Text(
             label,
+            textAlign: textAlign,
             style: theme.textTheme.labelSmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
-          Text(value, style: theme.textTheme.bodyMedium),
+          Text(value, textAlign: textAlign, style: theme.textTheme.bodyMedium),
         ],
       ),
     );
 
     return Padding(
-      padding: const EdgeInsets.only(right: AppSpacing.sm),
+      padding: isEnd
+          ? const EdgeInsets.only(left: AppSpacing.sm)
+          : const EdgeInsets.only(right: AppSpacing.sm),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: align,
         children: [
-          Text(team.name, style: theme.textTheme.titleMedium),
+          Text(
+            team.name,
+            textAlign: textAlign,
+            style: theme.textTheme.titleMedium,
+          ),
           if (formation != null && formation.isNotEmpty)
             fact(l10n.lineupFormation, formation),
           if (coach != null && coach.isNotEmpty) fact(l10n.lineupCoach, coach),
@@ -251,7 +268,9 @@ class _LineupCell extends StatelessWidget {
                     fit: BoxFit.scaleDown,
                     alignment: AlignmentDirectional.centerStart,
                     child: Text(
-                      player?.name ?? l10n.valueMissing,
+                      player == null
+                          ? l10n.valueMissing
+                          : playerShortName(player),
                       maxLines: 1,
                       softWrap: false,
                       style: theme.textTheme.bodyMedium,

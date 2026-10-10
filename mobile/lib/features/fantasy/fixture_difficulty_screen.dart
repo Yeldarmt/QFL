@@ -8,18 +8,13 @@ import 'package:qfl/core/time/time_providers.dart';
 import 'package:qfl/core/widgets/club_logo.dart';
 import 'package:qfl/core/widgets/data_age_banner.dart';
 import 'package:qfl/core/widgets/load_failure_view.dart';
-import 'package:qfl/core/widgets/scale_badge.dart';
-import 'package:qfl/core/widgets/section_title.dart';
 import 'package:qfl/features/catalog/catalog_providers.dart';
 import 'package:qfl/features/fantasy/data/fixture_grid.dart';
 import 'package:qfl/features/fantasy/data/round_opponents.dart';
 import 'package:qfl/features/fantasy/fixture_difficulty_providers.dart';
 import 'package:qfl/features/fantasy/price_list_providers.dart';
-import 'package:qfl/features/fantasy/widgets/opponent_label.dart';
+import 'package:qfl/features/fantasy/widgets/fixture_cell.dart';
 import 'package:qfl/l10n/app_l10n.dart';
-
-/// Ширина одной колонки-тура в сетке.
-const _roundColumnWidth = 84.0;
 
 /// Сетка сложности соперника (FDR): клубы серии на все её туры, полосами по
 /// [fixtureGridBandSize] (недели 12b).
@@ -32,11 +27,61 @@ class FixtureDifficultyScreen extends StatelessWidget {
   const FixtureDifficultyScreen({super.key});
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(AppL10n.of(context).fixtureDifficultyTitle)),
-    body: const _Body(),
-  );
+  Widget build(BuildContext context) {
+    final l10n = AppL10n.of(context);
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(l10n.fixtureDifficultyTitle),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.info_outline),
+            tooltip: l10n.fixtureDifficultyExplainTooltip,
+            onPressed: () => _showExplanation(context),
+          ),
+        ],
+      ),
+      body: const _Body(),
+    );
+  }
 }
+
+/// Пояснение FDR нижним листом: в сетке оно не стоит текстом, чтобы не
+/// уводить таблицу за экран.
+Future<void> _showExplanation(BuildContext context) =>
+    showModalBottomSheet<void>(
+      context: context,
+      useSafeArea: true,
+      // Без этого лист ограничен 9/16 экрана, и казахский текст при крупном
+      // шрифте на 360 dp в него не влезал.
+      isScrollControlled: true,
+      builder: (context) {
+        final l10n = AppL10n.of(context);
+        final theme = Theme.of(context);
+
+        return SingleChildScrollView(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Semantics(
+                header: true,
+                child: Text(
+                  l10n.fixtureDifficultyExplainedTitle,
+                  style: theme.textTheme.titleMedium,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                l10n.fixtureDifficultyExplainedBody,
+                style: theme.textTheme.bodyMedium,
+              ),
+            ],
+          ),
+        );
+      },
+    );
 
 class _Body extends ConsumerWidget {
   const _Body();
@@ -144,26 +189,17 @@ class _GridState extends ConsumerState<_Grid> {
               for (final round in opponentsByRound) round.of(club.id),
             ],
           ),
-        const SizedBox(height: AppSpacing.lg),
-        SectionTitle(
-          title: AppL10n.of(context).fixtureDifficultyExplainedTitle,
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-          child: Text(
-            AppL10n.of(context).fixtureDifficultyExplainedBody,
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-        ),
         const SizedBox(height: AppSpacing.xl),
       ],
     );
   }
 }
 
-/// Легенда шкалы: число, цвет и подпись каждого уровня — из `/config/`, не из
-/// кода (§11, тот же источник, что красит карточку поля, список и панель
-/// игрока).
+/// Легенда шкалы одной строкой: «Легко», пять цветных сегментов, «Сложно».
+///
+/// Цвета и имена уровней — из `/config/`, не из кода (§11, тот же источник,
+/// что красит ячейки сетки). Имя уровня звучит вслух на сегменте: цвет
+/// скринридер не произносит.
 class _Legend extends StatelessWidget {
   const _Legend({required this.scale});
 
@@ -173,6 +209,7 @@ class _Legend extends StatelessWidget {
   Widget build(BuildContext context) {
     if (scale.isEmpty) return const SizedBox.shrink();
     final theme = Theme.of(context);
+    final l10n = AppL10n.of(context);
     final levels = scale.values.toList()
       ..sort((a, b) => a.level.compareTo(b.level));
 
@@ -183,25 +220,33 @@ class _Legend extends StatelessWidget {
         AppSpacing.lg,
         0,
       ),
-      child: Wrap(
-        spacing: AppSpacing.md,
-        runSpacing: AppSpacing.sm,
+      child: Row(
         children: [
+          Text(l10n.fixtureDifficultyEasy, style: theme.textTheme.bodySmall),
+          const SizedBox(width: AppSpacing.sm),
           for (final level in levels)
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ScaleBadge(
-                  value: '${level.level}',
-                  color:
-                      parseHexColor(level.color) ??
-                      theme.colorScheme.surfaceContainerHighest,
-                  semanticsLabel: level.name,
+            Expanded(
+              child: Semantics(
+                container: true,
+                label: level.name,
+                child: ExcludeSemantics(
+                  child: Container(
+                    height: AppSizes.legendSegment,
+                    margin: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.xs / 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color:
+                          parseHexColor(level.color) ??
+                          theme.colorScheme.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(AppRadius.xs),
+                    ),
+                  ),
                 ),
-                const SizedBox(width: AppSpacing.xs),
-                Text(level.name, style: theme.textTheme.bodySmall),
-              ],
+              ),
             ),
+          const SizedBox(width: AppSpacing.sm),
+          Text(l10n.fixtureDifficultyHard, style: theme.textTheme.bodySmall),
         ],
       ),
     );
@@ -267,15 +312,17 @@ class _HeaderRow extends StatelessWidget {
 
     return Padding(
       padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.lg,
+        horizontal: AppSpacing.sm,
         vertical: AppSpacing.sm,
       ),
       child: Row(
         children: [
-          Expanded(child: Text(l10n.standingsColumnClub, style: style)),
+          SizedBox(
+            width: AppSizes.fixtureClubColumn,
+            child: Text(l10n.standingsColumnClub, style: style),
+          ),
           for (final round in rounds)
-            SizedBox(
-              width: _roundColumnWidth,
+            Expanded(
               child: _RoundHeader(round: round, style: style),
             ),
         ],
@@ -296,16 +343,19 @@ class _RoundHeader extends ConsumerWidget {
     final leagueTime = ref.watch(leagueTimeProvider);
     final date = leagueTime.formatDate(round.deadlineAt, l10n.localeName);
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          l10n.roundLabel(round.round),
-          style: style,
-          textAlign: TextAlign.center,
-        ),
-        Text(date, style: style, textAlign: TextAlign.center),
-      ],
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            l10n.roundLabel(round.round),
+            style: style,
+            textAlign: TextAlign.center,
+          ),
+          Text(date, style: style, textAlign: TextAlign.center),
+        ],
+      ),
     );
   }
 }
@@ -323,18 +373,18 @@ class _ClubRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final l10n = AppL10n.of(context);
 
     return Padding(
-      // По `xs` сверху и снизу: между цветными ячейками соседних клубов выходит
-      // зазор `sm`, а линий между строками нет.
+      // По `xs` сверху и снизу: между плашками соседних клубов выходит зазор
+      // `sm`, а линий между строками нет.
       padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.lg,
+        horizontal: AppSpacing.sm,
         vertical: AppSpacing.xs,
       ),
       child: Row(
         children: [
-          Expanded(
+          SizedBox(
+            width: AppSizes.fixtureClubColumn,
             child: Row(
               children: [
                 ClubLogo(
@@ -356,18 +406,12 @@ class _ClubRow extends StatelessWidget {
             ),
           ),
           for (final matches in opponents)
-            SizedBox(
-              width: _roundColumnWidth,
-              child: Center(
-                child: matches.isEmpty
-                    ? Text(l10n.valueMissing, style: theme.textTheme.bodySmall)
-                    : Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          for (final opponent in matches)
-                            OpponentLabel(opponent: opponent, isTight: true),
-                        ],
-                      ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.xs / 2,
+                ),
+                child: FixtureCell(opponents: matches),
               ),
             ),
         ],

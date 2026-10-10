@@ -2244,11 +2244,23 @@
   },
   "fixtureDifficultyExplainedTitle": "FDR деген не?",
   "@fixtureDifficultyExplainedTitle": {
-    "description": "Заголовок справочного блока внизу сетки FDR (неделя 12b)."
+    "description": "Заголовок листа-пояснения FDR (по ⓘ в AppBar) (неделя 12b)."
   },
-  "fixtureDifficultyExplainedBody": "Сан 1-ден 5-ке дейін қарсыластың күшін білдіреді: сан үлкен болған сайын, ойын қиын болады. Ол қарсыластың турнирлік кестедегі орнынан есептеледі және әкімші шкаланың шектерін өзгерткенде жаңарады.",
+  "fixtureDifficultyExplainedBody": "Ұяшықтың түсі қарсыластың күшін білдіреді: жеңіл ойыннан қиын ойынға дейін. Ол қарсыластың турнирлік кестедегі орнынан есептеледі және әкімші шкаланың шектерін өзгерткенде жаңарады.",
   "@fixtureDifficultyExplainedBody": {
     "description": "Пояснение принципа FDR своими словами (§11, не перевод английского макета FPL): считается от места клуба в таблице сезона (apps/standings/difficulty.py), а не сложным алгоритмом источника — текст обязан говорить правду о том, как это работает у нас."
+  },
+  "fixtureDifficultyEasy": "Жеңіл",
+  "@fixtureDifficultyEasy": {
+    "description": "Левый край шкалы-легенды сетки FDR: самый лёгкий уровень."
+  },
+  "fixtureDifficultyHard": "Қиын",
+  "@fixtureDifficultyHard": {
+    "description": "Правый край шкалы-легенды сетки FDR: самый тяжёлый уровень."
+  },
+  "fixtureDifficultyExplainTooltip": "FDR деген не?",
+  "@fixtureDifficultyExplainTooltip": {
+    "description": "Подсказка кнопки ⓘ в AppBar сетки FDR, открывающей пояснение (AC-6b.8)."
   },
   "priceListTitle": "Бағалар тізімі",
   "@priceListTitle": {

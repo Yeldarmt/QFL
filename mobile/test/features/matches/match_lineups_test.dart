@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qfl/api/export.dart';
+import 'package:qfl/core/theme/app_spacing.dart';
 import 'package:qfl/core/theme/app_theme.dart';
 import 'package:qfl/features/matches/data/match_view.dart';
+import 'package:qfl/features/matches/data/player_short_name.dart';
 import 'package:qfl/features/matches/widgets/match_lineups.dart';
 import 'package:qfl/l10n/app_l10n.dart';
 
@@ -10,19 +12,59 @@ import '../../support/fixtures.dart' as fixtures;
 
 /// Составы двумя колонками (AC-6b.4): линии общими строками, фамилия в одну
 /// строку с ужатием, на 360 dp без переполнения.
-const _longName = 'Мухаметханов-Ибрагимовский';
+const _longName = 'Мухаметханов-Ибрагимовский А.';
 
 MatchDetail _match() => MatchDetail.fromJson(
   fixtures.matchDetail(
     id: 1,
     players: [
-      fixtures.matchPlayer(id: 1, name: 'Қақпашы', position: 'GK'),
-      fixtures.matchPlayer(id: 2, name: _longName, position: 'DEF'),
-      fixtures.matchPlayer(id: 3, name: 'Шабуылшы', position: 'FWD'),
-      fixtures.matchPlayer(id: 4, name: 'Ауыстырушы'),
-      fixtures.matchPlayer(id: 11, name: 'Қонақ қақпашы', position: 'GK'),
-      fixtures.matchPlayer(id: 12, name: 'Қонақ қорғаушы', position: 'DEF'),
-      fixtures.matchPlayer(id: 13, name: 'Қонақ қорғаушы екінші'),
+      fixtures.matchPlayer(
+        id: 1,
+        name: 'Арман Қақпашы',
+        firstName: 'Арман',
+        lastName: 'Қақпашы',
+        position: 'GK',
+      ),
+      fixtures.matchPlayer(
+        id: 2,
+        name: 'Ахмет Мухаметханов-Ибрагимовский',
+        firstName: 'Ахмет',
+        lastName: 'Мухаметханов-Ибрагимовский',
+        position: 'DEF',
+      ),
+      fixtures.matchPlayer(
+        id: 3,
+        name: 'Бек Шабуылшы',
+        firstName: 'Бек',
+        lastName: 'Шабуылшы',
+        position: 'FWD',
+      ),
+      fixtures.matchPlayer(
+        id: 4,
+        name: 'Дәулет Ауыстырушы',
+        firstName: 'Дәулет',
+        lastName: 'Ауыстырушы',
+      ),
+      fixtures.matchPlayer(
+        id: 11,
+        name: 'Ерлан Қонақ',
+        firstName: 'Ерлан',
+        lastName: 'Қонақ',
+        position: 'GK',
+      ),
+      fixtures.matchPlayer(
+        id: 12,
+        name: 'Нұрлан Қорғаушы',
+        firstName: 'Нұрлан',
+        lastName: 'Қорғаушы',
+        position: 'DEF',
+      ),
+      fixtures.matchPlayer(
+        id: 13,
+        name: 'Саят Екінші',
+        firstName: 'Саят',
+        lastName: 'Екінші',
+      ),
     ],
     lineups: [
       fixtures.lineupSlot(
@@ -144,19 +186,70 @@ void main() {
     expect(find.text('Ринат Әлиев'), findsOneWidget);
     expect(find.text('Андрей Карпович'), findsOneWidget);
 
-    final home = tester.getTopLeft(find.text('Қақпашы'));
-    final away = tester.getTopLeft(find.text('Қонақ қақпашы'));
+    final home = tester.getTopLeft(find.text('Қақпашы А.'));
+    final away = tester.getTopLeft(find.text('Қонақ Е.'));
     expect(home.dx, lessThan(away.dx));
     // Вратари на одной горизонтали: линия — общая строка.
     expect(home.dy, closeTo(away.dy, 6));
 
+    // Шапка гостей прижата к правому краю, шапка хозяев — к левому.
+    final screen = tester.getSize(find.byType(Scaffold)).width;
+    expect(
+      tester.getTopRight(find.text('Андрей Карпович')).dx,
+      closeTo(screen - AppSpacing.lg, 1),
+    );
+    expect(
+      tester.getTopLeft(find.text('Ринат Әлиев')).dx,
+      closeTo(AppSpacing.lg, 1),
+    );
+
     // Вторая строка защиты: у гостей два защитника, у хозяев один — клетка
     // хозяев пустая, строка не схлопывается.
-    expect(find.text('Қонақ қорғаушы екінші'), findsOneWidget);
+    expect(find.text('Екінші С.'), findsOneWidget);
     // Запасной хозяев стоит с отметкой выхода и без пары у гостей.
-    expect(find.text('Ауыстырушы'), findsOneWidget);
+    expect(find.text('Ауыстырушы Д.'), findsOneWidget);
     expect(find.byIcon(Icons.arrow_downward), findsOneWidget);
     expect(find.text('Капитан'), findsOneWidget);
+  });
+
+  group('playerShortName', () {
+    PlayerShort player({
+      String first = '',
+      String last = '',
+      String name = '',
+    }) => PlayerShort.fromJson(
+      fixtures.matchPlayer(
+        id: 1,
+        name: name,
+        firstName: first,
+        lastName: last,
+      ),
+    );
+
+    test('«Фамилия И.»', () {
+      expect(
+        playerShortName(player(first: 'Алишер', last: 'Жумаханов')),
+        'Жумаханов А.',
+      );
+    });
+
+    test('инициал — заглавной, даже если источник отдал имя строчными', () {
+      expect(
+        playerShortName(player(first: 'әлібек', last: 'Жумаханов')),
+        'Жумаханов Ә.',
+      );
+    });
+
+    test('пустое имя — одна фамилия', () {
+      expect(playerShortName(player(last: 'Жумаханов')), 'Жумаханов');
+    });
+
+    test('пустая фамилия — полное имя', () {
+      expect(
+        playerShortName(player(first: 'Алишер', name: 'Алишер Ж.')),
+        'Алишер Ж.',
+      );
+    });
   });
 
   testWidgets('у одной команды нет запасных — запасные у другой видны', (

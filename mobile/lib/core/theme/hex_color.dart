@@ -32,3 +32,17 @@ Color readableOn(Color background) =>
     ThemeData.estimateBrightnessForColor(background) == Brightness.dark
         ? Colors.white
         : Colors.black;
+
+/// Цвет текста на заливке [background] с контрастом не ниже 4,5:1.
+///
+/// Отличается от [readableOn] тем, что выбирает белый или чёрный по настоящему
+/// контрасту WCAG, а не по порогу яркости: на средних заливках вроде красного
+/// `#F03E3E` порог даёт белый с контрастом 4,4:1, а чёрный читается лучше.
+/// Из двух цветов один всегда даёт не меньше 4,58:1, поэтому правило не
+/// зависит от того, какие цвета администратор задал шкале в `/config/`.
+Color readableOnFill(Color background) {
+  final luminance = background.computeLuminance();
+  final withWhite = 1.05 / (luminance + 0.05);
+  final withBlack = (luminance + 0.05) / 0.05;
+  return withWhite > withBlack ? Colors.white : Colors.black;
+}

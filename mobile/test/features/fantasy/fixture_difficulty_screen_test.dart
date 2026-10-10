@@ -1,9 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
-import 'package:qfl/api/models/token_pair.dart';
+import 'package:qfl/api/export.dart';
 import 'package:qfl/core/router/app_routes.dart';
-import 'package:qfl/features/fantasy/widgets/opponent_label.dart';
+import 'package:qfl/core/theme/hex_color.dart';
+import 'package:qfl/features/fantasy/data/round_opponents.dart';
+import 'package:qfl/features/fantasy/fixture_difficulty_providers.dart';
+import 'package:qfl/features/fantasy/widgets/fixture_cell.dart';
+import 'package:qfl/l10n/app_l10n.dart';
 
 import '../../support/app_harness.dart';
 import '../../support/fake_backend.dart';
@@ -128,7 +133,90 @@ Future<void> _open(
   await tester.pumpAndSettle();
 }
 
+/// Цвета шкалы из [_backend]: по ним считается контраст текста.
+const _scaleColors = [
+  '#69DB7C',
+  '#94D82D',
+  '#ADB5BD',
+  '#F03E3E',
+  '#80072D',
+];
+
+/// Заливка плашки в [cell].
+Color? _fill(WidgetTester tester, Finder cell) {
+  final box = tester.widget<DecoratedBox>(
+    find.descendant(of: cell, matching: find.byType(DecoratedBox)).first,
+  );
+  return (box.decoration as BoxDecoration).color;
+}
+
+double _contrast(Color a, Color b) {
+  final la = a.computeLuminance();
+  final lb = b.computeLuminance();
+  return (la > lb ? la + 0.05 : lb + 0.05) / (la > lb ? lb + 0.05 : la + 0.05);
+}
+
 void main() {
+  gridTests();
+
+  test('текст на любом цвете шкалы контрастен заливке (>= 4,5:1)', () {
+    for (final hex in _scaleColors) {
+      final fill = parseHexColor(hex)!;
+      expect(
+        _contrast(fill, readableOnFill(fill)),
+        greaterThanOrEqualTo(4.5),
+        reason: hex,
+      );
+    }
+  });
+
+  testWidgets('ячейка в узкой колонке и сдвоенный тур — без переполнения', (
+    tester,
+  ) async {
+    // 48 dp — с запасом уже колонки тура на 360 dp (~80 при трёх турах
+    // полосы): ячейка не должна ломаться и при более узкой сетке.
+    final club = Team.fromJson(fixtures.team(2, 'Мухаметханов-Ибрагимовский'));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          fixtureDifficultyProvider.overrideWithValue({
+            4: FixtureDifficultyLevel.fromJson(
+              fixtures.difficultyLevel(
+                level: 4,
+                name: 'Қиын',
+                color: '#F03E3E',
+              ),
+            ),
+          }),
+        ],
+        child: MaterialApp(
+          localizationsDelegates: AppL10n.localizationsDelegates,
+          supportedLocales: AppL10n.supportedLocales,
+          builder: (context, app) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: const TextScaler.linear(2),
+            ),
+            child: app!,
+          ),
+          home: Scaffold(
+            body: SizedBox(
+              width: 48,
+              child: FixtureCell(
+                opponents: [
+                  Opponent(club: club, isAway: true, difficulty: 4),
+                  Opponent(club: club, isAway: false, difficulty: 4),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(tester.takeException(), isNull);
+    expect(find.byType(DecoratedBox), findsWidgets);
+  });
+
   testWidgets('сетка показывает всех клубов и соперника первой полосы', (
     tester,
   ) async {
@@ -143,28 +231,21 @@ void main() {
     expect(find.text('Астана'), findsOneWidget);
     expect(find.text('Ордабасы'), findsOneWidget);
 
-    // «Қайрат» дома с «Астаной» в туре 1: сложность хозяина — 4. Числом «4»
-    // легенда красит и свой уровень шкалы — сверяем плашку именно в клетке
-    // соперника, а не число где угодно на экране.
+    // «Қайрат» дома с «Астаной» в туре 1: сложность хозяина — 4. Ячейка
+    // залита цветом уровня 4, числа внутри нет.
     final kairatOpponent = find.ancestor(
       of: find.text('Астана (Ү)'),
-      matching: find.byType(OpponentLabel),
+      matching: find.byType(FixtureCell),
     );
     expect(kairatOpponent, findsOneWidget);
+    expect(_fill(tester, kairatOpponent), parseHexColor('#F03E3E'));
     expect(
       find.descendant(of: kairatOpponent, matching: find.text('4')),
-      findsOneWidget,
+      findsNothing,
     );
 
     // «Ордабасы» в туре 1 не играет — прочерк, а не пустая клетка.
     expect(find.text('—'), findsWidgets);
-  });
-
-  testWidgets('легенда называет уровни шкалы из /config/', (tester) async {
-    await _open(tester, _backend());
-
-    expect(find.text('Жеңіл'), findsOneWidget);
-    expect(find.text('Өте қиын'), findsOneWidget);
   });
 
   testWidgets('«Келесі турлар» открывает вторую полосу', (tester) async {
@@ -247,5 +328,94 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('1-тур'), findsOneWidget);
+  });
+}
+
+void _wide(WidgetTester tester, {double scale = 1}) {
+  tester.view.physicalSize = const Size(360, 800);
+  tester.view.devicePixelRatio = 1;
+  tester.platformDispatcher.textScaleFactorTestValue = scale;
+  addTearDown(tester.view.reset);
+  addTearDown(tester.platformDispatcher.clearAllTestValues);
+}
+
+void gridTests() {
+  for (final scale in [1.0, 2.0]) {
+    testWidgets('360 dp, кегль x$scale: три тура без переполнения', (
+      tester,
+    ) async {
+      _wide(tester, scale: scale);
+      await _open(tester, _backend());
+
+      expect(tester.takeException(), isNull);
+      expect(find.byType(FixtureCell), findsWidgets);
+    });
+  }
+
+  testWidgets('ячейка тура: Semantics называет соперника и уровень', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    await _open(tester, _backend());
+
+    expect(
+      find.bySemanticsLabel(RegExp('Астана.*Қиын')),
+      findsWidgets,
+    );
+    handle.dispose();
+  });
+
+  testWidgets('один тур делит ширину без пустой середины', (tester) async {
+    _wide(tester);
+    await _open(tester, _backend(series: _shortSeries()));
+
+    final cell = tester.getRect(find.byType(FixtureCell).first);
+    // Ячейка тянется до правого края экрана, а не висит у колонки клуба.
+    expect(cell.right, greaterThan(300));
+  });
+
+  testWidgets('легенда одной строкой: «Легко», сегменты уровней, «Сложно»', (
+    tester,
+  ) async {
+    await _open(tester, _backend(), language: 'ru');
+
+    expect(find.text('Легко'), findsOneWidget);
+    expect(find.text('Сложно'), findsOneWidget);
+    // Имена уровней из /config/ — не текстом, а в Semantics сегментов.
+    expect(find.text('Жеңіл'), findsNothing);
+  });
+
+  testWidgets('сегменты легенды называют уровни вслух', (tester) async {
+    final handle = tester.ensureSemantics();
+    await _open(tester, _backend());
+
+    expect(find.bySemanticsLabel('Өте қиын'), findsOneWidget);
+    handle.dispose();
+  });
+
+  testWidgets('ⓘ в AppBar открывает лист с пояснением FDR', (tester) async {
+    await _open(tester, _backend(), language: 'ru');
+
+    expect(find.text('Что такое FDR?'), findsNothing);
+    await tester.tap(find.byIcon(Icons.info_outline));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Что такое FDR?'), findsOneWidget);
+    expect(find.textContaining('Цвет ячейки'), findsOneWidget);
+  });
+
+  testWidgets('лист пояснения на 360 dp при кегле x2 прокручивается', (
+    tester,
+  ) async {
+    // pro-review правок 6b: без `isScrollControlled` лист ограничен 9/16
+    // экрана, и казахский текст при крупном шрифте в него не помещался.
+    _wide(tester, scale: 2);
+    await _open(tester, _backend());
+
+    await tester.tap(find.byIcon(Icons.info_outline));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('FDR деген не?'), findsOneWidget);
   });
 }
