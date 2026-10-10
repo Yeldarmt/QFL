@@ -82,6 +82,35 @@ echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab   # пережива�
 под пиковую нагрузку — несколько сотен МБ в зафиксированном прогоне, — не как постоянная
 подкачка).
 
+Одного swap мало, если к стенду ходят люди: при стандартном `vm.swappiness=60` ядро вытесняет
+простаивающий gunicorn `web` наравне с остальными процессами, и первый запрос после паузы
+ждёт подкачку 5–15 с — клиент обрывает его по таймауту, nginx пишет `499` (сухой прогон 2
+закрытого теста, своп ~830 МБ, из них `weed` 141 МБ и `web` ~150 МБ). Ещё два шага на 1 ГБ:
+
+```bash
+# Ops Agent (графики памяти/CPU в консоли GCP) держит в RAM ~70 МБ; алерты очереди и
+# сверки идут нашим мониторингом в Telegram и от него не зависят.
+sudo systemctl disable --now google-cloud-ops-agent google-cloud-ops-agent-opentelemetry-collector google-cloud-ops-agent-fluent-bit
+# Кеш файлов отдавать охотнее, чем память процессов; файл переживает перезагрузку.
+echo 'vm.swappiness=10' | sudo tee /etc/sysctl.d/99-qfl-swap.conf && sudo sysctl -p /etc/sysctl.d/99-qfl-swap.conf
+```
+
+Своп на pd-standard медленный сам по себе (~20 IOPS на 30 ГБ, подкачка 2–3 МБ/с), поэтому
+третий шаг — zram, сжатый своп в RAM, с приоритетом выше дискового. Модуль у ядра GCP — в
+`linux-modules-extra` (~470 МБ на диске) и привязан к версии ядра: после обновления ядра и
+перезагрузки zram не поднимется, пока не поставлен пакет нового ядра — останется дисковый своп.
+
+```bash
+nohup sh -c 'sudo apt-get update && sudo apt-get install -y linux-modules-extra-$(uname -r) zram-tools' > ~/zram.log 2>&1 &
+# После `Done`:
+printf 'ALGO=zstd\nPERCENT=50\nPRIORITY=100\n' | sudo tee /etc/default/zramswap \
+  && sudo systemctl enable zramswap && sudo systemctl restart zramswap && swapon --show
+```
+
+Уже вытесненное само в RAM не вернётся, а `swapoff -a` при свопе больше свободной памяти
+не пройдёт — `web` возвращается в RAM перезапуском (`restart web`). Замер на стенде: холодный
+запрос после 10 минут простоя 5–15 с → 5,9 с (Ops Agent + swappiness) → 3,3 с (+ zram).
+
 ## Что НЕ входит в этап 1 (сознательно)
 
 - **TLS** — закрыт этапом 2 (Cloudflare, см. ниже).

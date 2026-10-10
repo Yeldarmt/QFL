@@ -52,10 +52,13 @@ services:
         REQUIREMENTS: requirements/base.txt
     # Явно, хотя это и умолчание Dockerfile (`CMD`): dev-профиль перекрывает его на
     # `runserver`, и без явного значения здесь прод унаследовал бы ИМЕННО его, а не образ.
-    # Два воркера, а не три, и таймаут 60 с: на e2-micro (1 ГБ) третий воркер выдавливал соседей в
-    # своп, и воркер, ушедший туда дольше умолчальных 30 с, gunicorn убивал `WORKER TIMEOUT` —
-    # клиент получал 502 (этап 5 закрытого теста). Проверяется сухим прогоном тура, AC-6.2.
-    command: gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 2 --timeout 60
+    # Один процесс на четырёх потоках и таймаут 60 с: на e2-micro (1 ГБ) каждый лишний процесс
+    # выдавливал соседей в своп. С тремя воркерами ушедший туда дольше умолчальных 30 с воркер
+    # gunicorn убивал `WORKER TIMEOUT` — клиент получал 502 (этап 5 закрытого теста); с двумя
+    # простаивающий воркер уходил в своп и первый запрос после паузы ждал 3–15 с (этап 6).
+    # Потоки держат ту же параллельность без второй копии Django в памяти. Проверяется сухим
+    # прогоном тура, AC-6.2.
+    command: gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 1 --threads 4 --timeout 60
     env_file: !override .env.prod
     volumes: !override
       - static_data:/app/staticfiles
@@ -71,6 +74,10 @@ services:
     build:
       args:
         REQUIREMENTS: requirements/base.txt
+    # Один дочерний процесс вместо умолчального «по числу CPU» (на e2-micro — два): после
+    # правки заявки пачкой задачи тура занимают ~60 с на 10 минут (сухой прогон 2 этапа 6), а
+    # каждый процесс — копия Django в памяти, которой на 1 ГБ не хватает (см. `web`).
+    command: celery -A config worker -l info --concurrency 1
     env_file: !override .env.prod
     # Пуши рассылает воркер — ему ключ Firebase нужен в первую очередь (см. `web` выше).
     volumes: !override
