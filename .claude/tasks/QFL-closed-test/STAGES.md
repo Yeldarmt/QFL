@@ -1,8 +1,8 @@
 # QFL-closed-test: закрытый тест на устройствах с ускоренным проигрывателем тура
 Figma: нет (design_source: none)  Ветка: `feature/QFL-closed-test`  Контексты: backend | mobile | ops (VPS)
-Обновлено: 2026-10-12
+Обновлено: 2026-10-13
 
-## Статус: этап 7 закрыт 2026-10-12 — все этапы done; дальше whole-branch проверки и PR в `main`
+## Статус: догон 2026-10-13 — этап 8 (стендовое не уходит в бой) pending; дальше финальные проверки и PR в `main`
 
 Вход: `FEATURE-MAP.md` (база `3d7e9ea`), память `closed-device-test-plan` (решения 2026-10-06/07).
 Сценарий теста: 3–4 тестера (Android + iOS) входят, собирают составы → тур 1 до конца → трансферы →
@@ -342,3 +342,17 @@ metrics: stage=6c checkers=pro-review,i18n-sweep,dead-code,deps-audit skipped=fi
 2026-10-12 — этап 7 закрыт. Прогон на VPS (серия id 7, ×12, шаг 3 мин) с двумя тестерами на iPhone: бэкап `daily/qfl-20261012T051656Z.dump` проверен (AC-7.5); тур 1 — VAR-отмена event 1056 после тура, пуш «Жаңа нәтиже», якорь 0, `final` + корректировка +2 (AC-7.1); трансферы — штраф, обе ошибки, wildcard (AC-7.2); тур 2 — якорь 0, `PushDelivery` 85 sent / 0 failed, `final` (AC-7.3); мини-лига на двоих (AC-7.4). AC-7.3/7.4 приняты суженно (только iOS, 2 команды).
 Попутно: worker пересобран (старый `setup_standing_zones.py` в образе), создан суперпользователь (его на VPS не было), удалены мёртвые `Device` 1–4. Находка F1 (троттлинг календаря при переносе старта) → TODO. Ход прогона — `checks/closed-test-findings.md`.
 metrics: stage=7 checkers=verify_fantasy_round,user-review skipped=pro-review,dead-code,i18n-sweep,deps-audit,devtools-verify findings=1 dropped=0 iterations=0 fresh=no escalations=0 floor=0 diff=+0/-0
+2026-10-13 — task-converge: сошлось (критериев 70, находок 0; `checks/task-converge-branch.md`). pro-review whole-branch: Approve with comments, 🟠1 🟡2 ⚪2 (`checks/pro-review-branch.md`); ruff/mypy 0, pytest 1259 (с mock-провайдером), flutter analyze 0, flutter test 778 ~1, schema и Dart-клиент без диффа. Пользователь решил закрыть находки догоном до PR — этап 8.
+
+## Догон 2026-10-13
+
+### Этап 8: стендовое не уходит в бой — compose, тесты, админка, расписание  `logic-only`  [status: pending]
+Источник: `checks/pro-review-branch.md` (whole-branch, 2026-10-13). Намерение — граница задачи «стендовое поведение включается только парой `QFL_DATA_PROVIDER=replay` + `QFL_REPLAY_STAND`» (этап 2, общий элемент «Гард только стенд повтора») и правила CLAUDE.md про тесты.
+Что сделать: параметризовать размеры процессов в боевом compose; сделать тесты независимыми от `.env` стенда; спрятать `ReplaySettings` из админки вне стенда; закрыть гардом сброс расписания.
+Критерии приёмки:
+- `AC-8.1` WHEN `docker-compose.prod.yml` поднят без стендовых переменных THEN gunicorn (workers/threads/timeout) и celery (concurrency/prefetch) берут боевые значения по умолчанию из env-подстановок (`${GUNICORN_WORKERS:-…}` и т.п.), а размеры e2-micro (1×4, celery 1/1) задаются только в `.env.prod` стенда и описаны в `deploy/README.md`; `.env.prod.example` перечисляет новые переменные — [verify: `docker compose config` с пустым и стендовым env + pro-review]
+- `AC-8.2` WHEN локальный `.env` содержит `QFL_DATA_PROVIDER=replay` и `QFL_REPLAY_STAND=1` THEN `make test` зелёный: autouse-фикстура в `backend/tests/conftest.py` фиксирует `QFL_DATA_PROVIDER="mock"`, `QFL_REPLAY_STAND=False`; тесты стенда, которым нужен replay, включают его явно — [verify: pytest в обоих окружениях]
+- `AC-8.3` WHEN стенд выключен (`replay_stand_refusal()` не `None`) THEN `ReplaySettings` нет в админке (нет модуля, добавления, изменения); на стенде — как сейчас; тест на оба случая — [verify: pytest + pro-review]
+- `AC-8.4` WHEN `setup_replay_schedule --normal` запущен вне стенда THEN команда отказывает тем же гардом, что и `--fast` (или не меняет `enabled` задач, решить на kickoff); докстрока не обещает «безопасно где угодно»; тест — [verify: pytest]
+Попутно, без AC (решить на kickoff): ⚪ `replay_stand.py:30-38` — гард, который `wsgi.py`/`celery.py` импортируют на каждом старте, тянет модули management-команд и ingest; вынести лёгкий `stand_guard.py` и `SCHEDULE` отдельно.
+Пайплайн: kickoff · implement · stage-check (pro-review, dead-code) · commit
